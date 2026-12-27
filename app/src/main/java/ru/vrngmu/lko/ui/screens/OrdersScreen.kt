@@ -46,7 +46,7 @@ fun OrdersScreen(
                     Text(text = order.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateDark)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = order.content.ifEmpty { "Приказ опубликован ректоратом ВГМУ им. Н.Н. Бурденко и занесён в электронное личное дело обучающегося." },
+                        text = order.content.ifEmpty { "Содержание не указано" },
                         fontSize = 13.sp,
                         color = SlateDark
                     )
@@ -86,7 +86,7 @@ fun OrdersScreen(
                     Text(text = "📜", fontSize = 36.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Приказы загружаются",
+                        text = "Приказы не найдены",
                         color = SlateMedium,
                         fontSize = 14.sp
                     )

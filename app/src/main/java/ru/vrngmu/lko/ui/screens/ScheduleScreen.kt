@@ -32,6 +32,8 @@ private val monthNames = listOf(
 @Composable
 fun ScheduleScreen(
     schedule: List<ScheduleEntry>,
+    selectedGroup: String,
+    scheduleMessage: String?,
     currentMonthIndex: Int,
     currentYear: Int,
     onNextMonth: (String) -> Unit,
@@ -40,7 +42,7 @@ fun ScheduleScreen(
 ) {
     var searchMode by remember { mutableStateOf(0) } // 0 = По группе, 1 = По преподавателю, 2 = По предмету
 
-    var groupSearch by remember { mutableStateOf("П-301") }
+    var groupSearch by remember(selectedGroup) { mutableStateOf(selectedGroup) }
     var teacherSearch by remember { mutableStateOf("") }
     var subjectSearch by remember { mutableStateOf("") }
 
@@ -409,14 +411,14 @@ fun ScheduleScreen(
                     Text(text = "📅", fontSize = 36.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Занятия не найдены",
+                        text = scheduleMessage ?: "Занятия не найдены",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = SlateDark
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "В выбранном месяце пары отсутствуют",
+                        text = if (scheduleMessage == null) "Проверьте месяц, группу и фильтры" else "",
                         fontSize = 12.sp,
                         color = SlateMedium
                     )

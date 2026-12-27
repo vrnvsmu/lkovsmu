@@ -23,14 +23,10 @@ import ru.vrngmu.lko.ui.theme.*
 fun GradesScreen(
     semesterGrades: List<SemesterGrades>
 ) {
-    // Список семестров: 1, 2, 3, 4
-    val availableSemesters = if (semesterGrades.isNotEmpty()) {
-        semesterGrades.map { it.semesterNum }.sorted()
-    } else {
-        listOf(1, 2, 3, 4)
+    val availableSemesters = semesterGrades.map { it.semesterNum }.distinct().sorted()
+    var selectedSemester by remember(availableSemesters) {
+        mutableStateOf(availableSemesters.lastOrNull() ?: 0)
     }
-
-    var selectedSemester by remember { mutableStateOf(availableSemesters.lastOrNull() ?: 4) }
 
     Column(
         modifier = Modifier
@@ -93,7 +89,7 @@ fun GradesScreen(
                     Text(text = "📖", fontSize = 36.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "В $selectedSemester семестре записей не найдено",
+                        text = "В зачётной книжке нет доступных записей",
                         color = SlateMedium,
                         fontSize = 14.sp
                     )

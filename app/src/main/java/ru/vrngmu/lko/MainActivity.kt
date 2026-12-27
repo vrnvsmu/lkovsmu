@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -27,16 +28,35 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
-        // Настраиваем Coil глобально для прохождения авторизации при загрузке аватарок и фото новостей
-        val imageLoader = ImageLoader.Builder(this)
-            .okHttpClient { viewModel.networkClient.client }
-            .build()
-        Coil.setImageLoader(imageLoader)
-
+        val resolver = applicationContext.contentResolver
+        val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) viewModel.openArchive { resolver.openInputStream(uri) }
+        }
         setContent {
             VrngmuLkoTheme {
-                val navController = rememberNavController()
                 val uiState by viewModel.uiState.collectAsState()
+                val archive by viewModel.snapshot.collectAsState()
+                if (archive.isNotEmpty()) {
+                    OfflineScreen(archive, viewModel::closeArchive)
+                    return@VrngmuLkoTheme
+                }
+                if (uiState !is UiState.Success) {
+                    LoginScreen(uiState = uiState, onLoginClick = viewModel::loginAndLoadData,
+                        onOpenArchive = { picker.launch(arrayOf("*/*")) })
+                    return@VrngmuLkoTheme
+                }
+
+                val navController = rememberNavController()
+                DisposableEffect(viewModel.networkClient) {
+                    val loader = ImageLoader.Builder(applicationContext)
+                        .okHttpClient(viewModel.networkClient.client)
+                        .diskCachePolicy(coil.request.CachePolicy.DISABLED)
+                        .build()
+                    Coil.setImageLoader(loader)
+                    onDispose { Coil.reset(); loader.shutdown() }
+                }
+                val selectedGroup by viewModel.selectedGroup.collectAsState()
+                val scheduleMessage by viewModel.scheduleMessage.collectAsState()
                 val userProfile by viewModel.userProfile.collectAsState()
                 val semesterGrades by viewModel.semesterGrades.collectAsState()
                 val schedule by viewModel.schedule.collectAsState()
@@ -51,7 +71,17 @@ class MainActivity : ComponentActivity() {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = navBackStackEntry?.destination?.route
 
+                val failed by viewModel.failedSections.collectAsState()
                 Scaffold(
+                    topBar = {
+                        if (failed.isNotEmpty()) {
+                            Text(
+                                "Не удалось загрузить: ${failed.joinToString()}. Повторите вход позже.",
+                                modifier = Modifier.padding(12.dp),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    },
                     bottomBar = {
                         if (uiState is UiState.Success && currentRoute != "login") {
                             NavigationBar(
@@ -59,31 +89,31 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 NavigationBarItem(
                                     selected = currentRoute == "dashboard",
-                                    onClick = { navController.navigate("dashboard") },
+                                    onClick = { navController.navigate("dashboard") { launchSingleTop = true } },
                                     icon = { Text("🏠") },
                                     label = { Text("Главная") }
                                 )
                                 NavigationBarItem(
                                     selected = currentRoute == "grades",
-                                    onClick = { navController.navigate("grades") },
+                                    onClick = { navController.navigate("grades") { launchSingleTop = true } },
                                     icon = { Text("📚") },
                                     label = { Text("Зачётка") }
                                 )
                                 NavigationBarItem(
                                     selected = currentRoute == "schedule",
-                                    onClick = { navController.navigate("schedule") },
+                                    onClick = { navController.navigate("schedule") { launchSingleTop = true } },
                                     icon = { Text("📅") },
                                     label = { Text("Расписание") }
                                 )
                                 NavigationBarItem(
                                     selected = currentRoute == "services",
-                                    onClick = { navController.navigate("services") },
+                                    onClick = { navController.navigate("services") { launchSingleTop = true } },
                                     icon = { Text("📝") },
                                     label = { Text("Услуги") }
                                 )
                                 NavigationBarItem(
                                     selected = currentRoute == "profile",
-                                    onClick = { navController.navigate("profile") },
+                                    onClick = { navController.navigate("profile") { launchSingleTop = true } },
                                     icon = { Text("👤") },
                                     label = { Text("Профиль") }
                                 )
@@ -93,36 +123,18 @@ class MainActivity : ComponentActivity() {
                 ) { innerPadding ->
                     NavHost(
                         navController = navController,
-                        startDestination = "login",
+                        startDestination = "dashboard",
                         modifier = Modifier.padding(innerPadding)
                     ) {
-                        composable("login") {
-                            LoginScreen(
-                                uiState = uiState,
-                                onLoginClick = { email, password ->
-                                    viewModel.loginAndLoadData(email, password)
-                                }
-                            )
-
-                            LaunchedEffect(uiState) {
-                                if (uiState is UiState.Success) {
-                                    navController.navigate("dashboard") {
-                                        popUpTo("login") { inclusive = true }
-                                    }
-                                }
-                            }
-                        }
-
                         composable("dashboard") {
                             DashboardScreen(
                                 userProfile = userProfile,
                                 news = news,
                                 groupMates = groupMates,
-                                onOpenGrades = { navController.navigate("grades") },
-                                onOpenSchedule = { navController.navigate("schedule") },
-                                onOpenGroup = { /* Переключение на группу */ },
-                                onOpenServices = { navController.navigate("services") },
-                                onOpenOrders = { navController.navigate("orders") }
+                                onOpenGrades = { navController.navigate("grades") { launchSingleTop = true } },
+                                onOpenSchedule = { navController.navigate("schedule") { launchSingleTop = true } },
+                                onOpenServices = { navController.navigate("services") { launchSingleTop = true } },
+                                onOpenOrders = { navController.navigate("orders") { launchSingleTop = true } }
                             )
                         }
 
@@ -133,6 +145,8 @@ class MainActivity : ComponentActivity() {
                         composable("schedule") {
                             ScheduleScreen(
                                 schedule = schedule,
+                                selectedGroup = selectedGroup,
+                                scheduleMessage = scheduleMessage,
                                 currentMonthIndex = currentMonthIndex,
                                 currentYear = currentYear,
                                 onNextMonth = { group -> viewModel.nextMonth(group) },
@@ -152,11 +166,7 @@ class MainActivity : ComponentActivity() {
                         composable("profile") {
                             ProfileScreen(
                                 userProfile = userProfile,
-                                onLogoutClick = {
-                                    navController.navigate("login") {
-                                        popUpTo(0) { inclusive = true }
-                                    }
-                                }
+                                onLogoutClick = viewModel::logout
                             )
                         }
                     }

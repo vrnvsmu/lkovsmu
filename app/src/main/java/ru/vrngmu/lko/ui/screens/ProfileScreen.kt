@@ -60,7 +60,7 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = userProfile?.fullName ?: "Дюмин Вадим Иванович",
+                    text = userProfile?.fullName.orEmpty(),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = SlateDark
@@ -78,10 +78,8 @@ fun ProfileScreen(
                 Divider(color = SlateLight)
                 Spacer(modifier = Modifier.height(16.dp))
 
-                ProfileDetailRow(label = "Группа", value = userProfile?.group ?: "П-301")
-                ProfileDetailRow(label = "Факультет", value = userProfile?.faculty ?: "Педиатрический")
-                ProfileDetailRow(label = "Квалификация", value = "Врач - педиатр")
-                ProfileDetailRow(label = "Статус", value = "Активный студент")
+                ProfileDetailRow(label = "Группа", value = userProfile?.group.orEmpty())
+                ProfileDetailRow(label = "Факультет", value = userProfile?.faculty.orEmpty())
             }
         }
 
