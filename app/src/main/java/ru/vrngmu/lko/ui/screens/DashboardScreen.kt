@@ -1,442 +1,129 @@
 package ru.vrngmu.lko.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
-import ru.vrngmu.lko.data.model.GroupMate
-import ru.vrngmu.lko.data.model.NewsItem
-import ru.vrngmu.lko.data.model.UserProfile
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(
-    userProfile: UserProfile?,
-    news: List<NewsItem>,
-    groupMates: List<GroupMate>,
-    onOpenGrades: () -> Unit,
-    onOpenSchedule: () -> Unit,
-    onOpenServices: () -> Unit,
-    onOpenOrders: () -> Unit
-) {
-    var selectedDashboardTab by remember { mutableStateOf(0) } // 0 = Новости, 1 = Моя группа
-    var selectedNews by remember { mutableStateOf<NewsItem?>(null) }
-    var selectedGroupMate by remember { mutableStateOf<GroupMate?>(null) }
-
-    // Модальное окно просмотра новости полностью
-    selectedNews?.let { newsItem ->
-        AlertDialog(
-            onDismissRequest = { selectedNews = null },
-            confirmButton = {
-                TextButton(onClick = { selectedNews = null }) {
-                    Text("Закрыть", color = IndigoPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-            title = {
-                Text(text = newsItem.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-            },
-            text = {
-                Column {
-                    if (newsItem.imageUrl.isNotEmpty()) {
-                        AsyncImage(
-                            model = newsItem.imageUrl,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-                    Text(text = "🕒 ${newsItem.date}", fontSize = 12.sp, color = SlateMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = newsItem.fullText.ifEmpty { "Полный текст публикации доступен в личном кабинете ВГМУ им. Н.Н. Бурденко." },
-                        fontSize = 14.sp,
-                        color = SlateDark
-                    )
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = Color.White
-        )
+fun Avatar(name: String, url: String, size: Dp = 46.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
+        .border(1.dp, Color.White.copy(.65f), CircleShape), contentAlignment = Alignment.Center) {
+        Text(name.split(" ").take(2).joinToString("") { it.take(1) }.uppercase(),
+            color = accent, fontWeight = FontWeight.Bold)
+        if (url.isNotBlank()) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
+}
 
-    // Модальное окно просмотра карточки одногруппника
-    selectedGroupMate?.let { mate ->
-        AlertDialog(
-            onDismissRequest = { selectedGroupMate = null },
-            confirmButton = {
-                TextButton(onClick = { selectedGroupMate = null }) {
-                    Text("Закрыть", color = IndigoPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (mate.avatarUrl.isNotEmpty()) {
-                        AsyncImage(
-                            model = mate.avatarUrl,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .background(IndigoBackground, shape = CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = mate.fullName.take(1), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = IndigoPrimary)
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(text = mate.fullName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                        Text(text = "Группа ${mate.group}", fontSize = 13.sp, color = SlateMedium)
-                    }
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = "Факультет: ${mate.departmentTitle}", fontSize = 13.sp, color = SlateDark)
-                    Text(text = "Курс: ${mate.course} курс", fontSize = 13.sp, color = SlateDark)
-                    Text(text = "Личный номер: ${mate.personalNumber.ifEmpty { "Не указан" }}", fontSize = 13.sp, color = SlateDark)
-                    Text(text = "Статус: ${mate.status}", fontSize = 13.sp, color = EmeraldSuccess, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = Color.White
-        )
-    }
+private data class Shortcut(val title: String, val icon: ImageVector, val tone: Color, val open: () -> Unit)
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SlateLight)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Приветствие и Профиль
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = IndigoPrimary)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Личный кабинет студента",
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = userProfile?.fullName.orEmpty(),
-                                color = Color.White,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = listOfNotNull(userProfile?.group, userProfile?.course?.takeIf { it > 0 }?.let { "$it курс" }, userProfile?.faculty).joinToString(" • "),
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 13.sp
-                            )
-                        }
-
-                        if (userProfile?.avatarUrl.orEmpty().isNotEmpty()) {
-                            AsyncImage(
-                                model = userProfile?.avatarUrl,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .background(Color.White.copy(alpha = 0.2f), shape = CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(text = "👨‍⚕️", fontSize = 26.sp)
-                            }
-                        }
-                    }
+@Composable
+private fun Tile(item: Shortcut, modifier: Modifier) {
+    Glass(modifier, onClick = item.open) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.rotate(-12f).size(48.dp).background(item.tone.copy(.24f), RoundedCornerShape(15.dp)))
+                Box(Modifier.offset(5.dp, 2.dp).size(48.dp).clip(RoundedCornerShape(15.dp))
+                    .background(Brush.linearGradient(listOf(lerp(item.tone, Color.White, .35f), item.tone)))
+                    .border(1.dp, Color.White.copy(.65f), RoundedCornerShape(15.dp)),
+                    contentAlignment = Alignment.Center) {
+                    Icon(item.icon, null, Modifier.size(28.dp), tint = Color.White)
                 }
+                Icon(Icons.Outlined.ArrowForward, null, Modifier.align(Alignment.TopEnd).rotate(-45f).size(18.dp), tint = muted)
             }
-        }
-
-        // Быстрые кнопки сервисов вуза
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickActionCard(
-                        title = "Зачётка",
-                        icon = "📚",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenGrades
-                    )
-                    QuickActionCard(
-                        title = "Расписание",
-                        icon = "📅",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenSchedule
-                    )
-                    QuickActionCard(
-                        title = "Группа",
-                        icon = "👥",
-                        modifier = Modifier.weight(1f),
-                        onClick = { selectedDashboardTab = 1 }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickActionCard(
-                        title = "Заявления",
-                        icon = "📝",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenServices
-                    )
-                    QuickActionCard(
-                        title = "Приказы",
-                        icon = "📜",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenOrders
-                    )
-                }
-            }
-        }
-
-        // Переключатель вкладок "Новости" / "Моя группа"
-        item {
-            TabRow(
-                selectedTabIndex = selectedDashboardTab,
-                containerColor = Color.White,
-                contentColor = IndigoPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White, RoundedCornerShape(12.dp))
-            ) {
-                Tab(
-                    selected = selectedDashboardTab == 0,
-                    onClick = { selectedDashboardTab = 0 },
-                    text = { Text("Новости ВГМУ", fontWeight = FontWeight.SemiBold) }
-                )
-                Tab(
-                    selected = selectedDashboardTab == 1,
-                    onClick = { selectedDashboardTab = 1 },
-                    text = { Text("Моя группа (${groupMates.size})", fontWeight = FontWeight.SemiBold) }
-                )
-            }
-        }
-
-        // Вкладка 1: Новости (кликабельные)
-        if (selectedDashboardTab == 0) {
-            if (news.isEmpty()) {
-                item {
-                    Text(
-                        text = "Новостей пока нет",
-                        color = SlateMedium,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            } else {
-                items(news) { item ->
-                    Card(
-                        onClick = { selectedNews = item },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            if (item.imageUrl.isNotEmpty()) {
-                                AsyncImage(
-                                    model = item.imageUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(140.dp)
-                                        .clip(RoundedCornerShape(10.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
-                            Text(
-                                text = item.title,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SlateDark
-                            )
-                            if (item.date.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "🕒 ${item.date}",
-                                    fontSize = 12.sp,
-                                    color = SlateMedium
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            // Вкладка 2: Состав группы с АВАТАРКАМИ
-            if (groupMates.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(text = "👥", fontSize = 36.sp)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Группа ${userProfile?.group.orEmpty()}",
-                                fontWeight = FontWeight.Bold,
-                                color = SlateDark
-                            )
-                            Text(
-                                text = "Загрузка студентов...",
-                                color = SlateMedium,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                }
-            } else {
-                items(groupMates) { mate ->
-                    Card(
-                        onClick = { selectedGroupMate = mate },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (mate.avatarUrl.isNotEmpty()) {
-                                AsyncImage(
-                                    model = mate.avatarUrl,
-                                    contentDescription = mate.fullName,
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .background(IndigoBackground, shape = CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = mate.fullName.take(1),
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = IndigoPrimary
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column {
-                                Text(
-                                    text = mate.fullName,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SlateDark
-                                )
-                                Text(
-                                    text = "Группа ${mate.group} • ${mate.status}",
-                                    fontSize = 12.sp,
-                                    color = SlateMedium
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            Title(item.title)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickActionCard(
-    title: String,
-    icon: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+fun DashboardScreen(
+    userProfile: UserProfile?, news: List<NewsItem>, groupMates: List<GroupMate>,
+    onOpenGrades: () -> Unit, onOpenSchedule: () -> Unit, onOpenServices: () -> Unit,
+    onOpenOrders: () -> Unit, onProfile: () -> Unit
 ) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.height(72.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(text = icon, fontSize = 20.sp)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = title,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SlateDark
-            )
+    var article by remember { mutableStateOf<NewsItem?>(null) }
+    var mate by remember { mutableStateOf<GroupMate?>(null) }
+    var section by rememberSaveable { mutableStateOf("Новости") }
+    var query by rememberSaveable { mutableStateOf("") }
+    val shortcuts = listOf(
+        Shortcut("Расписание", Icons.Outlined.DateRange, Color(0xFF2264E8), onOpenSchedule),
+        Shortcut("Зачётка", Icons.Outlined.CheckCircle, Color(0xFF008C86), onOpenGrades),
+        Shortcut("Услуги", Icons.Outlined.Create, Color(0xFF7850D8), onOpenServices),
+        Shortcut("Приказы", Icons.Outlined.List, Color(0xFFDF622B), onOpenOrders)
+    )
+    val date = LocalDate.now(ZoneId.of("Europe/Moscow")).format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru")))
+    BoxWithConstraints {
+        val columns = if (maxWidth >= 630.dp) 4 else 2
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
+            item {
+                Heading("Мой ВГМУ", listOf(date, userProfile?.group.orEmpty()).filter { it.isNotBlank() }.joinToString("   ·   ")) {
+                    IconButton(onClick = onProfile, modifier = Modifier.size(52.dp)
+                        .semantics { contentDescription = "Профиль" }) {
+                        Avatar(userProfile?.fullName.orEmpty(), userProfile?.avatarUrl.orEmpty(), 50.dp)
+                    }
+                }
+            }
+            items(shortcuts.chunked(columns)) { row ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gaps) {
+                    row.forEach { Tile(it, Modifier.weight(1f).fillMaxHeight()) }
+                }
+            }
+            item { Options(listOf("Новости", "Моя группа"), section) { section = it } }
+            if (section == "Новости") {
+                if (news.isEmpty()) item { InfoRow("Новостей пока нет") }
+                items(news) { n ->
+                    InfoRow(n.title, n.date, leading = {
+                        if (n.imageUrl.isBlank()) Orb(Icons.Outlined.Notifications)
+                        else Box(contentAlignment = Alignment.Center) {
+                            Orb(Icons.Outlined.Notifications)
+                            AsyncImage(n.imageUrl, null, Modifier.size(74.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                        }
+                    }) { article = n }
+                }
+            } else {
+                item { Field(query, "Поиск по имени", { query = it }) }
+                val people = groupMates.filter { it.fullName.contains(query.trim(), true) }
+                if (people.isEmpty()) item { InfoRow("Никого не найдено") }
+                items(people) { member ->
+                    InfoRow(member.fullName, member.status, leading = { Avatar(member.fullName, member.avatarUrl) }) { mate = member }
+                }
+            }
+        }
+    }
+    article?.let { n ->
+        Detail(n.title, { article = null }) {
+            Note(n.date)
+            if (n.imageUrl.isNotBlank()) AsyncImage(n.imageUrl, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)))
+            Text(n.fullText)
+        }
+    }
+    mate?.let { m ->
+        Detail(m.fullName, { mate = null }) {
+            Avatar(m.fullName, m.avatarUrl, 82.dp)
+            Facts("Группа" to m.group, "Курс" to m.course.takeIf { it > 0 }?.toString().orEmpty(),
+                "Подразделение" to m.departmentTitle, "Статус" to m.status, "Личный номер" to m.personalNumber)
         }
     }
 }

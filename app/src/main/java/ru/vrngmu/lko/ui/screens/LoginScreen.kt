@@ -1,17 +1,18 @@
 package ru.vrngmu.lko.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -43,15 +44,15 @@ fun LoginScreen(
         )
     }
 
-    Box(Modifier.fillMaxSize().background(SlateLight).imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         contentAlignment = Alignment.Center) {
-        Card(Modifier.widthIn(max = 460.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        Glass(Modifier.widthIn(max = 460.dp).fillMaxWidth(), 32.dp) {
+            Column(Modifier.fillMaxWidth().animateContentSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("ВГМУ им. Н. Н. Бурденко", color = IndigoPrimary, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                Text("Личный кабинет студента", color = SlateMedium)
+                Orb(Icons.Outlined.Lock, size = 66.dp)
+                Text("ВГМУ им. Н. Н. Бурденко", color = ink, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                Text("Личный кабинет студента", color = muted)
                 when (uiState) {
                     UiState.Loading -> {
                         CircularProgressIndicator()
@@ -61,16 +62,16 @@ fun LoginScreen(
                         BackHandler(onBack = onCancel)
                         var password by remember { mutableStateOf("") }
                         Text(if (uiState.http) "HTTP · Пароль передаётся без шифрования" else "HTTPS · lko.vrngmu.ru",
-                            color = if (uiState.http) MaterialTheme.colorScheme.error else SlateDark,
+                            color = if (uiState.http) MaterialTheme.colorScheme.error else ink,
                             textAlign = TextAlign.Center)
-                        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
                             label = { Text("Электронная почта") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
                             label = { Text("Пароль") }, visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                         Button(onClick = { onLoginClick(email.trim(), password); password = "" },
-                            enabled = email.isNotBlank() && password.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                            enabled = email.isNotBlank() && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                             Text(if (uiState.http) "Войти по HTTP" else "Войти")
                         }
                         TextButton(onClick = onCancel) { Text("Выбрать другой способ") }
@@ -79,10 +80,10 @@ fun LoginScreen(
                         if (uiState is UiState.Error) {
                             Text(uiState.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                         }
-                        Button(onClick = { onCheck(false) }, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { onCheck(false) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                             Text("Войти по HTTPS")
                         }
-                        OutlinedButton(onClick = { warn = true }, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { warn = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                             Text("Войти как на сайте · HTTP")
                         }
                         Text("HTTP передаёт пароль без шифрования.", color = MaterialTheme.colorScheme.error,

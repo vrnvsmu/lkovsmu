@@ -1,149 +1,34 @@
 package ru.vrngmu.lko.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import ru.vrngmu.lko.data.model.UniversityOrder
-import ru.vrngmu.lko.ui.theme.*
+import androidx.compose.ui.unit.*
+import ru.vrngmu.lko.data.model.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OrdersScreen(
-    orders: List<UniversityOrder>
-) {
-    var selectedOrder by remember { mutableStateOf<UniversityOrder?>(null) }
-
-    selectedOrder?.let { order ->
-        AlertDialog(
-            onDismissRequest = { selectedOrder = null },
-            confirmButton = {
-                TextButton(onClick = { selectedOrder = null }) {
-                    Text("Закрыть", color = IndigoPrimary, fontWeight = FontWeight.Bold)
-                }
-            },
-            title = {
-                Text(
-                    text = "Приказ № ${order.number}",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SlateDark
-                )
-            },
-            text = {
-                Column {
-                    Text(text = "Дата издания: ${order.date}", fontSize = 12.sp, color = SlateMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = order.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = order.content.ifEmpty { "Содержание не указано" },
-                        fontSize = 13.sp,
-                        color = SlateDark
-                    )
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = Color.White
-        )
+fun OrdersScreen(orders: List<UniversityOrder>, back: () -> Unit) {
+    var selected by remember { mutableStateOf<UniversityOrder?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val rows = orders.filter { listOf(it.title, it.date, it.number, it.content).any { v -> v.contains(query.trim(), true) } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
+        item { Heading("Приказы") { IconButton(onClick = back) { Icon(Icons.Outlined.Close, "К главной") } } }
+        item { Field(query, "Название, номер или дата", { query = it }) }
+        if (rows.isEmpty()) item { InfoRow(if (query.isBlank()) "Приказов нет" else "Ничего не найдено") }
+        items(rows) { order ->
+            InfoRow(order.title, listOf(order.number, order.date).joinToString("   ·   "), Icons.Outlined.List) { selected = order }
+        }
     }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SlateLight)
-            .padding(16.dp)
-    ) {
-        Text(
-            text = "Приказы",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = SlateDark,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        if (orders.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(text = "📜", fontSize = 36.sp)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Приказы не найдены",
-                        color = SlateMedium,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(orders) { order ->
-                    Card(
-                        onClick = { selectedOrder = order },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Приказ № ${order.number}",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = IndigoPrimary
-                                )
-                                Text(
-                                    text = order.date,
-                                    fontSize = 12.sp,
-                                    color = SlateMedium
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Text(
-                                text = order.title,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SlateDark
-                            )
-
-                            if (order.content.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = order.content,
-                                    fontSize = 13.sp,
-                                    color = SlateMedium,
-                                    maxLines = 2
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+    selected?.let { order ->
+        Detail(order.title, { selected = null }) {
+            Facts("Номер" to order.number, "Дата" to order.date)
+            Text(order.content)
         }
     }
 }

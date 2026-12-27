@@ -1,112 +1,40 @@
 package ru.vrngmu.lko.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import ru.vrngmu.lko.data.model.UserProfile
+import androidx.compose.ui.unit.*
+import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
 
 @Composable
-fun ProfileScreen(
-    userProfile: UserProfile?,
-    onLogoutClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SlateLight)
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Профиль",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = SlateDark,
-            modifier = Modifier
-                .align(Alignment.Start)
-                .padding(bottom = 24.dp)
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .background(IndigoBackground, shape = CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = "👨‍⚕️", fontSize = 40.sp)
+fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pageInsets), verticalArrangement = gaps) {
+        Heading("Профиль", "Личный кабинет")
+        userProfile?.let { p ->
+            Glass(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(22.dp), verticalArrangement = gaps) {
+                    Avatar(p.fullName, p.avatarUrl, 84.dp)
+                    Text(p.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Divider(color = muted.copy(.2f))
+                    Facts("Факультет" to p.faculty, "Группа" to p.group,
+                        "Курс" to p.course.takeIf { it > 0 }?.toString().orEmpty(), "Личный номер" to p.personalNumber)
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = userProfile?.fullName.orEmpty(),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SlateDark
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "Студент ВГМУ им. Н.Н. Бурденко",
-                    fontSize = 14.sp,
-                    color = SlateMedium
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-                Divider(color = SlateLight)
-                Spacer(modifier = Modifier.height(16.dp))
-
-                ProfileDetailRow(label = "Группа", value = userProfile?.group.orEmpty())
-                ProfileDetailRow(label = "Факультет", value = userProfile?.faculty.orEmpty())
             }
         }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        Button(
-            onClick = onLogoutClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-        ) {
-            Text(text = "Выйти из аккаунта", fontWeight = FontWeight.SemiBold)
-        }
+        InfoRow("Выйти из кабинета", "Удалить данные сеанса с устройства", Icons.Outlined.ExitToApp) { confirm = true }
     }
-}
-
-@Composable
-private fun ProfileDetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = label, color = SlateMedium, fontSize = 14.sp)
-        Text(text = value, color = SlateDark, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    if (confirm) Detail("Выйти из кабинета?", { confirm = false }) {
+        Text("Для следующего входа понадобятся почта и пароль.")
+        Button(onClick = onLogoutClick, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.error)) { Text("Выйти") }
+        TextButton(onClick = { confirm = false }, Modifier.fillMaxWidth()) { Text("Остаться") }
     }
 }

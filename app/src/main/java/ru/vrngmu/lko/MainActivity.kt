@@ -4,12 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.padding
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         
         val resolver = applicationContext.contentResolver
         val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -73,73 +75,40 @@ class MainActivity : ComponentActivity() {
                 val currentRoute = navBackStackEntry?.destination?.route
 
                 val failed by viewModel.failedSections.collectAsState()
-                Scaffold(
-                    topBar = {
-                        val notices = listOfNotNull(
-                            if (viewModel.networkClient.http) "HTTP · Соединение без шифрования" else null,
-                            if (failed.isNotEmpty()) "Не удалось загрузить: ${failed.joinToString()}." else null
-                        )
-                        if (notices.isNotEmpty()) {
-                            Text(
-                                notices.joinToString("\n"),
-                                modifier = Modifier.padding(12.dp),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    },
-                    bottomBar = {
-                        if (uiState is UiState.Success && currentRoute != "login") {
-                            NavigationBar(
-                                containerColor = Color.White
-                            ) {
-                                NavigationBarItem(
-                                    selected = currentRoute == "dashboard",
-                                    onClick = { navController.navigate("dashboard") { launchSingleTop = true } },
-                                    icon = { Text("🏠") },
-                                    label = { Text("Главная") }
-                                )
-                                NavigationBarItem(
-                                    selected = currentRoute == "grades",
-                                    onClick = { navController.navigate("grades") { launchSingleTop = true } },
-                                    icon = { Text("📚") },
-                                    label = { Text("Зачётка") }
-                                )
-                                NavigationBarItem(
-                                    selected = currentRoute == "schedule",
-                                    onClick = { navController.navigate("schedule") { launchSingleTop = true } },
-                                    icon = { Text("📅") },
-                                    label = { Text("Расписание") }
-                                )
-                                NavigationBarItem(
-                                    selected = currentRoute == "services",
-                                    onClick = { navController.navigate("services") { launchSingleTop = true } },
-                                    icon = { Text("📝") },
-                                    label = { Text("Услуги") }
-                                )
-                                NavigationBarItem(
-                                    selected = currentRoute == "profile",
-                                    onClick = { navController.navigate("profile") { launchSingleTop = true } },
-                                    icon = { Text("👤") },
-                                    label = { Text("Профиль") }
-                                )
-                            }
-                        }
+                val notices = listOfNotNull(
+                    if (viewModel.networkClient.http) "HTTP · Соединение без шифрования" else null,
+                    if (failed.isNotEmpty()) "Не удалось загрузить: ${failed.joinToString()}." else null
+                )
+                fun open(route: String) {
+                    if (route == currentRoute) return
+                    if (route == "dashboard") {
+                        navController.popBackStack("dashboard", inclusive = false, saveState = true)
+                        return
                     }
-                ) { innerPadding ->
+                    navController.navigate(route) {
+                        popUpTo("dashboard") { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+                Cabinet(currentRoute, notices, ::open) {
                     NavHost(
                         navController = navController,
                         startDestination = "dashboard",
-                        modifier = Modifier.padding(innerPadding)
+                        modifier = Modifier.fillMaxSize(),
+                        enterTransition = { fadeIn(tween(230)) + slideInVertically(tween(300)) { it / 22 } },
+                        exitTransition = { fadeOut(tween(135)) + scaleOut(tween(160), targetScale = .97f) }
                     ) {
                         composable("dashboard") {
                             DashboardScreen(
                                 userProfile = userProfile,
                                 news = news,
                                 groupMates = groupMates,
-                                onOpenGrades = { navController.navigate("grades") { launchSingleTop = true } },
-                                onOpenSchedule = { navController.navigate("schedule") { launchSingleTop = true } },
-                                onOpenServices = { navController.navigate("services") { launchSingleTop = true } },
-                                onOpenOrders = { navController.navigate("orders") { launchSingleTop = true } }
+                                onProfile = { open("profile") },
+                                onOpenGrades = { open("grades") },
+                                onOpenSchedule = { open("schedule") },
+                                onOpenServices = { open("services") },
+                                onOpenOrders = { open("orders") }
                             )
                         }
 
@@ -165,7 +134,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable("orders") {
-                            OrdersScreen(orders = orders)
+                            OrdersScreen(orders) { navController.popBackStack() }
                         }
 
                         composable("profile") {
