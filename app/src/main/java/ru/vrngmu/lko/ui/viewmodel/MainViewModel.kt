@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.*
 import ru.vrngmu.lko.data.api.Timetable
+import ru.vrngmu.lko.data.api.choosePortal
 import ru.vrngmu.lko.data.parser.portalNotices
 import ru.vrngmu.lko.data.api.SessionExpired
 import ru.vrngmu.lko.data.api.loginMessage
@@ -22,7 +23,9 @@ sealed class UiState {
     object Idle : UiState()
     object Loading : UiState()
     object Retry : UiState()
-    data class Ready(val http: Boolean) : UiState()
+    data class Checking(val message: String?) : UiState()
+    object Unavailable : UiState()
+    data class Ready(val http: Boolean, val message: String? = null) : UiState()
     object Success : UiState()
     data class Error(val message: String) : UiState()
 }
@@ -154,19 +157,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = UiState.Idle
     }
 
-    fun checkConnection(http: Boolean) {
-        if (_uiState.value is UiState.Loading || _uiState.value is UiState.Success) return
-        val session = LkoNetworkClient(http)
-        networkClient = session
-        _uiState.value = UiState.Loading
+    fun prepareLogin() {
+        val state = _uiState.value
+        if (state !is UiState.Idle && state !is UiState.Error && state !is UiState.Unavailable) return
+        val message = (state as? UiState.Error)?.message
+        val checking = UiState.Checking(message)
+        _uiState.value = checking
         viewModelScope.launch {
-            val error = session.checkLoginPage()
-            if (session !== networkClient) return@launch
-            if (error == null) {
-                _uiState.value = UiState.Ready(http)
+            val session = choosePortal()
+            if (_uiState.value !== checking) return@launch
+            if (session == null) {
+                _uiState.value = UiState.Unavailable
             } else {
-                logout()
-                _uiState.value = UiState.Error(error)
+                networkClient = session
+                _uiState.value = UiState.Ready(session.http, message)
             }
         }
     }

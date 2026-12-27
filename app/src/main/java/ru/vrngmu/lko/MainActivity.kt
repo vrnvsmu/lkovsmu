@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (uiState !is UiState.Success) {
                     LoginScreen(uiState = uiState, onRetry = viewModel::resumeAccount, onLoginClick = viewModel::loginAndLoadData,
-                        onCheck = viewModel::checkConnection, onCancel = viewModel::logout,
+                        prepare = viewModel::prepareLogin, onCancel = viewModel::logout,
                         onOpenArchive = { picker.launch(arrayOf("*/*")) })
                     return@VrngmuLkoTheme
                 }

@@ -33,3 +33,14 @@ internal fun IOException.loginMessage(protocol: String): String = when (this) {
     is ConnectException -> "Не удалось подключиться к lko.vrngmu.ru по $protocol."
     else -> "Соединение с кабинетом по $protocol прервалось."
 }
+
+// Probes are anonymous. Once the form is enabled its client is fixed through submission.
+internal suspend fun choosePortal(
+    create: (Boolean) -> LkoNetworkClient = { LkoNetworkClient(it) }
+): LkoNetworkClient? {
+    for (http in listOf(false, true)) {
+        val candidate = create(http)
+        if (candidate.checkLoginPage() == null) return candidate
+    }
+    return null
+}

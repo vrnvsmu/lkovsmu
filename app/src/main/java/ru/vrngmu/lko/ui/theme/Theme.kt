@@ -16,9 +16,10 @@ private val light = lightColorScheme(
     onSurfaceVariant = Color(0xFF515E70), outline = Color(0xFF607693)
 )
 private val dark = darkColorScheme(
-    primary = Color(0xFFAACFFF), background = Color(0xFF0A1420),
-    surface = Color(0xFF1D2026), onSurface = Color(0xFFF3F8FF),
-    onSurfaceVariant = Color(0xFFB7CCE6), outline = Color(0xFF819DC3)
+    primary = Color(0xFFAACFFF), background = Color(0xFF09121E),
+    surface = Color(0xFF182639), onSurface = Color(0xFFF3F8FF),
+    onPrimary = Color(0xFF072646), surfaceVariant = Color(0xFF263B53),
+    onSurfaceVariant = Color(0xFFBFD2E9), outline = Color(0xFF819DC3)
 )
 
 // Paint once per size/theme change. Translucent controls reveal different
@@ -29,9 +30,9 @@ private fun Modifier.atmosphere(dim: Boolean) = drawWithCache {
     fun glow(x: Float, y: Float, radius: Float, color: Color) =
         Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(width*x, height*y),
             (width + height) * radius)
-    val sky = glow(.13f, .08f, .47f, if (dim) Color(0xFF123E53) else Color(0xFFA9DFEF))
-    val iris = glow(1f, .39f, .36f, if (dim) Color(0xFF233466) else Color(0xFFB7C9F4))
-    val mist = glow(.24f, 1.1f, .38f, if (dim) Color(0xFF123947) else Color(0xFFABDAD9))
+    val sky = glow(.13f, .08f, .47f, if (dim) Color(0xFF102E40) else Color(0xFFA9DFEF))
+    val iris = glow(1f, .39f, .36f, if (dim) Color(0xFF1C294A) else Color(0xFFB7C9F4))
+    val mist = glow(.24f, 1.1f, .38f, if (dim) Color(0xFF0F2B34) else Color(0xFFABDAD9))
     onDrawBehind {
         drawRect(sky)
         drawRect(iris)

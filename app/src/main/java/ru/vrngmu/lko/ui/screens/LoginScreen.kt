@@ -1,59 +1,79 @@
 package ru.vrngmu.lko.ui.screens
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ru.vrngmu.lko.R
 import ru.vrngmu.lko.ui.theme.*
 import ru.vrngmu.lko.ui.viewmodel.UiState
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     uiState: UiState,
     onOpenArchive: () -> Unit,
-    onCheck: (Boolean) -> Unit,
+    prepare: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onLoginClick: (String, String, Boolean, Boolean) -> Unit
 ) {
-    var warn by remember { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
-    if (warn) {
-        AlertDialog(
-            onDismissRequest = { warn = false },
-            title = { Text("Вход без шифрования") },
-            text = { Text("Сайт lko.vrngmu.ru использует HTTP. В сети могут перехватить пароль и сеанс, прочитать или изменить данные. Если включить автоматический вход, приложение сможет повторно передавать пароль по HTTP до выхода. Вы можете открыть HAR без передачи пароля.") },
-            confirmButton = {
-                TextButton(onClick = { warn = false; onCheck(true) }) { Text("Продолжить по HTTP") }
-            },
-            dismissButton = { TextButton(onClick = { warn = false }) { Text("Отмена") } }
-        )
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var keep by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(uiState) {
+        if (uiState == UiState.Idle || uiState is UiState.Error) prepare()
+    }
+    val ready = uiState as? UiState.Ready
+    val enabled = ready != null && email.isNotBlank() && password.isNotEmpty()
+    val message = when (uiState) {
+        is UiState.Error -> uiState.message
+        is UiState.Checking -> uiState.message
+        is UiState.Ready -> uiState.message
+        else -> null
+    }
+    fun submit() {
+        if (!enabled) return
+        focus.clearFocus()
+        onLoginClick(email.trim(), password, keep, keep)
+        password = ""
     }
 
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         contentAlignment = Alignment.Center) {
-        Glass(Modifier.widthIn(max = 460.dp).fillMaxWidth(), 32.dp) {
-            Column(Modifier.fillMaxWidth().animateContentSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Orb(Icons.Outlined.Lock, size = 66.dp)
-                Text("ВГМУ им. Н. Н. Бурденко", color = ink, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                Text("Личный кабинет студента", color = muted)
+        Glass(Modifier.widthIn(max = 436.dp).fillMaxWidth(), 36.dp) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(86.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.vgmu), null,
+                        Modifier.requiredSize(126.dp, 147.dp).offset(y = (-10).dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("Личный кабинет", style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, letterSpacing = (-.7).sp)
+                Text("ВГМУ им. Н. Н. Бурденко", color = muted, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(24.dp))
                 when (uiState) {
                     UiState.Retry -> {
                         Text("Не удалось восстановить кабинет. Проверьте подключение. Данные входа сохранены.",
@@ -61,60 +81,82 @@ fun LoginScreen(
                         Button(onClick = onRetry) { Text("Повторить") }
                         TextButton(onClick = onCancel) { Text("Забыть аккаунт") }
                     }
-                    UiState.Loading -> {
-                        CircularProgressIndicator()
-                        Text("Загрузка…")
-                    }
-                    is UiState.Ready -> {
-                        BackHandler(onBack = onCancel)
-                        var password by remember { mutableStateOf("") }
-                        Text(if (uiState.http) "HTTP · Пароль передаётся без шифрования" else "HTTPS · lko.vrngmu.ru",
-                            color = if (uiState.http) MaterialTheme.colorScheme.error else ink,
-                            textAlign = TextAlign.Center)
-                        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
-                            label = { Text("Электронная почта") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
-                            label = { Text("Пароль") }, visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                        var keep by remember { mutableStateOf(false) }
-                        var alerts by remember { mutableStateOf(true) }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(keep, { keep = it })
-                            Title("Оставаться в аккаунте")
+                    UiState.Loading -> CircularProgressIndicator()
+                    else -> {
+                        AccountField("E-mail или логин", email, { email = it }, false) {
+                            focus.moveFocus(FocusDirection.Next)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        AccountField("Пароль", password, { password = it }, true) { submit() }
+                        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                            .toggleable(keep, role = Role.Checkbox, onValueChange = { keep = it }),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(keep, onCheckedChange = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Запомнить меня", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (keep) {
-                            Note("Почта, пароль и сеанс сохранятся на устройстве в зашифрованном виде до выхода.")
-                            if (uiState.http) Text("Автовход и проверка оценок в фоне будут использовать HTTP. Пароль и оценки могут перехватить.",
+                            Note("Пароль сохранится на устройстве в зашифрованном виде. Уведомления об оценках можно отключить в профиле.")
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        if (message != null) {
+                            Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        if (ready?.http == true) {
+                            Text(if (keep) "Сайт без шифрования. При входе и фоновом автовходе пароль и оценки могут перехватить."
+                                else "Сайт без шифрования. При входе пароль и данные могут перехватить.",
                                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(alerts, { alerts = it })
-                                Text("Уведомлять об оценках")
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        if (uiState == UiState.Unavailable) {
+                            Note("Кабинет ВГМУ недоступен. Проверьте подключение и повторите попытку.")
+                            Button(onClick = prepare, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                Text("Повторить")
+                            }
+                        } else {
+                            Button(onClick = { submit() }, enabled = enabled,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                if (uiState is UiState.Checking) {
+                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text("Войти", fontSize = 16.sp)
                             }
                         }
-                        Button(onClick = { onLoginClick(email.trim(), password, keep, keep && alerts); password = "" },
-                            enabled = email.isNotBlank() && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                            Text(if (uiState.http) "Войти по HTTP" else "Войти")
-                        }
-                        TextButton(onClick = onCancel) { Text("Выбрать другой способ") }
                     }
-                    else -> {
-                        if (uiState is UiState.Error) {
-                            Text(uiState.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                        }
-                        Button(onClick = { onCheck(false) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                            Text("Войти по HTTPS")
-                        }
-                        OutlinedButton(onClick = { warn = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                            Text("Войти как на сайте · HTTP")
-                        }
-                        Text("HTTP передаёт пароль без шифрования.", color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                        Divider()
-                        TextButton(onClick = onOpenArchive) { Text("Открыть HAR без входа") }
+                }
+            }
+            if (uiState != UiState.Loading && uiState != UiState.Retry) {
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Ещё", tint = muted) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Открыть архив HAR") }, onClick = {
+                            menu = false
+                            password = ""
+                            onOpenArchive()
+                        })
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AccountField(label: String, value: String, change: (String) -> Unit, secret: Boolean, action: () -> Unit) {
+    val currentAction by rememberUpdatedState(action)
+    val fill = MaterialTheme.colorScheme.surface.copy(alpha = if (night) .84f else .68f)
+    OutlinedTextField(value, change, Modifier.fillMaxWidth(), singleLine = true,
+        label = { Text(label) }, shape = RoundedCornerShape(20.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = fill, focusedContainerColor = fill,
+            unfocusedBorderColor = muted.copy(.36f), focusedBorderColor = accent,
+            focusedTextColor = ink, unfocusedTextColor = ink),
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            autoCorrect = false,
+            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Email,
+            imeAction = if (secret) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { currentAction() }, onDone = { currentAction() }))
 }

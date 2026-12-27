@@ -21,18 +21,54 @@ class NavigationTest {
     private fun tab(name: String) = ui.onNode(hasText(name) and
         SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
 
-    @Test fun automaticLoginRequiresExplicitChoice() {
+    @Test fun singleLoginFormAndExplicitRememberChoice() {
+        var submitted: List<Any>? = null
         ui.setContent {
             VrngmuLkoTheme {
-                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(true), {}, {}, {}, {}) { _, _, _, _ -> }
+                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(true), {}, {}, {}, {}) { email, pass, keep, alerts ->
+                    submitted = listOf(email, pass, keep, alerts)
+                }
             }
         }
-        val checkbox = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
-        ui.onNode(checkbox).assertIsOff().performClick()
-        ui.onNodeWithText("Уведомлять об оценках").assertExists()
-        ui.onNodeWithText("Пароль и оценки могут перехватить.", substring = true).assertExists()
-        ui.onAllNodes(checkbox)[0].performClick()
-        ui.onNodeWithText("Уведомлять об оценках").assertDoesNotExist()
+        ui.onNodeWithText("Войти по HTTPS").assertDoesNotExist()
+        ui.onNodeWithText("Открыть архив HAR").assertDoesNotExist()
+        ui.onNodeWithText("Войти").assertIsNotEnabled()
+        ui.onNodeWithText("E-mail или логин").performTextInput("student")
+        ui.onNodeWithText("Пароль").performTextInput("sample")
+        ui.onNodeWithText("Запомнить меня").assertIsOff().performClick()
+        ui.onNodeWithText("фоновом автовходе", substring = true).assertExists()
+        ui.onNodeWithText("Войти").assertIsEnabled().performClick()
+        org.junit.Assert.assertEquals(listOf("student", "sample", true, true), submitted)
+    }
+
+    @Test fun keyboardNextAndDoneSubmitWithoutRemembering() {
+        var submitted = false
+        ui.setContent {
+            VrngmuLkoTheme {
+                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), {}, {}, {}, {}) { _, _, keep, alerts ->
+                    submitted = !keep && !alerts
+                }
+            }
+        }
+        ui.onNodeWithText("E-mail или логин").performTextInput("student")
+        ui.onNodeWithText("E-mail или логин").performImeAction()
+        ui.onNodeWithText("Пароль").assertIsFocused().performTextInput("test")
+        ui.onNodeWithText("Войти").assertIsEnabled()
+        ui.onNodeWithText("Пароль").performImeAction()
+        ui.runOnIdle { org.junit.Assert.assertTrue(submitted) }
+    }
+
+    @Test fun archiveIsAvailableInOverflowMenu() {
+        var opened = false
+        ui.setContent {
+            VrngmuLkoTheme {
+                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), { opened = true }, {}, {}, {}) { _, _, _, _ -> }
+            }
+        }
+        ui.onNodeWithText("Сайт без шифрования", substring = true).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Ещё").performClick()
+        ui.onNodeWithText("Открыть архив HAR").performClick()
+        org.junit.Assert.assertTrue(opened)
     }
 
     @Test fun tabsWorkOnFirstTapAndFromNestedScreen() {

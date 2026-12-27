@@ -69,4 +69,29 @@ class LoginTest {
         }
         assertTrue(client.login("test@example.invalid", "placeholder").isFailure)
     }
+
+    @Test fun portalSelectionPrefersHttpsAndNeverPostsDuringProbe() = runBlocking {
+        val calls = mutableListOf<Boolean>()
+        val chosen = choosePortal { http ->
+            simulated(http) {
+                assertEquals("GET", it.method)
+                calls.add(http)
+                200 to page
+            }
+        }
+        assertEquals(false, chosen?.http)
+        assertEquals(listOf(false), calls)
+    }
+
+    @Test fun httpIsOfferedOnlyWithAValidFormAndNoPasswordIsSent() = runBlocking {
+        for (valid in listOf(true, false)) {
+            val chosen = choosePortal { http ->
+                simulated(http) {
+                    assertEquals("GET", it.method)
+                    if (http && valid) 200 to page else 503 to "offline"
+                }
+            }
+            if (valid) assertEquals(true, chosen?.http) else assertNull(chosen)
+        }
+    }
 }

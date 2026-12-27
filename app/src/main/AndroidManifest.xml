@@ -14,7 +14,7 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/LkoTheme">
         
         <service android:name=".account.GradeJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
 
