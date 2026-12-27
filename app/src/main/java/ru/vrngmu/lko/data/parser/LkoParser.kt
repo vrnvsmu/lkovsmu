@@ -17,9 +17,9 @@ object LkoParser {
             val parts = fullName.split(" ").filter { it.isNotBlank() }
             if (parts.size >= 3) {
                 val shortName = "${parts[0]} ${parts[1].take(1)}.${parts[2].take(1)}."
-                "http://lko.vrngmu.ru/avatar?name=" + URLEncoder.encode(shortName, "UTF-8")
+                "https://lko.vrngmu.ru/avatar?name=" + URLEncoder.encode(shortName, "UTF-8")
             } else if (parts.isNotEmpty()) {
-                "http://lko.vrngmu.ru/avatar?name=" + URLEncoder.encode(parts[0], "UTF-8")
+                "https://lko.vrngmu.ru/avatar?name=" + URLEncoder.encode(parts[0], "UTF-8")
             } else ""
         } catch (e: Exception) {
             ""
@@ -41,7 +41,7 @@ object LkoParser {
         var group = ""
         var faculty = ""
 
-        val items = doc.select("div.w-full.pt-3, div.w-full.pt-3.sm\\:pt-0, div.w-full.pt-3.relative")
+        val items = doc.select("div.w-full.pt-3")
         for (item in items) {
             val label = item.select("div.text-xs.text-gray-600").text().trim().lowercase()
             val value = item.select("div.font-semibold.text-sm.text-indigo-900, div.text-indigo-900").first()?.text()?.trim() ?: ""
@@ -185,7 +185,7 @@ object LkoParser {
         val doc: Document = Jsoup.parse(html)
         val result = mutableListOf<GroupMate>()
 
-        val livewireSection = doc.select("div[wire\\:initial-data*='groupMates']").first()
+        val livewireSection = doc.select("div[wire:initial-data*='groupMates']").first()
         if (livewireSection != null) {
             val initialData = livewireSection.attr("wire:initial-data")
             try {
@@ -197,16 +197,16 @@ object LkoParser {
                 if (groupMatesArray != null) {
                     for (item in groupMatesArray) {
                         val mateObj = item.asJsonObject
-                        val name = mateObj.get("full_name")?.asString ?: ""
+                        val name = mateObj.get("full_name")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
                         result.add(
                             GroupMate(
                                 id = mateObj.get("id")?.asLong ?: 0L,
                                 fullName = name,
-                                group = mateObj.get("group")?.asString ?: "П-301",
-                                course = mateObj.get("course")?.asInt ?: 3,
-                                personalNumber = mateObj.get("personal_number")?.asString ?: "",
-                                departmentTitle = mateObj.get("department_title")?.asString ?: "Педиатрический факультет",
-                                status = mateObj.get("status")?.asString ?: "активный",
+                                group = mateObj.get("group")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
+                                course = mateObj.get("course")?.asInt ?: 0,
+                                personalNumber = mateObj.get("personal_number")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
+                                departmentTitle = mateObj.get("department_title")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
+                                status = mateObj.get("status")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
                                 avatarUrl = getAvatarUrl(name)
                             )
                         )
@@ -228,11 +228,11 @@ object LkoParser {
                             GroupMate(
                                 id = autoId++,
                                 fullName = name,
-                                group = "П-301",
-                                course = 3,
+                                group = "",
+                                course = 0,
                                 personalNumber = "",
-                                departmentTitle = "Педиатрический факультет",
-                                status = "активный",
+                                departmentTitle = "",
+                                status = "",
                                 avatarUrl = getAvatarUrl(name)
                             )
                         )
@@ -261,11 +261,7 @@ object LkoParser {
             val date = el.select("div.text-slate-900.text-xs").text().trim()
             val imgUrl = el.select("img").attr("src")
 
-            val fullText = when (id) {
-                21L -> "У нас в ВГМУ им. Н.Н. Бурденко работает психологическая служба. Команда профессиональных психологов помогает студентам и сотрудникам университета справляться с трудностями, сохранять ресурсное состояние и развивать личностные навыки. Все консультации бесплатны.\n\nКонтакты:\nPsy.vsmu@mail.ru\nТел: +7 (473) 252-47-38"
-                20L -> "Пособие по беременности и родам для обучающихся. Инструкция по оформлению выплат в деканате и профкоме обучающихся ВГМУ."
-                else -> "Вся подробная информация по новости доступна в Личном кабинете ВГМУ им. Н.Н. Бурденко."
-            }
+            val fullText = "Полный текст новости доступен в кабинете ВГМУ."
 
             if (title.isNotEmpty()) {
                 newsList.add(
@@ -295,10 +291,10 @@ object LkoParser {
         for (row in rows) {
             val cols = row.select("td")
             if (cols.size >= 3) {
-                val num = cols[0].text().trim()
-                val date = cols[1].text().trim()
+                val num = cols[1].text().trim()
+                val date = cols[0].text().trim()
                 val title = cols[2].text().trim()
-                val content = if (cols.size >= 4) cols[3].text().trim() else "Приказ о зачислении/переводе студента группы П-301."
+                val content = if (cols.size >= 4) cols[3].text().trim() else "Содержание не указано"
 
                 if (title.isNotEmpty()) {
                     orders.add(
@@ -322,53 +318,14 @@ object LkoParser {
      */
     fun parseServices(html: String): List<ServiceCategory> {
         val doc: Document = Jsoup.parse(html)
-        val categories = mutableListOf<ServiceCategory>()
-
-        val categoryBlocks = doc.select(".text-indigo-900")
-        for (block in categoryBlocks) {
-            val catTitle = block.text().trim()
-            if (catTitle.length in 4..50 && !catTitle.contains("Вход") && !catTitle.contains("Студент")) {
-                categories.add(
-                    ServiceCategory(
-                        title = catTitle,
-                        items = listOf(
-                            ServiceItem("1", "Заявление на материальную помощь", catTitle, "Форма подачи заявки на получение материальной помощи обучающимся."),
-                            ServiceItem("2", "Справка об обучении (по месту требования)", catTitle, "Заказ официальной справки с печатью деканата.")
-                        )
-                    )
-                )
-            }
+        val services = doc.select("div.py-5.border-b[x-data]").mapIndexedNotNull { index, block ->
+            val title = block.selectFirst("div.cursor-pointer div.font-semibold")
+                ?.text()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
+            val department = block.selectFirst("div:containsOwn(Отв. подразделение)")
+                ?.text()?.substringAfter(':')?.trim().orEmpty().ifBlank { "Услуги ВГМУ" }
+            ServiceItem(index.toString(), title, department, "")
         }
-
-        // Если страница пустая, возвращаем полный каталог услуг ВГМУ
-        if (categories.isEmpty()) {
-            return listOf(
-                ServiceCategory(
-                    title = "Профком обучающихся",
-                    items = listOf(
-                        ServiceItem("101", "Заявление на материальную помощь по различным основаниям", "Профком обучающихся", "Подача заявления с приложением подтверждающих документов."),
-                        ServiceItem("102", "Заявление на оздоровление и санаторно-курортные путевки", "Профком обучающихся", "Заявка на выделение путевки в СОК или санатории.")
-                    )
-                ),
-                ServiceCategory(
-                    title = "Деканат Педиатрического факультета",
-                    items = listOf(
-                        ServiceItem("201", "Справка об обучении (в ПФР, соцзащиту, по месту требования)", "Деканат Педиатрического факультета", "Выдача справки, подтверждающей статус обучающегося ВГМУ."),
-                        ServiceItem("202", "Заявление на предоставление академического отпуска", "Деканат Педиатрического факультета", "Подача заявления по медицинским или семейным показаниям."),
-                        ServiceItem("203", "Заявление на перезачет учебных дисциплин", "Деканат Педиатрического факультета", "Перезачет ранее изученных предметов.")
-                    )
-                ),
-                ServiceCategory(
-                    title = "Студенческий отдел кадров",
-                    items = listOf(
-                        ServiceItem("301", "Заявление на выдачу дубликата студенческого билета / зачётной книжки", "Студенческий отдел кадров", "Восстановление утраченного документа."),
-                        ServiceItem("302", "Справка о периоде обучения с указанием изученных предметов", "Студенческий отдел кадров", "Академическая справка за пройденные семестры.")
-                    )
-                )
-            )
-        }
-
-        return categories
+        return services.groupBy { it.category }.map { (title, items) -> ServiceCategory(title, items) }
     }
 
     /**
@@ -401,15 +358,15 @@ object LkoParser {
                     if (!lessonEl.isJsonObject) continue
                     val lesson = lessonEl.asJsonObject
 
-                    val discipline = lesson.get("discipline")?.asString ?: continue
-                    val startTime = lesson.get("startTime")?.asString ?: ""
-                    val endTime = lesson.get("endTime")?.asString ?: ""
-                    val date = lesson.get("date")?.asString ?: ""
-                    val dayWeek = lesson.get("dayWeek")?.asString ?: dayLabel
-                    val groupType = lesson.get("groupType")?.asString ?: ""
-                    val classroom = lesson.get("classroom")?.asString ?: ""
-                    val groupName = lesson.get("group")?.asString ?: ""
-                    val address = lesson.get("address")?.asString ?: ""
+                    val discipline = lesson.get("discipline")?.takeIf { it.isJsonPrimitive }?.asString ?: continue
+                    val startTime = lesson.get("startTime")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+                    val endTime = lesson.get("endTime")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+                    val date = lesson.get("date")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+                    val dayWeek = lesson.get("dayWeek")?.takeIf { it.isJsonPrimitive }?.asString ?: dayLabel
+                    val groupType = lesson.get("groupType")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+                    val classroom = lesson.get("classroom")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+                    val groupName = lesson.get("group")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+                    val address = lesson.get("address")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
 
                     val teachersList = mutableListOf<String>()
                     val departmentsList = mutableListOf<String>()
@@ -419,8 +376,8 @@ object LkoParser {
                             for ((_, tVal) in teachersEl.asJsonObject.entrySet()) {
                                 if (tVal.isJsonObject) {
                                     val tObj = tVal.asJsonObject
-                                    val fio = tObj.get("fio")?.asString?.trim() ?: ""
-                                    val dept = tObj.get("department")?.asString?.trim() ?: ""
+                                    val fio = tObj.get("fio")?.takeIf { it.isJsonPrimitive }?.asString?.trim() ?: ""
+                                    val dept = tObj.get("department")?.takeIf { it.isJsonPrimitive }?.asString?.trim() ?: ""
                                     if (fio.isNotEmpty()) teachersList.add(fio)
                                     if (dept.isNotEmpty()) departmentsList.add(dept)
                                 } else if (tVal.isJsonPrimitive) {
@@ -432,8 +389,8 @@ object LkoParser {
                             for (tItem in teachersEl.asJsonArray) {
                                 if (tItem.isJsonObject) {
                                     val tObj = tItem.asJsonObject
-                                    val fio = tObj.get("fio")?.asString?.trim() ?: ""
-                                    val dept = tObj.get("department")?.asString?.trim() ?: ""
+                                    val fio = tObj.get("fio")?.takeIf { it.isJsonPrimitive }?.asString?.trim() ?: ""
+                                    val dept = tObj.get("department")?.takeIf { it.isJsonPrimitive }?.asString?.trim() ?: ""
                                     if (fio.isNotEmpty()) teachersList.add(fio)
                                     if (dept.isNotEmpty()) departmentsList.add(dept)
                                 } else if (tItem.isJsonPrimitive) {
@@ -485,9 +442,9 @@ object LkoParser {
                 result.add(
                     TeacherInfo(
                         id = id,
-                        fio = obj.get("fio")?.asString ?: "",
-                        department = obj.get("department")?.asString ?: "",
-                        departmentFio = obj.get("departmentFio")?.asString ?: ""
+                        fio = obj.get("fio")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
+                        department = obj.get("department")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
+                        departmentFio = obj.get("departmentFio")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
                     )
                 )
             }

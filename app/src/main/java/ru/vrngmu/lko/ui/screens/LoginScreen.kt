@@ -28,7 +28,7 @@ fun LoginScreen(
     uiState: UiState,
     onLoginClick: (String, String) -> Unit
 ) {
-    var email by remember { mutableStateOf("dyuminvad@gmail.com") }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
     Box(
@@ -63,7 +63,7 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Личный кабинет студента",
+                    text = "Личный кабинет студента • Только HTTPS",
                     fontSize = 14.sp,
                     color = Color.Gray,
                     textAlign = TextAlign.Center
@@ -107,13 +107,13 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
-                    onClick = { onLoginClick(email, password) },
+                    onClick = { onLoginClick(email.trim(), password); password = "" },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = IndigoPrimary),
-                    enabled = uiState !is UiState.Loading
+                    enabled = email.isNotBlank() && password.isNotEmpty() && uiState !is UiState.Loading
                 ) {
                     if (uiState is UiState.Loading) {
                         CircularProgressIndicator(

@@ -5,21 +5,31 @@ import getpass
 import requests
 from bs4 import BeautifulSoup
 
+class PortalSession(requests.Session):
+    def send(self, request, **kwargs):
+        url = urlparse(request.url)
+        if url.scheme != "https" or url.netloc != "lko.vrngmu.ru":
+            raise requests.RequestException("Разрешён только защищённый адрес кабинета")
+        kwargs["timeout"] = 20
+        response = super().send(request, **kwargs)
+        response.raise_for_status()
+        return response
+
+
 def main():
-    print("=== Скрипт безопасного скачивания структуры Личного Кабинета ВГМУ ===")
-    print("Этот скрипт запускается локально на вашем компьютере. Ваши данные никуда не передаются.")
+    print("Скрипт сохраняет персональные данные в lko_pages. Не публикуйте эту папку.")
     print("Потребуется установить библиотеки: pip install requests beautifulsoup4\n")
 
     email = input("Введите ваш E-mail (логин): ")
     password = getpass.getpass("Введите ваш пароль: ")
 
-    session = requests.Session()
+    session = PortalSession()
     # Установим юзер-агент для стабильности
     session.headers.update({
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
     })
 
-    login_url = "http://lko.vrngmu.ru/login"
+    login_url = "https://lko.vrngmu.ru/login"
 
     try:
         # Шаг 1: Получаем страницу входа для извлечения CSRF-токена
@@ -36,7 +46,6 @@ def main():
             return
         
         token = token_input.get('value')
-        print(f"CSRF-токен успешно получен: {token[:8]}...")
 
         # Шаг 2: Авторизация
         print("[2/4] Отправка запроса на авторизацию...")
@@ -44,20 +53,19 @@ def main():
             '_token': token,
             'login': email,
             'password': password,
-            'remember': 'on'
         }
 
         # Добавим заголовки Referer и Origin для корректного прохождения CSRF/Session проверок
         post_headers = {
             'Referer': login_url,
-            'Origin': 'http://lko.vrngmu.ru'
+            'Origin': 'https://lko.vrngmu.ru'
         }
 
         r_post = session.post(login_url, data=payload, headers=post_headers, allow_redirects=True)
         
         # Проверяем успешность входа
         # Если мы все еще на странице login и там есть слово "Вход в систему", значит пароль неверный
-        if "Вход в систему" in r_post.text and r_post.url.endswith("/login"):
+        if urlparse(r_post.url).path.rstrip("/") == "/login" or BeautifulSoup(r_post.text, "html.parser").select_one("input[type=password]"):
             print("Ошибка: Не удалось войти.")
             # Попробуем найти причину ошибки на странице
             post_soup = BeautifulSoup(r_post.text, 'html.parser')

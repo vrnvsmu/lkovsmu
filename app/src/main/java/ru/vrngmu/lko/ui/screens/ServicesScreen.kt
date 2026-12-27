@@ -24,72 +24,15 @@ fun ServicesScreen(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedService by remember { mutableStateOf<ServiceItem?>(null) }
-    var applicationSubmitted by remember { mutableStateOf(false) }
 
-    // Модальное окно с описанием и подачей заявки
-    selectedService?.let { item ->
+    selectedService?.let { service ->
         AlertDialog(
-            onDismissRequest = {
-                selectedService = null
-                applicationSubmitted = false
-            },
+            onDismissRequest = { selectedService = null },
+            title = { Text(service.title) },
+            text = { Text("${service.category}\n\nЗдесь доступен только просмотр. Для подачи заявления используйте личный кабинет ВГМУ. Приложение ничего не отправляет.") },
             confirmButton = {
-                if (!applicationSubmitted) {
-                    Button(
-                        onClick = { applicationSubmitted = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = IndigoPrimary),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Отправить заявление", fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    TextButton(onClick = {
-                        selectedService = null
-                        applicationSubmitted = false
-                    }) {
-                        Text("Отлично", color = EmeraldSuccess, fontWeight = FontWeight.Bold)
-                    }
-                }
-            },
-            dismissButton = {
-                if (!applicationSubmitted) {
-                    TextButton(onClick = { selectedService = null }) {
-                        Text("Отмена", color = SlateMedium)
-                    }
-                }
-            },
-            title = {
-                Text(text = item.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SlateDark)
-            },
-            text = {
-                Column {
-                    Text(text = "Категория: ${item.category}", fontSize = 12.sp, color = IndigoPrimary, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (!applicationSubmitted) {
-                        Text(
-                            text = item.description.ifEmpty { "Для оформления данной услуги заявление будет автоматически направлено в ответственное подразделение ВГМУ им. Н.Н. Бурденко." },
-                            fontSize = 13.sp,
-                            color = SlateDark
-                        )
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = EmeraldLight,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "✅ Ваше заявление успешно принято и зарегистрировано в деканате ВГМУ!",
-                                modifier = Modifier.padding(14.dp),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldSuccess
-                            )
-                        }
-                    }
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = Color.White
+                TextButton(onClick = { selectedService = null }) { Text("Закрыть") }
+            }
         )
     }
 
@@ -154,7 +97,7 @@ fun ServicesScreen(
                     Text(text = "📝", fontSize = 36.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Доступные услуги загружаются...",
+                        text = "Услуги не найдены",
                         color = SlateMedium,
                         fontSize = 14.sp
                     )
@@ -205,7 +148,7 @@ fun ServicesScreen(
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
                                         Text(
-                                            text = "Подать",
+                                            text = "Подробнее",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = IndigoPrimary

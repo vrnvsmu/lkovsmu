@@ -5,7 +5,7 @@ data class UserProfile(
     val faculty: String,
     val group: String,
     val personalNumber: String = "",
-    val course: Int = 3,
+    val course: Int = 0,
     val avatarUrl: String = ""
 )
 

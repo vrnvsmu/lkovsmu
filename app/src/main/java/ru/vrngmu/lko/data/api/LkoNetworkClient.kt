@@ -1,6 +1,6 @@
 package ru.vrngmu.lko.data.api
 
-import android.util.Log
+import kotlinx.coroutines.CancellationException
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -20,7 +20,31 @@ import org.jsoup.nodes.Document
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-private const val TAG = "LkoNetworkClient"
+internal const val PORTAL = "https://lko.vrngmu.ru"
+
+internal fun HttpUrl.isPortal() = isHttps && host == "lko.vrngmu.ru" && port == 443
+
+internal class SessionExpired : IOException("Сеанс истёк. Войдите снова.")
+
+internal class SessionCookies : CookieJar {
+    private val values = mutableListOf<Cookie>()
+
+    @Synchronized
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (!url.isPortal()) return
+        for (cookie in cookies) {
+            values.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
+            if (cookie.expiresAt > System.currentTimeMillis()) values.add(cookie)
+        }
+    }
+
+    @Synchronized
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        values.removeAll { it.expiresAt <= System.currentTimeMillis() }
+        return if (url.isPortal()) values.filter { it.matches(url) }.sortedByDescending { it.path.length }
+        else emptyList()
+    }
+}
 
 /**
  * Состояние одного "живого" Livewire-компонента: fingerprint + serverMemo.
@@ -34,107 +58,65 @@ data class LivewireComponentState(
 
 class LkoNetworkClient {
 
-    private val cookieStore = mutableMapOf<String, List<Cookie>>()
-
-    private val cookieJar = object : CookieJar {
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-            cookieStore[url.host] = cookies
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .cookieJar(SessionCookies())
+        .addNetworkInterceptor { chain ->
+            if (!chain.request().url.isPortal()) throw IOException("Недопустимый адрес")
+            chain.proceed(chain.request())
         }
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .followSslRedirects(false)
+        .build()
 
-        override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            return cookieStore[url.host] ?: emptyList()
+    private val baseUrl = PORTAL
+    @Volatile private var cachedCsrfToken: String? = null
+
+    private fun execute(request: Request, authenticated: Boolean = true): String {
+        if (!request.url.isPortal()) throw IOException("Недопустимый адрес")
+        return client.newCall(request).execute().use { response ->
+            if (authenticated && (response.code in listOf(401, 419) ||
+                    response.request.url.encodedPath.trimEnd('/') == "/login")) throw SessionExpired()
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            response.body?.string()?.takeIf { it.isNotBlank() } ?: throw IOException("Пустой ответ")
         }
     }
 
-    val client: OkHttpClient = OkHttpClient.Builder()
-        .cookieJar(cookieJar)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
-
-    private val baseUrl = "http://lko.vrngmu.ru"
-    private var cachedCsrfToken: String? = null
-
-    // -------------------- Логин --------------------
-
     suspend fun login(email: String, pass: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
-            Log.d(TAG, "login start for: $email")
-            val getRequest = Request.Builder()
-                .url("$baseUrl/login")
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .build()
-
-            val getResponse = client.newCall(getRequest).execute()
-            val getBody = getResponse.body?.string() ?: ""
-
-            val doc = Jsoup.parse(getBody)
-            val token = doc.select("input[name=_token]").first()?.attr("value")
-                ?: return@withContext Result.failure(IOException("Не удалось получить CSRF токен"))
-
-            cachedCsrfToken = doc.select("meta[name=csrf-token]").attr("content").ifEmpty { token }
-
-            val formBody = FormBody.Builder()
+            val url = "$baseUrl/login"
+            val page = execute(Request.Builder().url(url).build(), authenticated = false)
+            val token = Jsoup.parse(page).select("input[name=_token]").attr("value")
+            if (token.isBlank()) throw IOException("Форма входа не найдена")
+            val form = FormBody.Builder()
                 .add("_token", token)
-                .add("login", email)
+                .add("login", email.trim())
                 .add("password", pass)
-                .add("remember", "on")
                 .build()
-
-            val postRequest = Request.Builder()
-                .url("$baseUrl/login")
-                .post(formBody)
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .header("Referer", "$baseUrl/login")
-                .header("Origin", baseUrl)
-                .build()
-
-            val postResponse = client.newCall(postRequest).execute()
-            val postBody = postResponse.body?.string() ?: ""
-
-            if (postBody.contains("Вход в систему") && postResponse.request.url.toString().endsWith("/login")) {
-                Log.e(TAG, "login failed: invalid credentials")
-                return@withContext Result.failure(IOException("Неверный логин или пароль"))
+            val request = Request.Builder().url(url).post(form)
+                .header("Referer", url).header("Origin", baseUrl).build()
+            val doc = Jsoup.parse(execute(request, authenticated = false))
+            if (doc.selectFirst("input[type=password]") != null) {
+                return@withContext Result.failure(IOException("Проверьте логин и пароль"))
             }
-
-            val postDoc = Jsoup.parse(postBody)
-            val metaToken = postDoc.select("meta[name=csrf-token]").attr("content")
-            if (metaToken.isNotEmpty()) {
-                cachedCsrfToken = metaToken
-            }
-
-            Log.d(TAG, "login success")
+            cachedCsrfToken = doc.select("meta[name=csrf-token]").attr("content")
             Result.success(true)
-        } catch (e: Exception) {
-            Log.e(TAG, "login exception: ${e.message}", e)
-            Result.failure(e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            Result.failure(IOException("Не удалось войти по HTTPS. Проверьте доступность кабинета ВГМУ.", e))
         }
     }
 
     suspend fun fetchPage(path: String): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val url = if (path.startsWith("http")) path else "$baseUrl/$path"
-            Log.d(TAG, "fetchPage GET $url")
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .build()
-
-            val response = client.newCall(request).execute()
-            val body = response.body?.string() ?: ""
-
+            val body = execute(Request.Builder().url("$baseUrl/$path").build())
             val doc = Jsoup.parse(body)
-            val metaToken = doc.select("meta[name=csrf-token]").attr("content")
-            if (metaToken.isNotEmpty()) {
-                cachedCsrfToken = metaToken
-            }
-
-            Log.d(TAG, "fetchPage GET $url -> HTTP ${response.code}")
+            if (doc.selectFirst("form[action$=/login] input[type=password]") != null) throw SessionExpired()
+            val token = doc.select("meta[name=csrf-token]").attr("content")
+            if (token.isNotBlank()) cachedCsrfToken = token
             Result.success(body)
-        } catch (e: Exception) {
-            Log.e(TAG, "fetchPage error ($path): ${e.message}", e)
+        } catch (e: IOException) {
             Result.failure(e)
         }
     }
@@ -178,16 +160,13 @@ class LkoNetworkClient {
     suspend fun initScheduleGroupComponent(): Result<LivewireComponentState> =
         withContext(Dispatchers.IO) {
             try {
-                if (cachedCsrfToken.isNullOrEmpty()) {
-                    fetchPage("schedule/groups")
-                }
                 val html = fetchPage("schedule/groups").getOrElse {
                     return@withContext Result.failure(it)
                 }
                 val doc: Document = Jsoup.parse(html)
 
                 // Ищем div с wire:initial-data, где name == "schedule-group-grid".
-                val candidates = doc.select("div[wire\\:initial-data]")
+                val candidates = doc.select("div[wire:initial-data]")
                 var target: JsonObject? = null
                 for (el in candidates) {
                     val raw = el.attr("wire:initial-data")
@@ -250,18 +229,7 @@ class LkoNetworkClient {
                 .header("Accept", "application/json")
                 .build()
 
-            val reqChecksum = state.serverMemo.get("checksum")?.asString ?: ""
-            Log.d(TAG, "Livewire POST $componentName [checksum: ${reqChecksum.take(8)}...]")
-
-            val response = client.newCall(request).execute()
-            val bodyStr = response.body?.string() ?: ""
-            if (!response.isSuccessful) {
-                Log.e(TAG, "Livewire request $componentName failed HTTP ${response.code}: $bodyStr")
-                return@withContext Result.failure(
-                    IOException("Livewire-запрос $componentName вернул ${response.code}: $bodyStr")
-                )
-            }
-
+            val bodyStr = execute(request)
             val json = JsonParser.parseString(bodyStr).asJsonObject
             val newServerMemo = json.getAsJsonObject("serverMemo")
                 ?: return@withContext Result.failure(IOException("Ответ $componentName без serverMemo"))
@@ -270,15 +238,8 @@ class LkoNetworkClient {
             val mergedServerMemo = mergeServerMemo(state.serverMemo, newServerMemo)
             val newState = LivewireComponentState(state.fingerprint, mergedServerMemo)
 
-            val newChecksum = mergedServerMemo.get("checksum")?.asString ?: ""
-            val eventsCount = mergedServerMemo.getAsJsonObject("data")
-                ?.getAsJsonObject("events")?.size() ?: 0
-
-            Log.d(TAG, "Livewire $componentName success! New checksum: ${newChecksum.take(8)}..., events count: $eventsCount")
-
             Result.success(newState to effects)
         } catch (e: Exception) {
-            Log.e(TAG, "Livewire error $componentName: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -352,7 +313,7 @@ class LkoNetworkClient {
                 }
                 val doc: Document = Jsoup.parse(html)
 
-                val candidates = doc.select("div[wire\\:initial-data]")
+                val candidates = doc.select("div[wire:initial-data]")
                 var target: JsonObject? = null
                 for (el in candidates) {
                     val raw = el.attr("wire:initial-data")
@@ -376,10 +337,8 @@ class LkoNetworkClient {
 
                 val fingerprint = json.getAsJsonObject("fingerprint")
                 val serverMemo = json.getAsJsonObject("serverMemo")
-                Log.d(TAG, "Initialized schedule-teacher-grid component successfully")
                 Result.success(LivewireComponentState(fingerprint, serverMemo))
             } catch (e: Exception) {
-                Log.e(TAG, "initScheduleTeacherComponent exception: ${e.message}", e)
                 Result.failure(e)
             }
         }

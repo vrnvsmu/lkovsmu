@@ -31,7 +31,6 @@ fun DashboardScreen(
     groupMates: List<GroupMate>,
     onOpenGrades: () -> Unit,
     onOpenSchedule: () -> Unit,
-    onOpenGroup: () -> Unit,
     onOpenServices: () -> Unit,
     onOpenOrders: () -> Unit
 ) {
@@ -120,7 +119,7 @@ fun DashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(text = "Факультет: ${mate.departmentTitle}", fontSize = 13.sp, color = SlateDark)
                     Text(text = "Курс: ${mate.course} курс", fontSize = 13.sp, color = SlateDark)
-                    Text(text = "Личный номер: ${mate.personalNumber.ifEmpty { "Засекречен" }}", fontSize = 13.sp, color = SlateDark)
+                    Text(text = "Личный номер: ${mate.personalNumber.ifEmpty { "Не указан" }}", fontSize = 13.sp, color = SlateDark)
                     Text(text = "Статус: ${mate.status}", fontSize = 13.sp, color = EmeraldSuccess, fontWeight = FontWeight.SemiBold)
                 }
             },
@@ -159,14 +158,14 @@ fun DashboardScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = userProfile?.fullName ?: "Дюмин Вадим Иванович",
+                                text = userProfile?.fullName.orEmpty(),
                                 color = Color.White,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Группа: ${userProfile?.group ?: "П-301"} | 3 курс | Педиатрический",
+                                text = listOfNotNull(userProfile?.group, userProfile?.course?.takeIf { it > 0 }?.let { "$it курс" }, userProfile?.faculty).joinToString(" • "),
                                 color = Color.White.copy(alpha = 0.9f),
                                 fontSize = 13.sp
                             )
@@ -261,7 +260,7 @@ fun DashboardScreen(
                 Tab(
                     selected = selectedDashboardTab == 1,
                     onClick = { selectedDashboardTab = 1 },
-                    text = { Text("Моя группа (${groupMates.size.ifEmpty { "15" }})", fontWeight = FontWeight.SemiBold) }
+                    text = { Text("Моя группа (${groupMates.size})", fontWeight = FontWeight.SemiBold) }
                 )
             }
         }
@@ -334,7 +333,7 @@ fun DashboardScreen(
                             Text(text = "👥", fontSize = 36.sp)
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Группа П-301",
+                                text = "Группа ${userProfile?.group.orEmpty()}",
                                 fontWeight = FontWeight.Bold,
                                 color = SlateDark
                             )
@@ -440,8 +439,4 @@ private fun QuickActionCard(
             )
         }
     }
-}
-
-private fun Int.ifEmpty(default: () -> String): String {
-    return if (this == 0) default() else this.toString()
 }
