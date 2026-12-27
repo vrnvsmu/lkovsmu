@@ -11,6 +11,7 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,14 +31,20 @@ internal class SessionExpired : IOException("Сеанс истёк. Войдит
 
 internal class SessionCookies(private val http: Boolean = false) : CookieJar {
     private val values = mutableListOf<Cookie>()
+    @Volatile var changed: ((List<String>) -> Unit)? = null
+
+    @Synchronized fun snapshot() = values.filter { it.expiresAt > System.currentTimeMillis() }.map { it.toString() }
 
     @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (!url.isPortal(http)) return
+        val before = snapshot()
         for (cookie in cookies) {
             values.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
             if (cookie.expiresAt > System.currentTimeMillis()) values.add(cookie)
         }
+        val after = snapshot()
+        if (after != before) changed?.invoke(after)
     }
 
     @Synchronized
@@ -63,8 +70,18 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
 
     private val protocol = if (http) "HTTP" else "HTTPS"
 
+    internal val cookies = SessionCookies(http)
+    @Volatile internal var savedLogin: (() -> Pair<String, String>?)? = null
+    private val renewalLock = Any()
+    @Volatile private var generation = 0
+
+    internal fun restoreCookies(lines: List<String>) {
+        val url = baseUrl.toHttpUrl()
+        cookies.saveFromResponse(url, lines.mapNotNull { Cookie.parse(url, it) })
+    }
+
     val client: OkHttpClient = builder
-        .cookieJar(SessionCookies(http))
+        .cookieJar(cookies)
         .addInterceptor { chain ->
             if (!chain.request().url.isPortal(http)) throw IOException("Недопустимый адрес")
             chain.proceed(chain.request())
@@ -83,12 +100,47 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
     @Volatile private var cachedCsrfToken: String? = null
 
     private fun execute(request: Request, authenticated: Boolean = true): String {
+        if (!authenticated) return send(request, false)
+        val seen = generation
+        try {
+            return send(request, true)
+        } catch (expired: SessionExpired) {
+            synchronized(renewalLock) {
+                if (seen == generation) {
+                    // A stale CSRF token alone does not require submitting a password.
+                    val profile = try {
+                        send(Request.Builder().url("$baseUrl/user/profile").build(), true)
+                    } catch (_: SessionExpired) { null }
+                    if (profile != null) {
+                        cachedCsrfToken = Jsoup.parse(profile).select("meta[name=csrf-token]").attr("content")
+                    } else {
+                        val (email, password) = savedLogin?.invoke() ?: throw expired
+                        if (!signIn(email, password)) throw expired
+                    }
+                    generation++
+                }
+            }
+            // Only read operations use this helper. Never loop on a rejected retry.
+            val retry = if (request.header("X-CSRF-TOKEN") == null) request else
+                request.newBuilder().header("X-CSRF-TOKEN", cachedCsrfToken.orEmpty()).build()
+            return try { send(retry, true) } catch (_: SessionExpired) {
+                throw IOException("Не удалось обновить страницу")
+            }
+        }
+    }
+
+    private fun send(request: Request, authenticated: Boolean): String {
         if (!request.url.isPortal(http)) throw IOException("Недопустимый адрес")
         return client.newCall(request).execute().use { response ->
             if (authenticated && (response.code in listOf(401, 419) ||
                     response.request.url.encodedPath.trimEnd('/') == "/login")) throw SessionExpired()
             if (!response.isSuccessful) throw PortalStatus(response.code)
-            response.body?.string()?.takeIf { it.isNotBlank() } ?: throw IOException("Пустой ответ")
+            val text = response.body?.string()?.takeIf { it.isNotBlank() } ?: throw IOException("Пустой ответ")
+            if (authenticated && text.contains("password", true) && text.trimStart().startsWith("<") &&
+                Jsoup.parse(text).selectFirst("form:has(input[name=password]):has(input[name=login])") != null) {
+                throw SessionExpired()
+            }
+            text
         }
     }
 
@@ -106,23 +158,27 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
         }
     }
 
+    private fun signIn(email: String, pass: String): Boolean {
+        val url = "$baseUrl/login"
+        val token = getLoginToken()
+        val form = FormBody.Builder().add("_token", token).add("login", email.trim()).add("password", pass).build()
+        val request = Request.Builder().url(url).post(form)
+            .header("Referer", url).header("Origin", baseUrl).build()
+        val doc = try {
+            Jsoup.parse(execute(request, authenticated = false))
+        } catch (e: PortalStatus) {
+            if (e.status == 401 || e.status == 422) return false
+            throw e
+        }
+        if (doc.selectFirst("input[type=password]") != null) return false
+        cachedCsrfToken = doc.select("meta[name=csrf-token]").attr("content")
+        return true
+    }
+
     suspend fun login(email: String, pass: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
-            val url = "$baseUrl/login"
-            val token = getLoginToken()
-            val form = FormBody.Builder()
-                .add("_token", token)
-                .add("login", email.trim())
-                .add("password", pass)
-                .build()
-            val request = Request.Builder().url(url).post(form)
-                .header("Referer", url).header("Origin", baseUrl).build()
-            val doc = Jsoup.parse(execute(request, authenticated = false))
-            if (doc.selectFirst("input[type=password]") != null) {
-                return@withContext Result.failure(IOException("Проверьте логин и пароль"))
-            }
-            cachedCsrfToken = doc.select("meta[name=csrf-token]").attr("content")
-            Result.success(true)
+            if (signIn(email, pass)) Result.success(true)
+            else Result.failure(IOException("Проверьте логин и пароль"))
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
@@ -134,7 +190,6 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
         try {
             val body = execute(Request.Builder().url("$baseUrl/$path").build())
             val doc = Jsoup.parse(body)
-            if (doc.selectFirst("form[action$=/login] input[type=password]") != null) throw SessionExpired()
             val token = doc.select("meta[name=csrf-token]").attr("content")
             if (token.isNotBlank()) cachedCsrfToken = token
             Result.success(body)

@@ -28,7 +28,8 @@ fun LoginScreen(
     onOpenArchive: () -> Unit,
     onCheck: (Boolean) -> Unit,
     onCancel: () -> Unit,
-    onLoginClick: (String, String) -> Unit
+    onRetry: () -> Unit,
+    onLoginClick: (String, String, Boolean, Boolean) -> Unit
 ) {
     var warn by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -36,9 +37,9 @@ fun LoginScreen(
         AlertDialog(
             onDismissRequest = { warn = false },
             title = { Text("Вход без шифрования") },
-            text = { Text("Сайт lko.vrngmu.ru использует HTTP. В сети могут перехватить пароль и сеанс, прочитать или изменить данные. Разрешение действует до выхода или ошибки входа. Вы можете открыть HAR без передачи пароля.") },
+            text = { Text("Сайт lko.vrngmu.ru использует HTTP. В сети могут перехватить пароль и сеанс, прочитать или изменить данные. Если включить автоматический вход, приложение сможет повторно передавать пароль по HTTP до выхода. Вы можете открыть HAR без передачи пароля.") },
             confirmButton = {
-                TextButton(onClick = { warn = false; onCheck(true) }) { Text("Разрешить HTTP на один сеанс") }
+                TextButton(onClick = { warn = false; onCheck(true) }) { Text("Продолжить по HTTP") }
             },
             dismissButton = { TextButton(onClick = { warn = false }) { Text("Отмена") } }
         )
@@ -54,6 +55,12 @@ fun LoginScreen(
                     style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                 Text("Личный кабинет студента", color = muted)
                 when (uiState) {
+                    UiState.Retry -> {
+                        Text("Не удалось восстановить кабинет. Проверьте подключение. Данные входа сохранены.",
+                            textAlign = TextAlign.Center)
+                        Button(onClick = onRetry) { Text("Повторить") }
+                        TextButton(onClick = onCancel) { Text("Забыть аккаунт") }
+                    }
                     UiState.Loading -> {
                         CircularProgressIndicator()
                         Text("Загрузка…")
@@ -70,7 +77,22 @@ fun LoginScreen(
                         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
                             label = { Text("Пароль") }, visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                        Button(onClick = { onLoginClick(email.trim(), password); password = "" },
+                        var keep by remember { mutableStateOf(false) }
+                        var alerts by remember { mutableStateOf(true) }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(keep, { keep = it })
+                            Title("Оставаться в аккаунте")
+                        }
+                        if (keep) {
+                            Note("Почта, пароль и сеанс сохранятся на устройстве в зашифрованном виде до выхода.")
+                            if (uiState.http) Text("Автовход и проверка оценок в фоне будут использовать HTTP. Пароль и оценки могут перехватить.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(alerts, { alerts = it })
+                                Text("Уведомлять об оценках")
+                            }
+                        }
+                        Button(onClick = { onLoginClick(email.trim(), password, keep, keep && alerts); password = "" },
                             enabled = email.isNotBlank() && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                             Text(if (uiState.http) "Войти по HTTP" else "Войти")
                         }

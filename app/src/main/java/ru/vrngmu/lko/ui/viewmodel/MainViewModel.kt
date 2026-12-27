@@ -1,6 +1,8 @@
 package ru.vrngmu.lko.ui.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import ru.vrngmu.lko.account.Accounts
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,12 +21,15 @@ import ru.vrngmu.lko.data.parser.Snapshot
 sealed class UiState {
     object Idle : UiState()
     object Loading : UiState()
+    object Retry : UiState()
     data class Ready(val http: Boolean) : UiState()
     object Success : UiState()
     data class Error(val message: String) : UiState()
 }
 
-class MainViewModel : ViewModel() {
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    internal val account = Accounts.get(application)
+    val openInbox = MutableStateFlow(false)
 
     var networkClient = LkoNetworkClient()
         private set
@@ -68,6 +73,47 @@ class MainViewModel : ViewModel() {
     private val _snapshot = MutableStateFlow<Snapshot>(emptyMap())
     val snapshot = _snapshot.asStateFlow()
 
+    init { resumeAccount() }
+
+    fun resumeAccount() {
+        _uiState.value = UiState.Loading
+        viewModelScope.launch {
+            try {
+                val restored = withContext(Dispatchers.IO) { account.restore() }
+                if (restored == null) {
+                    _uiState.value = UiState.Idle
+                    return@launch
+                }
+                networkClient = restored
+                loadAllData()
+                monitor()
+            } catch (e: CancellationException) { throw e }
+            catch (_: SessionExpired) {
+                logout()
+                _uiState.value = UiState.Error("ВГМУ отклонил сохранённый вход. Проверьте пароль.")
+            } catch (_: Exception) {
+                _uiState.value = UiState.Retry
+            }
+        }
+    }
+
+    fun monitor(value: Boolean? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (value != null) account.setAlerts(value)
+                if (account.enabled.value) {
+                    account.plan()
+                    account.poll()
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { account.status.value = "Проверка недоступна. Повторите позже." }
+        }
+    }
+
+    fun markRead() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { account.markRead() } }
+    }
+
     fun openArchive(open: () -> java.io.InputStream?) {
         if (_uiState.value is UiState.Loading) return
         _uiState.value = UiState.Loading
@@ -92,6 +138,8 @@ class MainViewModel : ViewModel() {
     }
 
     fun logout() {
+        account.clear()
+        openInbox.value = false
         networkClient.client.dispatcher.cancelAll()
         networkClient = LkoNetworkClient()
         timetable = Timetable(networkClient)
@@ -123,7 +171,7 @@ class MainViewModel : ViewModel() {
         }
     }
 
-    fun loginAndLoadData(email: String, pass: String) {
+    fun loginAndLoadData(email: String, pass: String, keep: Boolean, alerts: Boolean) {
         if (_uiState.value !is UiState.Ready || email.isBlank() || pass.isEmpty()) return
         _uiState.value = UiState.Loading
         viewModelScope.launch {
@@ -133,7 +181,17 @@ class MainViewModel : ViewModel() {
                     _uiState.value = UiState.Error(it.message ?: "Не удалось войти")
                     return@launch
                 }
-                loadAllData()
+                loadAllData {
+                    if (keep) {
+                        try {
+                            withContext(Dispatchers.IO) { account.save(networkClient, email, pass, alerts) }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) {
+                            account.status.value = "Не удалось сохранить вход. Проверьте защиту устройства."
+                        }
+                    }
+                }
+                if (keep) monitor()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -148,7 +206,7 @@ class MainViewModel : ViewModel() {
         }
     }
 
-    private suspend fun loadAllData() {
+    private suspend fun loadAllData(beforeReady: suspend () -> Unit = {}) {
         val session = networkClient
         val profile = withContext(Dispatchers.Default) {
             LkoParser.parseUserProfile(session.fetchPage("user/profile").getOrThrow())
@@ -180,6 +238,7 @@ class MainViewModel : ViewModel() {
         _services.value = section("Услуги", "services/my/requests", LkoParser::parseServices).orEmpty()
         _failedSections.value = failed
         timetable = Timetable(session)
+        beforeReady()
         _uiState.value = UiState.Success
     }
 }

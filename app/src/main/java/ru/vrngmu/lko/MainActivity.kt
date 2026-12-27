@@ -1,6 +1,12 @@
 package ru.vrngmu.lko
 
 import android.os.Bundle
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import ru.vrngmu.lko.account.OPEN_GRADES
+import ru.vrngmu.lko.account.notificationsAllowed
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -22,9 +28,15 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) requestFastDisplay()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == OPEN_GRADES) viewModel.openInbox.value = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null && intent.action == OPEN_GRADES) viewModel.openInbox.value = true
         requestFastDisplay()
 
         val resolver = applicationContext.contentResolver
@@ -40,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     return@VrngmuLkoTheme
                 }
                 if (uiState !is UiState.Success) {
-                    LoginScreen(uiState = uiState, onLoginClick = viewModel::loginAndLoadData,
+                    LoginScreen(uiState = uiState, onRetry = viewModel::resumeAccount, onLoginClick = viewModel::loginAndLoadData,
                         onCheck = viewModel::checkConnection, onCancel = viewModel::logout,
                         onOpenArchive = { picker.launch(arrayOf("*/*")) })
                     return@VrngmuLkoTheme
@@ -53,6 +65,29 @@ class MainActivity : ComponentActivity() {
                         .build()
                     Coil.setImageLoader(loader)
                     onDispose { Coil.reset(); loader.shutdown() }
+                }
+                val account = viewModel.account
+                val remembered by account.remembered.collectAsState()
+                val alerts by account.enabled.collectAsState()
+                val status by account.status.collectAsState()
+                val history by account.history.collectAsState()
+                val unread by account.unread.collectAsState()
+                val showInbox by viewModel.openInbox.collectAsState()
+                var allowed by remember { mutableStateOf(notificationsAllowed(this@MainActivity)) }
+                val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                    allowed = notificationsAllowed(this@MainActivity)
+                }
+                DisposableEffect(Unit) {
+                    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                        if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = notificationsAllowed(this@MainActivity)
+                    }
+                    lifecycle.addObserver(observer)
+                    onDispose { lifecycle.removeObserver(observer) }
+                }
+                LaunchedEffect(alerts) {
+                    if (alerts && Build.VERSION.SDK_INT >= 33 && !allowed) {
+                        permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
                 val notifications by viewModel.notifications.collectAsState()
                 val userProfile by viewModel.userProfile.collectAsState()
@@ -67,7 +102,11 @@ class MainActivity : ComponentActivity() {
                     if (viewModel.networkClient.http) "HTTP · Соединение без шифрования" else null,
                     if (failed.isNotEmpty()) "Не удалось загрузить: ${failed.joinToString()}." else null
                 )
-                Cabinet(notices, notifications, viewModel::refreshNotifications) { route, open ->
+                Cabinet(notices, notifications, viewModel::refreshNotifications,
+                    history = history, unread = unread, showInbox = showInbox, onRead = {
+                        viewModel.openInbox.value = false
+                        viewModel.markRead()
+                    }) { route, open ->
                     when (route) {
                         "dashboard" -> {
                             DashboardScreen(
@@ -100,7 +139,14 @@ class MainActivity : ComponentActivity() {
                         "profile" -> {
                             ProfileScreen(
                                 userProfile = userProfile,
-                                onLogoutClick = viewModel::logout
+                                onLogoutClick = viewModel::logout,
+                                remembered = remembered, alerts = alerts, allowed = allowed, status = status,
+                                onAlerts = { viewModel.monitor(it) },
+                                onPoll = { viewModel.monitor() },
+                                settings = {
+                                    startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+                                }
                             )
                         }
                     }

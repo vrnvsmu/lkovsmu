@@ -21,6 +21,20 @@ class NavigationTest {
     private fun tab(name: String) = ui.onNode(hasText(name) and
         SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
 
+    @Test fun automaticLoginRequiresExplicitChoice() {
+        ui.setContent {
+            VrngmuLkoTheme {
+                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(true), {}, {}, {}, {}) { _, _, _, _ -> }
+            }
+        }
+        val checkbox = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        ui.onNode(checkbox).assertIsOff().performClick()
+        ui.onNodeWithText("Уведомлять об оценках").assertExists()
+        ui.onNodeWithText("Пароль и оценки могут перехватить.", substring = true).assertExists()
+        ui.onAllNodes(checkbox)[0].performClick()
+        ui.onNodeWithText("Уведомлять об оценках").assertDoesNotExist()
+    }
+
     @Test fun tabsWorkOnFirstTapAndFromNestedScreen() {
         ui.setContent {
             VrngmuLkoTheme {

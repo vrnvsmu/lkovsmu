@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.Role
 
 @Composable
 fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> Unit,
+            history: List<String> = emptyList(), unread: Boolean = false,
+            showInbox: Boolean = false, onRead: () -> Unit = {},
             content: @Composable (String, (String) -> Unit) -> Unit) {
     var route by rememberSaveable { mutableStateOf("schedule") }
     val pages = rememberSaveableStateHolder()
@@ -40,6 +42,9 @@ fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> 
         open(if (route == "dashboard") "schedule" else "dashboard")
     }
     var inbox by remember { mutableStateOf(false) }
+    LaunchedEffect(showInbox) {
+        if (showInbox) { inbox = true; onRead() }
+    }
     val schedule = route == "schedule"
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 8.dp),
@@ -53,10 +58,10 @@ fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> 
                 if (notices.isNotEmpty()) Text(notices.joinToString("\n"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
-            Glass(Modifier.size(46.dp), onClick = { inbox = true; refresh() }) {
+            Glass(Modifier.size(46.dp), onClick = { inbox = true; onRead(); refresh() }) {
                 Box(Modifier.align(Alignment.Center)) {
                     Icon(Icons.Outlined.Notifications, "Уведомления")
-                    if (!notifications.isNullOrEmpty()) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(accent, CircleShape))
+                    if (unread || !notifications.isNullOrEmpty()) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(accent, CircleShape))
                 }
             }
         }
@@ -71,6 +76,11 @@ fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> 
         }
     }
     if (inbox) Detail("Уведомления", { inbox = false }) {
+        if (history.isNotEmpty()) {
+            Title("Изменения оценок")
+            history.forEach { Text(it); Divider(color = ink.copy(.08f)) }
+            Title("Уведомления портала")
+        }
         when {
             notifications == null -> Note("Не удалось прочитать уведомления портала")
             notifications.isEmpty() -> Note("Нет уведомлений")

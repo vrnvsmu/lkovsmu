@@ -14,7 +14,9 @@ import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
 
 @Composable
-fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit) {
+fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
+                  remembered: Boolean, alerts: Boolean, allowed: Boolean, status: String,
+                  onAlerts: (Boolean) -> Unit, onPoll: () -> Unit, settings: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pageInsets), verticalArrangement = gaps) {
         Heading("Профиль", "Личный кабинет")
@@ -27,6 +29,26 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit) {
                     Facts("Факультет" to p.faculty, "Группа" to p.group,
                         "Курс" to p.course.takeIf { it > 0 }?.toString().orEmpty(), "Личный номер" to p.personalNumber)
                 }
+            }
+        }
+        Glass(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (remembered) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Title("Уведомления об оценках", Modifier.weight(1f))
+                        Switch(checked = alerts, onCheckedChange = onAlerts)
+                    }
+                    Note("Автовход включён. Для удаления сохранённого пароля выйдите из кабинета.")
+                    if (alerts) {
+                        Note("Проверка примерно каждые 15 минут. Android может задерживать уведомления.")
+                        if (!allowed) TextButton(onClick = settings) { Text("Разрешить уведомления в Android") }
+                        TextButton(onClick = onPoll) { Text("Проверить сейчас") }
+                    }
+                } else {
+                    Title("Автовход и оценки")
+                    Note("При следующем входе выберите «Оставаться в аккаунте», чтобы включить проверку оценок в фоне.")
+                }
+                Note(status)
             }
         }
         InfoRow("Частота экрана", ru.vrngmu.lko.displayReading(), Icons.Outlined.Info)
