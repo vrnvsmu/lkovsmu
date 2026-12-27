@@ -12,3 +12,17 @@ local.properties
 .env*
 /lko_pages/
 /har_summary.txt
+
+# Local captures and developer files
+*.har.*
+*.HAR
+*.hprof
+*.log
+/captures/
+/*.html
+/*.mp4
+/.kotlin/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+Thumbs.db
