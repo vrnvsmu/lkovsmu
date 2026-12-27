@@ -1,0 +1,490 @@
+==================================================
+ENTRY 1: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'h4dx', 'method': 'render', 'params': []}
+  Update 2: type=callMethod, name=None, value=None, payload={'id': 'cd5al', 'method': '$set', 'params': ['width', 403]}
+  Update 3: type=callMethod, name=None, value=None, payload={'id': 'jybkh', 'method': '$set', 'params': ['height', 944]}
+
+REQUEST STATE (selected fields):
+  group: П-302
+  search: П-302
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+
+RESPONSE STATE UPDATES (selected fields):
+  groupList (length): 3
+  groupList sample: [{'group_title': 'КП-302', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-302', 'department_title': 'Медико-профилактический факультет'}, {'group_title': 'П-302', 'department_title': 'Педиатрический факультет'}]
+
+==================================================
+ENTRY 2: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=syncInput, name=None, value=None, payload={'id': 'jhvbj', 'name': 'search', 'value': 'П-30'}
+
+REQUEST STATE (selected fields):
+  group: П-302
+  search: П-302
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+
+RESPONSE STATE UPDATES (selected fields):
+  search: П-30
+  groupList (length): 16
+  groupList sample: [{'group_title': 'КП-301', 'department_title': 'Лечебный факультет'}, {'group_title': 'КП-302', 'department_title': 'Лечебный факультет'}, {'group_title': 'КП-303', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-301', 'department_title': 'Медико-профилактический факультет'}, {'group_
+
+==================================================
+ENTRY 3: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=syncInput, name=None, value=None, payload={'id': 'nzsch', 'name': 'search', 'value': 'П-301'}
+
+REQUEST STATE (selected fields):
+  group: П-302
+  search: П-30
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+
+RESPONSE STATE UPDATES (selected fields):
+  search: П-301
+  groupList (length): 3
+  groupList sample: [{'group_title': 'КП-301', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-301', 'department_title': 'Медико-профилактический факультет'}, {'group_title': 'П-301', 'department_title': 'Педиатрический факультет'}]
+
+==================================================
+ENTRY 4: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'c63y', 'method': 'set', 'params': ['П-301']}
+
+REQUEST STATE (selected fields):
+  group: П-302
+  search: П-301
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+
+RESPONSE STATE UPDATES (selected fields):
+  group: П-301
+  groupList (length): 3
+  groupList sample: [{'group_title': 'КП-301', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-301', 'department_title': 'Медико-профилактический факультет'}, {'group_title': 'П-301', 'department_title': 'Педиатрический факультет'}]
+
+==================================================
+ENTRY 5: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'o5z1', 'method': 'addWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  group: П-301
+  search: П-301
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 36
+  month: {'number': '09', 'full': 'Сентябрь', 'fullForDisplay': 'Сентября'}
+  groupList (length): 3
+  groupList sample: [{'group_title': 'КП-301', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-301', 'department_title': 'Медико-профилактический факультет'}, {'group_title': 'П-301', 'department_title': 'Педиатрический факультет'}]
+  events keys: ['Понедельник, 31 Августа', 'Вторник, 01 Сентября', 'Среда, 02 Сентября', 'Четверг, 03 Сентября', 'Пятница, 04 Сентября', 'Суббота, 05 Сентября', 'Воскресенье, 06 Сентября']
+    Day: Понедельник, 31 Августа
+      sample event: []
+    Day: Вторник, 01 Сентября
+      sample event: [[{'chatId': 'fa5a794a7876a6ca4063e146bc40e99e', 'id': 'd594caf6-2a15-4993-b850-10767744acdf', 'id_ext': 'ba54e750-7ccd-4869-932c-8ae605051dd7', 'date': '01.09.2026', 'chat_link': '', 'dayWeekNum': 1, 'dayWeek': 'ВТ', 'startTime': '08:15', 'endTime': '10:40', 'discipline': 'Основы доклинических исследований', 'groupType': 'Практические занятия', 'address': 'ул. Студенческая, д. 10', 'classroom': 'Фармакология(Фарм) Фармакология(Фарм)', 'comment': None, 'place': None, 'place_html': None, 'link_in
+
+==================================================
+ENTRY 6: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'b13p', 'method': 'addWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  group: П-301
+  search: П-301
+  numWeek: 36
+  year: 2026
+  month: {'number': '09', 'full': 'Сентябрь', 'fullForDisplay': 'Сентября'}
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 37
+  groupList (length): 3
+  groupList sample: [{'group_title': 'КП-301', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-301', 'department_title': 'Медико-профилактический факультет'}, {'group_title': 'П-301', 'department_title': 'Педиатрический факультет'}]
+  events keys: ['Понедельник, 07 Сентября', 'Вторник, 08 Сентября', 'Среда, 09 Сентября', 'Четверг, 10 Сентября', 'Пятница, 11 Сентября', 'Суббота, 12 Сентября', 'Воскресенье, 13 Сентября']
+    Day: Понедельник, 07 Сентября
+      sample event: {'0': [{'chatId': '2349f47ba83d3ae3eae19ca70372daac', 'id': '1d9c50bd-d792-4b35-8ebb-ebbeba016604', 'id_ext': '676cbd09-7dff-4f12-8266-6ade92cebf25', 'date': '07.09.2026', 'chat_link': '', 'dayWeekNum': 0, 'dayWeek': 'ПН', 'startTime': '08:50', 'endTime': '10:30', 'discipline': 'Общая хирургия', 'groupType': 'Лекции', 'address': 'ул. Студенческая, д. 10', 'classroom': '6 6', 'comment': None, 'place': None, 'place_html': None, 'link_in_place': None, 'teachers': [], 'urlOnline': None, 'group': 'П-
+    Day: Вторник, 08 Сентября
+      sample event: [[{'chatId': 'fa5a794a7876a6ca4063e146bc40e99e', 'id': '4fe1a580-c5bb-4e54-910c-176672bf15aa', 'id_ext': '00596e36-eae6-4508-9a05-3e69b3d3daa8', 'date': '08.09.2026', 'chat_link': '', 'dayWeekNum': 1, 'dayWeek': 'ВТ', 'startTime': '08:15', 'endTime': '10:40', 'discipline': 'Основы доклинических исследований', 'groupType': 'Практические занятия', 'address': 'ул. Студенческая, д. 10', 'classroom': 'Фармакология(Фарм) Фармакология(Фарм)', 'comment': None, 'place': None, 'place_html': None, 'link_in
+
+==================================================
+ENTRY 7: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'w6em', 'method': 'addWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  group: П-301
+  search: П-301
+  numWeek: 37
+  year: 2026
+  month: {'number': '09', 'full': 'Сентябрь', 'fullForDisplay': 'Сентября'}
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 38
+  groupList (length): 3
+  groupList sample: [{'group_title': 'КП-301', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-301', 'department_title': 'Медико-профилактический факультет'}, {'group_title': 'П-301', 'department_title': 'Педиатрический факультет'}]
+  events keys: ['Понедельник, 14 Сентября', 'Вторник, 15 Сентября', 'Среда, 16 Сентября', 'Четверг, 17 Сентября', 'Пятница, 18 Сентября', 'Суббота, 19 Сентября', 'Воскресенье, 20 Сентября']
+    Day: Понедельник, 14 Сентября
+      sample event: {'0': [{'chatId': '5a413aaf71e7eea66df57d45d91f45a2', 'id': '2697279e-3d28-4cfc-9af3-09dda64daa0e', 'id_ext': '16c3398f-cf68-4862-be0c-7caa44bdabfb', 'date': '14.09.2026', 'chat_link': '', 'dayWeekNum': 0, 'dayWeek': 'ПН', 'startTime': '08:50', 'endTime': '10:30', 'discipline': 'Практика по получению профессиональных умений и навыков диагностического профиля', 'groupType': 'Лекции', 'address': 'ул. Студенческая, д. 10', 'classroom': '6 6', 'comment': None, 'place': None, 'place_html': None, 'lin
+    Day: Вторник, 15 Сентября
+      sample event: [[{'chatId': 'fa5a794a7876a6ca4063e146bc40e99e', 'id': '280bf5bc-8c97-437d-b873-3abd376ccad8', 'id_ext': '4f53538e-c645-4aa1-be0f-0bf3f7d099eb', 'date': '15.09.2026', 'chat_link': '', 'dayWeekNum': 1, 'dayWeek': 'ВТ', 'startTime': '08:15', 'endTime': '10:40', 'discipline': 'Основы доклинических исследований', 'groupType': 'Практические занятия', 'address': 'ул. Студенческая, д. 10', 'classroom': 'Фармакология(Фарм) Фармакология(Фарм)', 'comment': None, 'place': None, 'place_html': None, 'link_in
+
+==================================================
+ENTRY 8: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'iy6p', 'method': 'addWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  group: П-301
+  search: П-301
+  numWeek: 38
+  year: 2026
+  month: {'number': '09', 'full': 'Сентябрь', 'fullForDisplay': 'Сентября'}
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 39
+  groupList (length): 3
+  groupList sample: [{'group_title': 'КП-301', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-301', 'department_title': 'Медико-профилактический факультет'}, {'group_title': 'П-301', 'department_title': 'Педиатрический факультет'}]
+  events keys: ['Понедельник, 21 Сентября', 'Вторник, 22 Сентября', 'Среда, 23 Сентября', 'Четверг, 24 Сентября', 'Пятница, 25 Сентября', 'Суббота, 26 Сентября', 'Воскресенье, 27 Сентября']
+    Day: Понедельник, 21 Сентября
+      sample event: {'0': [{'chatId': '2349f47ba83d3ae3eae19ca70372daac', 'id': 'c3190d0b-152f-4a5d-9563-bd5285d00935', 'id_ext': '074c3dab-150f-4577-9c72-7414d3aa0339', 'date': '21.09.2026', 'chat_link': '', 'dayWeekNum': 0, 'dayWeek': 'ПН', 'startTime': '08:50', 'endTime': '10:30', 'discipline': 'Общая хирургия', 'groupType': 'Лекции', 'address': 'ул. Студенческая, д. 10', 'classroom': '6 6', 'comment': None, 'place': None, 'place_html': None, 'link_in_place': None, 'teachers': [], 'urlOnline': None, 'group': 'П-
+    Day: Вторник, 22 Сентября
+      sample event: [[{'chatId': 'fa5a794a7876a6ca4063e146bc40e99e', 'id': 'f7688f12-f2ab-40eb-a441-8f716543ae1d', 'id_ext': 'c86d9745-7202-4a6b-800d-2f82d3bf7c6e', 'date': '22.09.2026', 'chat_link': '', 'dayWeekNum': 1, 'dayWeek': 'ВТ', 'startTime': '08:15', 'endTime': '10:40', 'discipline': 'Основы доклинических исследований', 'groupType': 'Практические занятия', 'address': 'ул. Студенческая, д. 10', 'classroom': 'Фармакология(Фарм) Фармакология(Фарм)', 'comment': None, 'place': None, 'place_html': None, 'link_in
+
+==================================================
+ENTRY 9: schedule-group-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'd30w', 'method': 'addWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  group: П-301
+  search: П-301
+  numWeek: 39
+  year: 2026
+  month: {'number': '09', 'full': 'Сентябрь', 'fullForDisplay': 'Сентября'}
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 40
+  month: {'number': '10', 'full': 'Октябрь', 'fullForDisplay': 'Октября'}
+  groupList (length): 3
+  groupList sample: [{'group_title': 'КП-301', 'department_title': 'Лечебный факультет'}, {'group_title': 'МП-301', 'department_title': 'Медико-профилактический факультет'}, {'group_title': 'П-301', 'department_title': 'Педиатрический факультет'}]
+  events keys: ['Понедельник, 28 Сентября', 'Вторник, 29 Сентября', 'Среда, 30 Сентября', 'Четверг, 01 Октября', 'Пятница, 02 Октября', 'Суббота, 03 Октября', 'Воскресенье, 04 Октября']
+    Day: Понедельник, 28 Сентября
+      sample event: {'0': [{'chatId': '5a413aaf71e7eea66df57d45d91f45a2', 'id': '7fec865c-b1a6-4113-bafa-b179d2b6ae53', 'id_ext': '0d9cc5db-a8bd-4268-80ff-da18bda93fe8', 'date': '28.09.2026', 'chat_link': '', 'dayWeekNum': 0, 'dayWeek': 'ПН', 'startTime': '08:50', 'endTime': '10:30', 'discipline': 'Практика по получению профессиональных умений и навыков диагностического профиля', 'groupType': 'Лекции', 'address': 'ул. Студенческая, д. 10', 'classroom': '6 6', 'comment': None, 'place': None, 'place_html': None, 'lin
+    Day: Вторник, 29 Сентября
+      sample event: [[{'chatId': 'fa5a794a7876a6ca4063e146bc40e99e', 'id': '4cf22312-736a-45dd-b555-9d23d15d93f3', 'id_ext': '1cece94e-cfed-41d7-9095-fcd5c3c0540a', 'date': '29.09.2026', 'chat_link': '', 'dayWeekNum': 1, 'dayWeek': 'ВТ', 'startTime': '08:15', 'endTime': '10:40', 'discipline': 'Основы доклинических исследований', 'groupType': 'Практические занятия', 'address': 'ул. Студенческая, д. 10', 'classroom': 'Фармакология(Фарм) Фармакология(Фарм)', 'comment': None, 'place': None, 'place_html': None, 'link_in
+
+==================================================
+ENTRY 10: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'o5zoj', 'method': 'render', 'params': []}
+  Update 2: type=callMethod, name=None, value=None, payload={'id': 'dlu5', 'method': '$set', 'params': ['width', 403]}
+  Update 3: type=callMethod, name=None, value=None, payload={'id': '3kdi', 'method': '$set', 'params': ['height', 944]}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+
+==================================================
+ENTRY 11: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=syncInput, name=None, value=None, payload={'id': 'owx2f', 'name': 'search', 'value': 'Шевченко'}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  search: Шевченко
+  teachersList (length): 1
+  teachersList sample: {'4684fc4a-5886-4a05-be8b-394c0c2659d7': {'id': '4684fc4a-5886-4a05-be8b-394c0c2659d7', 'last_name': 'Шевченко', 'first_name_one': 'А', 'first_name': 'Александр', 'middle_name': 'Алексеевич', 'middle_name_one': 'А', 'fio': 'Шевченко Александр Алексеевич', 'department_fio': 'Шевченко Александр Алексе
+
+==================================================
+ENTRY 12: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': '642z', 'method': 'set', 'params': ['4684fc4a-5886-4a05-be8b-394c0c2659d7']}
+
+REQUEST STATE (selected fields):
+  search: Шевченко
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  teachersList (length): 0
+  teachersList sample: []
+
+==================================================
+ENTRY 13: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'vi6hg', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 35
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 34
+
+==================================================
+ENTRY 14: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'mmuz', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 34
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 33
+
+==================================================
+ENTRY 15: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': '9wgr', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 33
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 32
+
+==================================================
+ENTRY 16: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'kyez', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 32
+  year: 2026
+  month: {'number': '08', 'full': 'Август', 'fullForDisplay': 'Августа'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 31
+  month: {'number': '07', 'full': 'Июль', 'fullForDisplay': 'Июля'}
+
+==================================================
+ENTRY 17: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': '01o3', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 31
+  year: 2026
+  month: {'number': '07', 'full': 'Июль', 'fullForDisplay': 'Июля'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 30
+
+==================================================
+ENTRY 18: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'sjh5', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 30
+  year: 2026
+  month: {'number': '07', 'full': 'Июль', 'fullForDisplay': 'Июля'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 29
+
+==================================================
+ENTRY 19: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': '8h7m', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 29
+  year: 2026
+  month: {'number': '07', 'full': 'Июль', 'fullForDisplay': 'Июля'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 28
+
+==================================================
+ENTRY 20: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': '4lez', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 28
+  year: 2026
+  month: {'number': '07', 'full': 'Июль', 'fullForDisplay': 'Июля'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 27
+
+==================================================
+ENTRY 21: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'ycvu', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 27
+  year: 2026
+  month: {'number': '07', 'full': 'Июль', 'fullForDisplay': 'Июля'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 26
+  month: {'number': '06', 'full': 'Июнь', 'fullForDisplay': 'Июня'}
+
+==================================================
+ENTRY 22: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': '96yi', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 26
+  year: 2026
+  month: {'number': '06', 'full': 'Июнь', 'fullForDisplay': 'Июня'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 25
+
+==================================================
+ENTRY 23: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': 'vhvq', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 25
+  year: 2026
+  month: {'number': '06', 'full': 'Июнь', 'fullForDisplay': 'Июня'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 24
+
+==================================================
+ENTRY 24: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': '9be', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 24
+  year: 2026
+  month: {'number': '06', 'full': 'Июнь', 'fullForDisplay': 'Июня'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 23
+
+==================================================
+ENTRY 25: schedule-teacher-grid (POST 200)
+==================================================
+REQUEST UPDATES:
+  Update 1: type=callMethod, name=None, value=None, payload={'id': '7cnn', 'method': 'minusWeek', 'params': []}
+
+REQUEST STATE (selected fields):
+  search: Шевченко Александр Алексеевич (Нормальной анатомии человека)
+  numWeek: 23
+  year: 2026
+  month: {'number': '06', 'full': 'Июнь', 'fullForDisplay': 'Июня'}
+  teacher: 4684fc4a-5886-4a05-be8b-394c0c2659d7
+  teacherSearchGroup: 
+  teacherGroup: 
+
+RESPONSE STATE UPDATES (selected fields):
+  numWeek: 22
+  month: {'number': '05', 'full': 'Май', 'fullForDisplay': 'Мая'}
+  events keys: ['Понедельник, 25 Мая', 'Вторник, 26 Мая', 'Среда, 27 Мая', 'Четверг, 28 Мая', 'Пятница, 29 Мая', 'Суббота, 30 Мая', 'Воскресенье, 31 Мая']
+    Day: Понедельник, 25 Мая
+      sample event: []
+    Day: Вторник, 26 Мая
+      sample event: []
