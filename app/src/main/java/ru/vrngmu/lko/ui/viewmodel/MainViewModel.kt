@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.*
 import java.time.YearMonth
 import ru.vrngmu.lko.data.api.SessionExpired
+import ru.vrngmu.lko.data.api.loginMessage
 import ru.vrngmu.lko.data.api.LivewireComponentState
 import ru.vrngmu.lko.data.api.LkoNetworkClient
 import ru.vrngmu.lko.data.model.*
@@ -18,6 +19,7 @@ import ru.vrngmu.lko.data.parser.Snapshot
 sealed class UiState {
     object Idle : UiState()
     object Loading : UiState()
+    data class Ready(val http: Boolean) : UiState()
     object Success : UiState()
     data class Error(val message: String) : UiState()
 }
@@ -188,8 +190,25 @@ class MainViewModel : ViewModel() {
         _uiState.value = UiState.Idle
     }
 
+    fun checkConnection(http: Boolean) {
+        if (_uiState.value is UiState.Loading || _uiState.value is UiState.Success) return
+        val session = LkoNetworkClient(http)
+        networkClient = session
+        _uiState.value = UiState.Loading
+        viewModelScope.launch {
+            val error = session.checkLoginPage()
+            if (session !== networkClient) return@launch
+            if (error == null) {
+                _uiState.value = UiState.Ready(http)
+            } else {
+                logout()
+                _uiState.value = UiState.Error(error)
+            }
+        }
+    }
+
     fun loginAndLoadData(email: String, pass: String) {
-        if (_uiState.value is UiState.Loading || email.isBlank() || pass.isEmpty()) return
+        if (_uiState.value !is UiState.Ready || email.isBlank() || pass.isEmpty()) return
         _uiState.value = UiState.Loading
         viewModelScope.launch {
             try {
@@ -202,8 +221,13 @@ class MainViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val reason = when (e) {
+                    is SessionExpired -> "Сайт вернул страницу входа. Проверьте логин и пароль."
+                    is java.io.IOException -> e.loginMessage(if (networkClient.http) "HTTP" else "HTTPS")
+                    else -> "Не удалось распознать профиль ВГМУ. Проверьте доступ к кабинету."
+                }
                 logout()
-                _uiState.value = UiState.Error("Не удалось загрузить кабинет. Повторите вход.")
+                _uiState.value = UiState.Error(reason)
             }
         }
     }

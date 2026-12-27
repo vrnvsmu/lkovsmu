@@ -22,16 +22,18 @@ import java.util.concurrent.TimeUnit
 
 internal const val PORTAL = "https://lko.vrngmu.ru"
 
-internal fun HttpUrl.isPortal() = isHttps && host == "lko.vrngmu.ru" && port == 443
+internal fun HttpUrl.isPortal(http: Boolean = false): Boolean =
+    host == "lko.vrngmu.ru" && username.isEmpty() && password.isEmpty() &&
+        if (http) !isHttps && port == 80 else isHttps && port == 443
 
 internal class SessionExpired : IOException("Сеанс истёк. Войдите снова.")
 
-internal class SessionCookies : CookieJar {
+internal class SessionCookies(private val http: Boolean = false) : CookieJar {
     private val values = mutableListOf<Cookie>()
 
     @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        if (!url.isPortal()) return
+        if (!url.isPortal(http)) return
         for (cookie in cookies) {
             values.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
             if (cookie.expiresAt > System.currentTimeMillis()) values.add(cookie)
@@ -41,7 +43,7 @@ internal class SessionCookies : CookieJar {
     @Synchronized
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         values.removeAll { it.expiresAt <= System.currentTimeMillis() }
-        return if (url.isPortal()) values.filter { it.matches(url) }.sortedByDescending { it.path.length }
+        return if (url.isPortal(http)) values.filter { it.matches(url) }.sortedByDescending { it.path.length }
         else emptyList()
     }
 }
@@ -56,38 +58,58 @@ data class LivewireComponentState(
     val serverMemo: JsonObject
 )
 
-class LkoNetworkClient {
+class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpClient.Builder) {
+    constructor(http: Boolean = false) : this(http, OkHttpClient.Builder())
 
-    val client: OkHttpClient = OkHttpClient.Builder()
-        .cookieJar(SessionCookies())
+    private val protocol = if (http) "HTTP" else "HTTPS"
+
+    val client: OkHttpClient = builder
+        .cookieJar(SessionCookies(http))
+        .addInterceptor { chain ->
+            if (!chain.request().url.isPortal(http)) throw IOException("Недопустимый адрес")
+            chain.proceed(chain.request())
+        }
         .addNetworkInterceptor { chain ->
-            if (!chain.request().url.isPortal()) throw IOException("Недопустимый адрес")
+            if (!chain.request().url.isPortal(http)) throw IOException("Недопустимый адрес")
             chain.proceed(chain.request())
         }
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
         .build()
 
-    private val baseUrl = PORTAL
+    private val baseUrl = if (http) "http://lko.vrngmu.ru" else PORTAL
     @Volatile private var cachedCsrfToken: String? = null
 
     private fun execute(request: Request, authenticated: Boolean = true): String {
-        if (!request.url.isPortal()) throw IOException("Недопустимый адрес")
+        if (!request.url.isPortal(http)) throw IOException("Недопустимый адрес")
         return client.newCall(request).execute().use { response ->
             if (authenticated && (response.code in listOf(401, 419) ||
                     response.request.url.encodedPath.trimEnd('/') == "/login")) throw SessionExpired()
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            if (!response.isSuccessful) throw PortalStatus(response.code)
             response.body?.string()?.takeIf { it.isNotBlank() } ?: throw IOException("Пустой ответ")
+        }
+    }
+
+    private fun getLoginToken(): String {
+        val request = Request.Builder().url("$baseUrl/login").build()
+        return loginToken(execute(request, authenticated = false))
+    }
+
+    suspend fun checkLoginPage(): String? = withContext(Dispatchers.IO) {
+        try {
+            getLoginToken()
+            null
+        } catch (e: IOException) {
+            e.loginMessage(protocol) + " Пароль не отправлялся."
         }
     }
 
     suspend fun login(email: String, pass: String): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val url = "$baseUrl/login"
-            val page = execute(Request.Builder().url(url).build(), authenticated = false)
-            val token = Jsoup.parse(page).select("input[name=_token]").attr("value")
-            if (token.isBlank()) throw IOException("Форма входа не найдена")
+            val token = getLoginToken()
             val form = FormBody.Builder()
                 .add("_token", token)
                 .add("login", email.trim())
@@ -104,7 +126,7 @@ class LkoNetworkClient {
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            Result.failure(IOException("Не удалось войти по HTTPS. Проверьте доступность кабинета ВГМУ.", e))
+            Result.failure(IOException(e.loginMessage(protocol), e))
         }
     }
 

@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (uiState !is UiState.Success) {
                     LoginScreen(uiState = uiState, onLoginClick = viewModel::loginAndLoadData,
+                        onCheck = viewModel::checkConnection, onCancel = viewModel::logout,
                         onOpenArchive = { picker.launch(arrayOf("*/*")) })
                     return@VrngmuLkoTheme
                 }
@@ -74,9 +75,13 @@ class MainActivity : ComponentActivity() {
                 val failed by viewModel.failedSections.collectAsState()
                 Scaffold(
                     topBar = {
-                        if (failed.isNotEmpty()) {
+                        val notices = listOfNotNull(
+                            if (viewModel.networkClient.http) "HTTP · Соединение без шифрования" else null,
+                            if (failed.isNotEmpty()) "Не удалось загрузить: ${failed.joinToString()}." else null
+                        )
+                        if (notices.isNotEmpty()) {
                             Text(
-                                "Не удалось загрузить: ${failed.joinToString()}. Повторите вход позже.",
+                                notices.joinToString("\n"),
                                 modifier = Modifier.padding(12.dp),
                                 color = MaterialTheme.colorScheme.error
                             )
