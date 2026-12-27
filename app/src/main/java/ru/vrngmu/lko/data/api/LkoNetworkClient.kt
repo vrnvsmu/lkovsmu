@@ -153,19 +153,19 @@ class LkoNetworkClient {
 
     /**
      * Загружает страницу /schedule/groups и вытаскивает fingerprint+serverMemo
-     * дочернего Livewire-компонента "schedule-group-grid" из его wire:initial-data.
-     * Это ОБЯЗАТЕЛЬНЫЙ первый шаг перед любыми вызовами addWeek/minusWeek/set -
+     * дочернего Livewire-компонента "schedule-group-main" из его wire:initial-data.
+     * Это ОБЯЗАТЕЛЬНЫЙ первый шаг перед любыми вызовами addMonth/minusMonth/set -
      * без свежего fingerprint/serverMemo сервер отклонит запрос (устаревший checksum).
      */
     suspend fun initScheduleGroupComponent(): Result<LivewireComponentState> =
         withContext(Dispatchers.IO) {
             try {
-                val html = fetchPage("schedule/groups").getOrElse {
+                val html = fetchPage("schedule/groups/list").getOrElse {
                     return@withContext Result.failure(it)
                 }
                 val doc: Document = Jsoup.parse(html)
 
-                // Ищем div с wire:initial-data, где name == "schedule-group-grid".
+                // Ищем div с wire:initial-data, где name == "schedule-group-main".
                 val candidates = doc.select("div[wire:initial-data]")
                 var target: JsonObject? = null
                 for (el in candidates) {
@@ -177,7 +177,7 @@ class LkoNetworkClient {
                     }
                     val name = json.getAsJsonObject("fingerprint")
                         ?.get("name")?.asString
-                    if (name == "schedule-group-grid") {
+                    if (name == "schedule-group-main") {
                         target = json
                         break
                     }
@@ -185,7 +185,7 @@ class LkoNetworkClient {
 
                 val json = target
                     ?: return@withContext Result.failure(
-                        IOException("Компонент schedule-group-grid не найден на странице")
+                        IOException("Компонент schedule-group-main не найден на странице")
                     )
 
                 val fingerprint = json.getAsJsonObject("fingerprint")
@@ -257,7 +257,7 @@ class LkoNetworkClient {
                 addProperty("value", query)
             })
         }
-        return sendLivewireUpdate(state, update, "schedule-group-grid", "schedule/groups").map { it.first }
+        return sendLivewireUpdate(state, update, "schedule-group-main", "schedule/groups/list").map { it.first }
     }
 
     suspend fun setScheduleGroup(
@@ -273,33 +273,33 @@ class LkoNetworkClient {
                 add("params", JsonArray().apply { add(groupName) })
             })
         }
-        return sendLivewireUpdate(state, update, "schedule-group-grid", "schedule/groups").map { it.first }
+        return sendLivewireUpdate(state, update, "schedule-group-main", "schedule/groups/list").map { it.first }
     }
 
-    suspend fun scheduleAddWeek(state: LivewireComponentState): Result<LivewireComponentState> {
+    suspend fun scheduleAddMonth(state: LivewireComponentState): Result<LivewireComponentState> {
         val id = state.serverMemo.get("htmlHash")?.asString ?: ""
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
                 addProperty("id", id)
-                addProperty("method", "addWeek")
+                addProperty("method", "addMonth")
                 add("params", JsonArray())
             })
         }
-        return sendLivewireUpdate(state, update, "schedule-group-grid", "schedule/groups").map { it.first }
+        return sendLivewireUpdate(state, update, "schedule-group-main", "schedule/groups/list").map { it.first }
     }
 
-    suspend fun scheduleMinusWeek(state: LivewireComponentState): Result<LivewireComponentState> {
+    suspend fun scheduleMinusMonth(state: LivewireComponentState): Result<LivewireComponentState> {
         val id = state.serverMemo.get("htmlHash")?.asString ?: ""
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
                 addProperty("id", id)
-                addProperty("method", "minusWeek")
+                addProperty("method", "minusMonth")
                 add("params", JsonArray())
             })
         }
-        return sendLivewireUpdate(state, update, "schedule-group-grid", "schedule/groups").map { it.first }
+        return sendLivewireUpdate(state, update, "schedule-group-main", "schedule/groups/list").map { it.first }
     }
     // -------------------- Livewire: расписание преподавателя --------------------
 
@@ -307,9 +307,7 @@ class LkoNetworkClient {
         withContext(Dispatchers.IO) {
             try {
                 val html = fetchPage("schedule/teachers/list").getOrElse {
-                    fetchPage("schedule/teachers").getOrElse {
-                        return@withContext Result.failure(it)
-                    }
+                    return@withContext Result.failure(it)
                 }
                 val doc: Document = Jsoup.parse(html)
 
@@ -324,7 +322,7 @@ class LkoNetworkClient {
                     }
                     val name = json.getAsJsonObject("fingerprint")
                         ?.get("name")?.asString
-                    if (name == "schedule-teacher-grid") {
+                    if (name == "schedule-teacher-main") {
                         target = json
                         break
                     }
@@ -332,7 +330,7 @@ class LkoNetworkClient {
 
                 val json = target
                     ?: return@withContext Result.failure(
-                        IOException("Компонент schedule-teacher-grid не найден на странице")
+                        IOException("Компонент schedule-teacher-main не найден на странице")
                     )
 
                 val fingerprint = json.getAsJsonObject("fingerprint")
@@ -356,7 +354,7 @@ class LkoNetworkClient {
                 addProperty("value", query)
             })
         }
-        return sendLivewireUpdate(state, update, "schedule-teacher-grid", "schedule/teachers").map { it.first }
+        return sendLivewireUpdate(state, update, "schedule-teacher-main", "schedule/teachers/list").map { it.first }
     }
 
     suspend fun setScheduleTeacher(
@@ -372,33 +370,33 @@ class LkoNetworkClient {
                 add("params", JsonArray().apply { add(teacherId) })
             })
         }
-        return sendLivewireUpdate(state, update, "schedule-teacher-grid", "schedule/teachers").map { it.first }
+        return sendLivewireUpdate(state, update, "schedule-teacher-main", "schedule/teachers/list").map { it.first }
     }
 
-    suspend fun teacherAddWeek(state: LivewireComponentState): Result<LivewireComponentState> {
+    suspend fun teacherAddMonth(state: LivewireComponentState): Result<LivewireComponentState> {
         val id = state.serverMemo.get("htmlHash")?.asString ?: ""
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
                 addProperty("id", id)
-                addProperty("method", "addWeek")
+                addProperty("method", "addMonth")
                 add("params", JsonArray())
             })
         }
-        return sendLivewireUpdate(state, update, "schedule-teacher-grid", "schedule/teachers").map { it.first }
+        return sendLivewireUpdate(state, update, "schedule-teacher-main", "schedule/teachers/list").map { it.first }
     }
 
-    suspend fun teacherMinusWeek(state: LivewireComponentState): Result<LivewireComponentState> {
+    suspend fun teacherMinusMonth(state: LivewireComponentState): Result<LivewireComponentState> {
         val id = state.serverMemo.get("htmlHash")?.asString ?: ""
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
                 addProperty("id", id)
-                addProperty("method", "minusWeek")
+                addProperty("method", "minusMonth")
                 add("params", JsonArray())
             })
         }
-        return sendLivewireUpdate(state, update, "schedule-teacher-grid", "schedule/teachers").map { it.first }
+        return sendLivewireUpdate(state, update, "schedule-teacher-main", "schedule/teachers/list").map { it.first }
     }
 
     fun extractTeachersListJson(state: LivewireComponentState): JsonElement? {

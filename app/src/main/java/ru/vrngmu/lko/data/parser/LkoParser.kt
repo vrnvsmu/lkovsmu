@@ -328,24 +328,18 @@ object LkoParser {
         return services.groupBy { it.category }.map { (title, items) -> ServiceCategory(title, items) }
     }
 
-    /**
-     * Парсинг реального формата serverMemo.data.events компонента schedule-group-grid.
-     *
-     * Структура events: Map<"День недели, ДД Месяц" -> либо JsonArray (список массивов
-     * занятий по индексу пары), либо JsonObject (те же занятия, но ключ - номер пары
-     * или строка "Доп" для дополнительных занятий), либо пустой JsonArray, если пар нет.
-     * Каждое отдельное занятие - JsonArray из одного элемента (JsonObject с полями
-     * discipline/startTime/endTime/classroom/group/groupType и т.д.).
-     *
-     * Поле "date" в самом занятии уже приходит в полном формате ДД.ММ.ГГГГ,
-     * поэтому дополнительно вычислять год не нужно - берём его напрямую.
-     */
+    // Monthly list responses are flat. Older weekly grids group lessons by day and slot.
     fun parseScheduleEvents(eventsJson: JsonElement?): List<ScheduleEntry> {
         val result = mutableListOf<ScheduleEntry>()
-        if (eventsJson == null || !eventsJson.isJsonObject) return result
-
-        val eventsObj = eventsJson.asJsonObject
-        for ((dayLabel, dayValue) in eventsObj.entrySet()) {
+        if (eventsJson == null) return result
+        val days = when {
+            eventsJson.isJsonArray -> JsonObject().apply {
+                add("", com.google.gson.JsonArray().apply { add(eventsJson) })
+            }
+            eventsJson.isJsonObject -> eventsJson.asJsonObject
+            else -> return result
+        }
+        for ((dayLabel, dayValue) in days.entrySet()) {
             val lessonGroups: Collection<JsonElement> = when {
                 dayValue.isJsonArray -> dayValue.asJsonArray.toList()
                 dayValue.isJsonObject -> dayValue.asJsonObject.entrySet().map { it.value }

@@ -28,11 +28,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
+        val resolver = applicationContext.contentResolver
+        val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) viewModel.openArchive { resolver.openInputStream(uri) }
+        }
         setContent {
             VrngmuLkoTheme {
                 val uiState by viewModel.uiState.collectAsState()
+                val archive by viewModel.snapshot.collectAsState()
+                if (archive.isNotEmpty()) {
+                    OfflineScreen(archive, viewModel::closeArchive)
+                    return@VrngmuLkoTheme
+                }
                 if (uiState !is UiState.Success) {
-                    LoginScreen(uiState = uiState, onLoginClick = viewModel::loginAndLoadData)
+                    LoginScreen(uiState = uiState, onLoginClick = viewModel::loginAndLoadData,
+                        onOpenArchive = { picker.launch(arrayOf("*/*")) })
                     return@VrngmuLkoTheme
                 }
 

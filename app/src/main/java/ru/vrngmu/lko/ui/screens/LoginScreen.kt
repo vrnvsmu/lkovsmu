@@ -1,6 +1,7 @@
 package ru.vrngmu.lko.ui.screens
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import ru.vrngmu.lko.ui.viewmodel.UiState
 @Composable
 fun LoginScreen(
     uiState: UiState,
+    onOpenArchive: () -> Unit,
     onLoginClick: (String, String) -> Unit
 ) {
     var email by remember { mutableStateOf("") }
@@ -41,7 +43,7 @@ fun LoginScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight(),
+                .verticalScroll(rememberScrollState()),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
@@ -69,7 +71,15 @@ fun LoginScreen(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(Modifier.height(18.dp))
+                OutlinedButton(
+                    onClick = { password = ""; onOpenArchive() },
+                    enabled = uiState !is UiState.Loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Открыть HAR без входа") }
+                Text("Выберите свою выгрузку. Данные обрабатываются на устройстве.",
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                Divider(Modifier.padding(vertical = 16.dp))
 
                 OutlinedTextField(
                     value = email,

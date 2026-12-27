@@ -12,6 +12,8 @@ import ru.vrngmu.lko.data.api.LivewireComponentState
 import ru.vrngmu.lko.data.api.LkoNetworkClient
 import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.data.parser.LkoParser
+import ru.vrngmu.lko.data.parser.OfflineHar
+import ru.vrngmu.lko.data.parser.Snapshot
 
 sealed class UiState {
     object Idle : UiState()
@@ -64,11 +66,10 @@ class MainViewModel : ViewModel() {
     private val _currentYear = MutableStateFlow(today.year)
     val currentYear: StateFlow<Int> = _currentYear.asStateFlow()
 
-    // Живое состояние Livewire-компонента "schedule-group-grid" (fingerprint+serverMemo).
-    // Обязательно переиспользуется между запросами addWeek/minusWeek/set -
+    // Живое состояние Livewire-компонента "schedule-group-main" (fingerprint+serverMemo).
+    // Обязательно переиспользуется между запросами addMonth/minusMonth/set -
     // иначе сервер отклонит запрос по устаревшему checksum.
     private var scheduleComponentState: LivewireComponentState? = null
-    private var scheduleComponentGroup: String? = null
 
     fun nextMonth(groupName: String) {
         if (_currentMonthIndex.value == 11) {
@@ -90,68 +91,11 @@ class MainViewModel : ViewModel() {
         loadLiveSchedule(groupName)
     }
 
-    /**
-     * Возвращает все уникальные пары (Год, Месяц) для текущей недели.
-     * Извлекает из serverMemo.data.month/year, а также из дат всех занятий на этой неделе.
-     */
-    private fun getWeekYearMonths(state: LivewireComponentState): Set<Pair<Int, Int>> {
-        val result = mutableSetOf<Pair<Int, Int>>()
-        
-        // 1. Попытка получить из serverMemo.data.month и year
-        try {
-            val data = state.serverMemo.getAsJsonObject("data")
-            if (data != null) {
-                val yearVal = data.get("year")?.asString?.toIntOrNull()
-                val monthJson = data.get("month")
-                val monthVal = when {
-                    monthJson == null -> null
-                    monthJson.isJsonObject -> monthJson.asJsonObject.get("number")?.asString?.toIntOrNull()
-                    monthJson.isJsonPrimitive -> monthJson.asString.toIntOrNull()
-                    else -> null
-                }
-                if (yearVal != null && monthVal != null) {
-                    result.add(yearVal to monthVal)
-                }
-            }
-        } catch (e: Exception) {
-            // игнорируем
-        }
-
-        // 2. Также извлекаем из дат реальных занятий на этой неделе
-        try {
-            val events = networkClient.extractEventsJson(state)
-            if (events != null) {
-                val parsed = LkoParser.parseScheduleEvents(events)
-                for (entry in parsed) {
-                    val parts = entry.date.split(".")
-                    if (parts.size >= 3) {
-                        val m = parts[1].toIntOrNull()
-                        val y = parts[2].toIntOrNull()
-                        if (m != null && y != null) {
-                            result.add(y to m)
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            // игнорируем
-        }
-        
-        return result
+    private fun monthOf(state: LivewireComponentState): YearMonth {
+        val data = state.serverMemo.getAsJsonObject("data")
+        return YearMonth.of(data["year"].asInt, data.getAsJsonObject("month")["number"].asInt)
     }
 
-    /**
-     * Динамическая загрузка расписания напрямую с сервера lko.vrngmu.ru через
-     * настоящий Livewire-компонент "schedule-group-grid" (см. /schedule/groups).
-     *
-     * Компонент листает НЕДЕЛИ (методы addWeek/minusWeek), а не месяцы целиком -
-     * поэтому для отображения выбранного месяца мы:
-     *  1) инициализируем/переиспользуем состояние компонента;
-     *  2) при необходимости выбираем группу через callMethod "set";
-     *  3) листаем неделя за неделей (addWeek/minusWeek), определяя текущий
-     *     месяц/год по датам реальных занятий в ответе (поле "date" вида ДД.ММ.ГГГГ);
-     *  4) собираем занятия всех недель, попадающих в целевой месяц.
-     */
     fun loadLiveSchedule(groupName: String) {
         scheduleJob?.cancel()
         _schedule.value = emptyList()
@@ -163,89 +107,28 @@ class MainViewModel : ViewModel() {
         _scheduleMessage.value = "Загружаем расписание…"
         scheduleJob = viewModelScope.launch {
             try {
-                val targetMonth = _currentMonthIndex.value + 1
-                val targetYear = _currentYear.value
-                val targetYmValue = targetYear * 12 + targetMonth
-
-                // Инициализация или переиспользование состояния компонента
-                var state = scheduleComponentState ?: networkClient.initScheduleGroupComponent().getOrThrow()
-                if (scheduleComponentGroup != _selectedGroup.value) {
-                    state = networkClient.setScheduleGroup(state, _selectedGroup.value).getOrThrow()
-                    scheduleComponentState = state
-                    scheduleComponentGroup = _selectedGroup.value
+                val target = YearMonth.of(_currentYear.value, _currentMonthIndex.value + 1)
+                val session = networkClient
+                val selected = _selectedGroup.value
+                var state = scheduleComponentState ?: session.initScheduleGroupComponent().getOrThrow()
+                if (state.serverMemo.getAsJsonObject("data")["group"]?.asString != selected) {
+                    state = session.setScheduleGroup(state, selected).getOrThrow()
                 }
-
-                // Шаг 1: Двигаемся неделями, пока не найдем неделю, соприкасающуюся с целевым месяцем
+                check(state.serverMemo.getAsJsonObject("data")["group"]?.asString == selected)
                 var steps = 0
-                val maxSteps = 12 // Ограничение для защиты от вечного цикла
-                while (steps < maxSteps) {
-                    val ymSet = getWeekYearMonths(state)
-                    if (ymSet.isEmpty()) {
-                        // Если неделя пустая и нет данных, грубо сдвигаемся вперед
-                        state = networkClient.scheduleAddWeek(state).getOrThrow()
-                    } else {
-                        val touchesTarget = ymSet.contains(targetYear to targetMonth)
-                        if (touchesTarget) {
-                            break
-                        }
-                        val maxYm = ymSet.map { it.first * 12 + it.second }.maxOrNull() ?: targetYmValue
-
-                        state = if (maxYm < targetYmValue) {
-                            networkClient.scheduleAddWeek(state).getOrThrow()
-                        } else {
-                            networkClient.scheduleMinusWeek(state).getOrThrow()
-                        }
-                    }
-                    scheduleComponentState = state
-                    steps++
+                while (monthOf(state) != target) {
+                    ensureActive()
+                    check(++steps <= 12)
+                    val previous = monthOf(state)
+                    state = if (previous < target) session.scheduleAddMonth(state).getOrThrow()
+                            else session.scheduleMinusMonth(state).getOrThrow()
+                    check(monthOf(state) != previous)
                 }
-
-                check((targetYear to targetMonth) in getWeekYearMonths(state))
-
-                // Шаг 2: Прокручиваем назад, чтобы встать на САМУЮ ПЕРВУЮ неделю, соприкасающуюся с целевым месяцем
-                var rewindSteps = 0
-                while (rewindSteps < 6) {
-                    val prevState = networkClient.scheduleMinusWeek(state).getOrThrow()
-                    val prevYmSet = getWeekYearMonths(prevState)
-                    if (prevYmSet.contains(targetYear to targetMonth)) {
-                        state = prevState
-                        scheduleComponentState = state
-                    } else {
-                        break
-                    }
-                    rewindSteps++
-                }
-
-                // Шаг 3: Собираем занятия для всех недель целевого месяца, двигаясь вперед
-                val collected = linkedSetOf<ScheduleEntry>()
-                var collectSteps = 0
-                while (collectSteps < 6) {
-                    val events = networkClient.extractEventsJson(state)
-                    val parsed = LkoParser.parseScheduleEvents(events)
-                    for (entry in parsed) {
-                        val parts = entry.date.split(".")
-                        if (parts.size >= 3) {
-                            val m = parts[1].toIntOrNull()
-                            val y = parts[2].toIntOrNull()
-                            if (m == targetMonth && y == targetYear) {
-                                collected.add(entry)
-                            }
-                        }
-                    }
-
-                    val nextState = networkClient.scheduleAddWeek(state).getOrThrow()
-                    val nextYmSet = getWeekYearMonths(nextState)
-                    if (nextYmSet.contains(targetYear to targetMonth)) {
-                        state = nextState
-                        scheduleComponentState = state
-                    } else {
-                        // Следующая неделя уже не относится к целевому месяцу
-                        break
-                    }
-                    collectSteps++
-                }
-
-                _schedule.value = collected.sortedWith(compareBy({ it.date }, { it.time }))
+                val events = checkNotNull(session.extractEventsJson(state))
+                check(events.isJsonArray || events.isJsonObject)
+                val lessons = withContext(Dispatchers.Default) { LkoParser.parseScheduleEvents(events) }
+                scheduleComponentState = state
+                _schedule.value = lessons
                 _scheduleMessage.value = null
             } catch (e: CancellationException) {
                 throw e
@@ -254,10 +137,35 @@ class MainViewModel : ViewModel() {
                 _uiState.value = UiState.Error("Сеанс истёк. Войдите снова.")
             } catch (e: Exception) {
                 scheduleComponentState = null
-                scheduleComponentGroup = null
                 _scheduleMessage.value = "Не удалось загрузить расписание. Повторите поиск."
             }
         }
+    }
+
+    private val _snapshot = MutableStateFlow<Snapshot>(emptyMap())
+    val snapshot = _snapshot.asStateFlow()
+
+    fun openArchive(open: () -> java.io.InputStream?) {
+        if (_uiState.value is UiState.Loading) return
+        _uiState.value = UiState.Loading
+        viewModelScope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) {
+                    requireNotNull(open()).bufferedReader().use { OfflineHar.read(it) }
+                }
+                check(data.isNotEmpty())
+                _snapshot.value = data
+                _uiState.value = UiState.Idle
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = UiState.Error("Не удалось прочитать выгрузку. Выберите HAR с ответами кабинета ВГМУ.")
+            }
+        }
+    }
+
+    fun closeArchive() {
+        _snapshot.value = emptyMap()
     }
 
     fun logout() {
@@ -265,7 +173,6 @@ class MainViewModel : ViewModel() {
         networkClient.client.dispatcher.cancelAll()
         networkClient = LkoNetworkClient()
         scheduleComponentState = null
-        scheduleComponentGroup = null
         _schedule.value = emptyList()
         _scheduleMessage.value = null
         _selectedGroup.value = ""
