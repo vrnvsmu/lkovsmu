@@ -3,8 +3,11 @@ package ru.vrngmu.lko.ui.screens
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -12,105 +15,236 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
 
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.*
+import ru.vrngmu.lko.data.api.*
+import ru.vrngmu.lko.data.parser.*
+
+private val ru = Locale("ru")
+private fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern, ru)).replaceFirstChar { it.uppercase() }
+private val modes = listOf("День", "Неделя", "Месяц")
+
 @Composable
-fun ScheduleScreen(
-    schedule: List<ScheduleEntry>, selectedGroup: String, scheduleMessage: String?,
-    currentMonthIndex: Int, currentYear: Int, onNextMonth: (String) -> Unit,
-    onPrevMonth: (String) -> Unit, onGroupSelected: (String) -> Unit
-) {
-    var group by rememberSaveable(selectedGroup) { mutableStateOf(selectedGroup) }
+fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
+    val today = LocalDate.now(ZoneId.of("Europe/Moscow"))
+    var epoch by rememberSaveable { mutableStateOf(today.toEpochDay()) }
+    val date = LocalDate.ofEpochDay(epoch)
+    var mode by rememberSaveable { mutableStateOf("День") }
+    var teacher by rememberSaveable { mutableStateOf(false) }
+    var id by rememberSaveable { mutableStateOf(home) }
+    var title by rememberSaveable { mutableStateOf(home) }
+    val target = DirectoryItem(id, title, teacher = teacher)
+    var picker by remember { mutableStateOf(false) }
+    var filters by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("Все") }
-    var lesson by remember { mutableStateOf<ScheduleEntry?>(null) }
-    val month = YearMonth.of(currentYear, currentMonthIndex + 1)
-    val label = month.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))).replaceFirstChar { it.uppercase() }
-    val types = remember(schedule) { listOf("Все") + schedule.map { it.type }.filter(String::isNotBlank).distinct() }
-    val filter = type.takeIf { it in types } ?: "Все"
-    LaunchedEffect(types, scheduleMessage) {
-        if (scheduleMessage == null && type !in types) type = "Все"
+    var refresh by remember { mutableStateOf(0) }
+    val monday = date.with(DayOfWeek.MONDAY)
+    val month = YearMonth.from(date)
+    val periods = if (mode == "Неделя") listOf(YearMonth.from(monday), YearMonth.from(monday.plusDays(6))).distinct() else listOf(month)
+    var entries by remember(target, periods) { mutableStateOf<List<ScheduleEntry>>(emptyList()) }
+    var marks by remember(target, periods) { mutableStateOf<Map<ScheduleEntry, ResultMark>>(emptyMap()) }
+    var loading by remember(target, periods) { mutableStateOf(true) }
+    var error by remember(target, periods) { mutableStateOf("") }
+    var checkingMarks by remember(target, periods) { mutableStateOf(false) }
+    var journalError by remember(target, periods) { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<ScheduleEntry?>(null) }
+    var force by remember { mutableStateOf(false) }
+    val own = !teacher && home.isNotBlank() && home.equals(id, true)
+    LaunchedEffect(target, periods, refresh) {
+        loading = true
+        error = ""
+        journalError = false
+        val reload = force
+        force = false
+        try {
+            if (id.isBlank()) {
+                error = "Выберите группу или преподавателя"
+                return@LaunchedEffect
+            }
+            val rows = periods.flatMap { store.page(target, it, reload) }
+            entries = rows
+            loading = false
+            marks = emptyMap()
+            if (own) {
+                checkingMarks = true
+                try {
+                    val journal = periods.flatMap { store.marks(it).entries }.associate { it.toPair() }
+                    marks = matchMarks(rows, journal)
+                } catch (e: CancellationException) { throw e }
+                catch (e: SessionExpired) { throw e }
+                catch (_: Exception) { journalError = true }
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: SessionExpired) { logout() }
+        catch (_: Exception) { error = "Не удалось получить расписание. Повторить" }
+        finally { loading = false; checkingMarks = false }
     }
-    val days = remember(schedule, filter, query, month, selectedGroup) {
-        scheduleDays(schedule, selectedGroup, month, filter, query)
+    val types = remember(entries) { listOf("Все") + entries.map { it.type }.filter(String::isNotBlank).distinct() }
+    val days = remember(entries, query, type, filters, periods) {
+        periods.flatMap { period ->
+            scheduleDays(entries, "", period, if (filters && type in types) type else "Все",
+                if (filters) query else "").values.flatten()
+        }.groupBy { it.localDate() }
     }
-    val suggestions = remember(group, selectedGroup, schedule) {
-        val known = listOf(selectedGroup) + schedule.map { it.group } + listOf(
-            "П-301", "П-302", "П-303", "П-304", "М-301", "М-302", "М-303",
-            "СТОМ-301", "СТОМ-302", "Л-301", "Л-302", "Л-303", "Л-304", "Л-305",
-            "КП-301", "МП-301", "ФАРМ-301"
-        )
-        known.distinct().filter { group.isNotBlank() && group != selectedGroup &&
-            it.contains(group.trim(), true) && !it.equals(group.trim(), true) }.take(5)
+    fun move(step: Long) {
+        epoch = when (mode) {
+            "День" -> date.plusDays(step)
+            "Неделя" -> date.plusWeeks(step)
+            else -> date.plusMonths(step)
+        }.toEpochDay()
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
-        item { Heading("Расписание", selectedGroup) }
+    val list = rememberLazyListState()
+    val swipe = Modifier.pointerInput(mode, date) {
+        var distance = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { distance = 0f },
+            onDragEnd = {
+                if (kotlin.math.abs(distance) > 46.dp.toPx()) move(if (distance > 0) -1 else 1)
+            }
+        ) { change, dx -> change.consume(); distance += dx }
+    }
+    LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = pageInsets,
+        verticalArrangement = Arrangement.spacedBy(9.dp)) {
         item {
-            Glass(Modifier.fillMaxWidth(), 28.dp) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { onPrevMonth(selectedGroup) }, enabled = selectedGroup.isNotBlank()) {
-                        Icon(Icons.Outlined.KeyboardArrowLeft, "Предыдущий месяц")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+                    .clickable { picker = true }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.Search, null, tint = accent)
+                    Text(title.ifBlank { "Группа или преподаватель" }, Modifier.weight(1f),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Outlined.KeyboardArrowDown, "Выбрать расписание", tint = muted)
+                }
+                IconButton(onClick = { filters = !filters }) {
+                    Icon(Icons.Outlined.List, "Фильтры", tint = if (filters) accent else muted)
+                }
+                IconButton(onClick = { force = true; refresh++ }) { Icon(Icons.Outlined.Refresh, "Обновить", tint = muted) }
+            }
+        }
+        item {
+            AnimatedVisibility(visible = filters) {
+                Column {
+                    Field(query, "Предмет, аудитория, группа", { query = it })
+                    Options(types, if (type in types) type else "Все") { type = it }
+                }
+            }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ink.copy(.055f)).padding(3.dp)) {
+                modes.forEach { choice ->
+                    val fill by animateColorAsState(if (choice == mode) MaterialTheme.colorScheme.surface else Color.Transparent, label = "period")
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(fill)
+                        .clickable { mode = choice }.heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
+                        Text(choice, color = if (mode == choice) accent else muted, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                     }
-                    Crossfade(label, Modifier.weight(1f), label = "month") {
-                        Text(it, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            fontWeight = FontWeight.Bold)
-                    }
-                    IconButton(onClick = { onNextMonth(selectedGroup) }, enabled = selectedGroup.isNotBlank()) {
-                        Icon(Icons.Outlined.KeyboardArrowRight, "Следующий месяц")
-                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { move(-1) }) { Icon(Icons.Outlined.KeyboardArrowLeft, "Назад") }
+                val periodText = when (mode) {
+                    "Месяц" -> date.label("LLLL yyyy")
+                    "Неделя" -> monday.label("d MMM") + " – " + monday.plusDays(6).label("d MMM")
+                    else -> date.label("d MMMM, EEE")
+                }
+                Crossfade(periodText, Modifier.weight(1f).clickable { mode = "Месяц" }, label = "date") { Title(it) }
+                TextButton(onClick = { epoch = today.toEpochDay(); mode = "День" }) { Text("Сегодня") }
+                IconButton(onClick = { move(1) }) { Icon(Icons.Outlined.KeyboardArrowRight, "Вперёд") }
+            }
+            Box(swipe) {
+                CalendarGrid(date, today, mode == "Месяц", days.keys, marks.keys.map { it.localDate() }.toSet()) {
+                    epoch = it.toEpochDay()
+                    mode = "День"
                 }
             }
         }
         item {
-            Field(group, "Номер группы", { group = it }) {
-                if (group.isNotBlank()) {
-                    type = "Все"
-                    onGroupSelected(group.trim().uppercase())
+            Box(Modifier.fillMaxWidth().height(3.dp)) {
+                if (loading || checkingMarks) LinearProgressIndicator(Modifier.fillMaxSize())
+            }
+        }
+        if (error.isNotBlank()) item {
+            InfoRow(error, icon = Icons.Outlined.Refresh) { if (id.isBlank()) picker = true else { force = true; refresh++ } }
+        }
+        if (journalError) item { Note("Журнал недоступен. Обновите расписание, чтобы повторить запрос.") }
+        if (!loading && error.isBlank()) {
+            val dates = when (mode) {
+                "День" -> listOf(date)
+                "Неделя" -> (0L..6L).map { monday.plusDays(it) }
+                else -> (1..month.lengthOfMonth()).map { month.atDay(it) }
+            }.filter { !days[it].isNullOrEmpty() }
+            if (dates.isEmpty()) item {
+                InfoRow(if (filters) "По этим фильтрам занятий нет" else "Занятий нет",
+                    if (mode == "День") "Смотреть неделю" else "Следующий период", Icons.Outlined.DateRange) {
+                    if (mode == "День") mode = "Неделя" else move(1)
                 }
             }
-        }
-        if (suggestions.isNotEmpty()) item {
-            Options(suggestions, "") {
-                group = it
-                type = "Все"
-                onGroupSelected(it)
-            }
-        }
-        item { Field(query, "Предмет, преподаватель, аудитория", { query = it }) }
-        if (types.size > 1) item { Options(types, filter) { type = it } }
-        if (scheduleMessage != null) item {
-            if (scheduleMessage.startsWith("Загружаем")) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else InfoRow(scheduleMessage)
-        } else if (days.isEmpty()) item {
-            if (query.isNotBlank() || filter != "Все") {
-                InfoRow("Ничего не найдено", "Сбросить фильтры", Icons.Outlined.Refresh) { query = ""; type = "Все" }
-            } else InfoRow("На этот месяц занятий нет", icon = Icons.Outlined.DateRange)
-        }
-        days.forEach { (day, rows) ->
-            item { Title("$day   ·   ${rows.first().dayOfWeek}", Modifier.padding(top = 8.dp)) }
-            items(rows) { l ->
-                Glass(Modifier.fillMaxWidth(), onClick = { lesson = l }) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(l.time, color = accent, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Title(l.discipline)
-                        Note(listOf(l.type, l.room).filter(String::isNotBlank).joinToString("   ·   "))
-                        Note(l.teacher)
+            dates.forEach { day ->
+                if (mode != "День") item { Title(day.label("EEEE, d MMMM"), Modifier.padding(top = 12.dp)) }
+                items(days[day].orEmpty()) { row ->
+                    Box(swipe) {
+                        Lesson(row, marks[row], teacher) { detail = row }
                     }
                 }
             }
         }
     }
-    lesson?.let { l ->
-        Detail(l.discipline, { lesson = null }) {
-            Title("${l.date}   ·   ${l.time}")
-            Facts("Занятие" to l.type, "Группа" to l.group, "Аудитория" to l.room, "Адрес" to l.address,
-                "Преподаватель" to l.teacher, "Кафедра" to l.department)
+    if (picker) Directory(store, home, teacher, { picker = false }, logout) {
+        id = it.id
+        title = it.title
+        teacher = it.teacher
+        filters = false
+        type = "Все"
+        query = ""
+        picker = false
+    }
+    detail?.let { row -> LessonDetail(row, marks[row]) { detail = null } }
+}
+
+@Composable
+private fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy: Set<LocalDate?>,
+                         graded: Set<LocalDate?>, choose: (LocalDate) -> Unit) {
+    val start = (if (full) date.withDayOfMonth(1) else date).with(DayOfWeek.MONDAY)
+    val weeks = if (full) (date.lengthOfMonth() + date.withDayOfMonth(1).dayOfWeek.value + 5) / 7 else 1
+    Column(Modifier.fillMaxWidth().animateContentSize(spring(.9f, 530f))) {
+        Row {
+            listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it, color = muted, fontSize = 12.sp) }
+            }
+        }
+        repeat(weeks) { week ->
+            Row {
+                repeat(7) { i ->
+                    val d = start.plusDays(week * 7L + i)
+                    val selected = d == date
+                    val fill by animateColorAsState(if (selected) accent else Color.Transparent, label = "day")
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(fill)
+                        .clickable { choose(d) }.heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        val color = when {
+                            selected -> MaterialTheme.colorScheme.onPrimary
+                            d == today -> accent
+                            d.month != date.month -> muted.copy(.65f)
+                            else -> ink
+                        }
+                        Text(d.dayOfMonth.toString(), color = color, fontWeight = if (selected || d == today) FontWeight.Bold else FontWeight.Normal)
+                        Box(Modifier.size(5.dp).background(when {
+                            d in graded -> if (selected) color else Color(0xFF17A381)
+                            d in busy -> color.copy(.65f)
+                            else -> Color.Transparent
+                        }, CircleShape))
+                    }
+                }
+            }
         }
     }
 }

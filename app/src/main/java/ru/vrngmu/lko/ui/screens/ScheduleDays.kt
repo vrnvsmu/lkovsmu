@@ -14,7 +14,7 @@ internal fun scheduleDays(
             parts.getOrNull(2)?.toIntOrNull() == month.year &&
             (group.isBlank() || group.equals("Все", true) || entry.group.isBlank() || entry.group.equals(group, true)) &&
             (type == "Все" || entry.type == type) &&
-            (term.isEmpty() || listOf(entry.discipline, entry.teacher, entry.room, entry.address, entry.department)
+            (term.isEmpty() || listOf(entry.discipline, entry.teacher, entry.room, entry.address, entry.department, entry.group)
                 .any { it.contains(term, true) })
     }.sortedBy { it.date.substringBefore('.').toInt() }.groupBy { it.date }
 }

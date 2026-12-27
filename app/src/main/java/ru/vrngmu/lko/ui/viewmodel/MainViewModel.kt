@@ -6,10 +6,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.*
-import java.time.YearMonth
+import ru.vrngmu.lko.data.api.Timetable
+import ru.vrngmu.lko.data.parser.portalNotices
 import ru.vrngmu.lko.data.api.SessionExpired
 import ru.vrngmu.lko.data.api.loginMessage
-import ru.vrngmu.lko.data.api.LivewireComponentState
 import ru.vrngmu.lko.data.api.LkoNetworkClient
 import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.data.parser.LkoParser
@@ -30,12 +30,19 @@ class MainViewModel : ViewModel() {
         private set
     private val _failedSections = MutableStateFlow<List<String>>(emptyList())
     val failedSections = _failedSections.asStateFlow()
-    private var scheduleJob: Job? = null
-    private val _scheduleMessage = MutableStateFlow<String?>(null)
-    val scheduleMessage = _scheduleMessage.asStateFlow()
-    private val _selectedGroup = MutableStateFlow("")
-    val selectedGroup = _selectedGroup.asStateFlow()
-    private val today get() = YearMonth.now(java.time.ZoneId.of("Europe/Moscow"))
+    var timetable = Timetable(networkClient)
+        private set
+    val notifications = MutableStateFlow<List<String>?>(null)
+
+    fun refreshNotifications() {
+        val session = networkClient
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                session.fetchPage("dashboard").getOrNull()?.let { portalNotices(it) }
+            }
+            if (networkClient === session) notifications.value = result
+        }
+    }
 
     private val _uiState = MutableStateFlow<UiState>(UiState.Idle)
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
@@ -45,9 +52,6 @@ class MainViewModel : ViewModel() {
 
     private val _semesterGrades = MutableStateFlow<List<SemesterGrades>>(emptyList())
     val semesterGrades: StateFlow<List<SemesterGrades>> = _semesterGrades.asStateFlow()
-
-    private val _schedule = MutableStateFlow<List<ScheduleEntry>>(emptyList())
-    val schedule: StateFlow<List<ScheduleEntry>> = _schedule.asStateFlow()
 
     private val _groupMates = MutableStateFlow<List<GroupMate>>(emptyList())
     val groupMates: StateFlow<List<GroupMate>> = _groupMates.asStateFlow()
@@ -60,89 +64,6 @@ class MainViewModel : ViewModel() {
 
     private val _services = MutableStateFlow<List<ServiceCategory>>(emptyList())
     val services: StateFlow<List<ServiceCategory>> = _services.asStateFlow()
-
-    // Для расписания: выбранный месяц и год
-    private val _currentMonthIndex = MutableStateFlow(today.monthValue - 1)
-    val currentMonthIndex: StateFlow<Int> = _currentMonthIndex.asStateFlow()
-
-    private val _currentYear = MutableStateFlow(today.year)
-    val currentYear: StateFlow<Int> = _currentYear.asStateFlow()
-
-    // Живое состояние Livewire-компонента "schedule-group-main" (fingerprint+serverMemo).
-    // Обязательно переиспользуется между запросами addMonth/minusMonth/set -
-    // иначе сервер отклонит запрос по устаревшему checksum.
-    private var scheduleComponentState: LivewireComponentState? = null
-
-    fun nextMonth(groupName: String) {
-        if (_currentMonthIndex.value == 11) {
-            _currentMonthIndex.value = 0
-            _currentYear.value += 1
-        } else {
-            _currentMonthIndex.value += 1
-        }
-        loadLiveSchedule(groupName)
-    }
-
-    fun prevMonth(groupName: String) {
-        if (_currentMonthIndex.value == 0) {
-            _currentMonthIndex.value = 11
-            _currentYear.value -= 1
-        } else {
-            _currentMonthIndex.value -= 1
-        }
-        loadLiveSchedule(groupName)
-    }
-
-    private fun monthOf(state: LivewireComponentState): YearMonth {
-        val data = state.serverMemo.getAsJsonObject("data")
-        return YearMonth.of(data["year"].asInt, data.getAsJsonObject("month")["number"].asInt)
-    }
-
-    fun loadLiveSchedule(groupName: String) {
-        scheduleJob?.cancel()
-        _schedule.value = emptyList()
-        _selectedGroup.value = groupName.trim().uppercase()
-        if (groupName.isBlank()) {
-            _scheduleMessage.value = "Введите номер группы"
-            return
-        }
-        _scheduleMessage.value = "Загружаем расписание…"
-        scheduleJob = viewModelScope.launch {
-            try {
-                val target = YearMonth.of(_currentYear.value, _currentMonthIndex.value + 1)
-                val session = networkClient
-                val selected = _selectedGroup.value
-                var state = scheduleComponentState ?: session.initScheduleGroupComponent().getOrThrow()
-                if (state.serverMemo.getAsJsonObject("data")["group"]?.asString != selected) {
-                    state = session.setScheduleGroup(state, selected).getOrThrow()
-                }
-                check(state.serverMemo.getAsJsonObject("data")["group"]?.asString == selected)
-                var steps = 0
-                while (monthOf(state) != target) {
-                    ensureActive()
-                    check(++steps <= 12)
-                    val previous = monthOf(state)
-                    state = if (previous < target) session.scheduleAddMonth(state).getOrThrow()
-                            else session.scheduleMinusMonth(state).getOrThrow()
-                    check(monthOf(state) != previous)
-                }
-                val events = checkNotNull(session.extractEventsJson(state))
-                check(events.isJsonArray || events.isJsonObject)
-                val lessons = withContext(Dispatchers.Default) { LkoParser.parseScheduleEvents(events) }
-                scheduleComponentState = state
-                _schedule.value = lessons
-                _scheduleMessage.value = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: SessionExpired) {
-                logout()
-                _uiState.value = UiState.Error("Сеанс истёк. Войдите снова.")
-            } catch (e: Exception) {
-                scheduleComponentState = null
-                _scheduleMessage.value = "Не удалось загрузить расписание. Повторите поиск."
-            }
-        }
-    }
 
     private val _snapshot = MutableStateFlow<Snapshot>(emptyMap())
     val snapshot = _snapshot.asStateFlow()
@@ -171,15 +92,10 @@ class MainViewModel : ViewModel() {
     }
 
     fun logout() {
-        scheduleJob?.cancel()
         networkClient.client.dispatcher.cancelAll()
         networkClient = LkoNetworkClient()
-        scheduleComponentState = null
-        _schedule.value = emptyList()
-        _scheduleMessage.value = null
-        _selectedGroup.value = ""
-        _currentMonthIndex.value = today.monthValue - 1
-        _currentYear.value = today.year
+        timetable = Timetable(networkClient)
+        notifications.value = null
         _failedSections.value = emptyList()
         _userProfile.value = null
         _groupMates.value = emptyList()
@@ -253,8 +169,9 @@ class MainViewModel : ViewModel() {
             }
         }
 
-        section("Главная", "dashboard") { LkoParser.parseGroupMates(it) to LkoParser.parseNews(it) }
-            ?.let { (mates, news) ->
+        section("Главная", "dashboard") { Triple(LkoParser.parseGroupMates(it), LkoParser.parseNews(it), portalNotices(it)) }
+            ?.let { (mates, news, notices) ->
+                notifications.value = notices
                 _groupMates.value = mates
                 _news.value = news
             }
@@ -262,7 +179,7 @@ class MainViewModel : ViewModel() {
         _orders.value = section("Приказы", "student/orders", LkoParser::parseOrders).orEmpty()
         _services.value = section("Услуги", "services/my/requests", LkoParser::parseServices).orEmpty()
         _failedSections.value = failed
+        timetable = Timetable(session)
         _uiState.value = UiState.Success
-        loadLiveSchedule(profile.group)
     }
 }

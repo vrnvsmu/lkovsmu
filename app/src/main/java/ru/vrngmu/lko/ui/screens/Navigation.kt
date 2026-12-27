@@ -4,110 +4,121 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
 
-private data class Tab(val route: String, val title: String, val icon: ImageVector)
-
-private val tabs = listOf(
-    Tab("dashboard", "Главная", Icons.Outlined.Home),
-    Tab("schedule", "Пары", Icons.Outlined.DateRange),
-    Tab("grades", "Зачётка", Icons.Outlined.List),
-    Tab("services", "Услуги", Icons.Outlined.Create),
-    Tab("profile", "Профиль", Icons.Outlined.Person)
-)
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 
 @Composable
-fun Cabinet(route: String?, notices: List<String>, open: (String) -> Unit, content: @Composable () -> Unit) {
-    val index = tabs.indexOfFirst { it.route == route }.coerceAtLeast(0)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 700.dp && maxHeight >= 428.dp
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            if (wide) SideMenu(index, open)
-            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (notices.isNotEmpty()) {
-                    Glass(Modifier.padding(top = 6.dp, start = 12.dp, end = 12.dp), 16.dp) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Warning, null, Modifier.size(16.dp), MaterialTheme.colorScheme.error)
-                            Text(notices.joinToString("\n"), Modifier.padding(start = 6.dp),
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+fun Cabinet(route: String?, notices: List<String>, notifications: List<String>?,
+            refresh: () -> Unit, open: (String) -> Unit, content: @Composable () -> Unit) {
+    var inbox by remember { mutableStateOf(false) }
+    val schedule = route == "schedule" || route == null
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (!schedule && route != "dashboard") {
+                IconButton(onClick = { open("dashboard") }) { Icon(Icons.Outlined.ArrowBack, "В кабинет") }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(if (schedule) "Расписание" else "Личный кабинет", fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+                if (notices.isNotEmpty()) Text(notices.joinToString("\n"),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+            IconButton(onClick = { inbox = true; refresh() }) {
+                Box {
+                    Icon(Icons.Outlined.Notifications, "Уведомления")
+                    if (!notifications.isNullOrEmpty()) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(accent, CircleShape))
                 }
-                Box(Modifier.weight(1f).widthIn(max = 850.dp).fillMaxWidth()) { content() }
-                if (!wide) BottomMenu(index, open)
             }
         }
+        Box(Modifier.weight(1f).widthIn(max = 820.dp).fillMaxWidth()) { content() }
+        LensBar(if (schedule) 0 else 1, open)
+    }
+    if (inbox) Detail("Уведомления", { inbox = false }) {
+        when {
+            notifications == null -> Note("Не удалось прочитать уведомления портала")
+            notifications.isEmpty() -> Note("Нет уведомлений")
+            else -> notifications.forEach { Text(it); Divider(color = ink.copy(.08f)) }
+        }
+        TextButton(onClick = refresh) { Text("Обновить") }
     }
 }
 
 @Composable
-private fun BottomMenu(index: Int, open: (String) -> Unit) {
-    Glass(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 480.dp).fillMaxWidth(), 40.dp, solid = true) {
-        BoxWithConstraints(Modifier.padding(5.dp)) {
-            val width = maxWidth / tabs.size
-            val showLabel = width >= 60.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.24f
-            val x by animateDpAsState(width * index, spring(.74f, 450f), label = "tab")
-            val tail by animateDpAsState(width * index, spring(.8f, 260f), label = "lens")
-            val tint = accent
-            Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).height(58.dp)
-                .graphicsLayer {
-                    val stretch = (kotlin.math.abs(x.value - tail.value) / width.value).coerceIn(0f, .22f)
-                    scaleX = 1f + stretch
-                    scaleY = 1f - stretch * .42f
+private fun LensBar(index: Int, open: (String) -> Unit) {
+    val dim = night
+    val blue = accent
+    val surface = if (dim) Color(0xFF282D35) else Color.White
+    val navigate by rememberUpdatedState(open)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val position by animateFloatAsState(drag ?: index.toFloat(), spring(.78f, if (drag == null) 380f else 1600f), label = "lens")
+    val tail by animateFloatAsState(drag ?: index.toFloat(), spring(.83f, 175f), label = "trailing edge")
+    val lift by animateFloatAsState(if (drag == null) 0f else 1f, spring(.65f, 450f), label = "lift")
+    Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 440.dp).fillMaxWidth()
+        .shadow(8.dp, CircleShape, spotColor = ink.copy(.26f)).clip(CircleShape)
+        .background(Brush.linearGradient(listOf(surface.copy(.94f), blue.copy(.09f), surface.copy(.94f))))
+        .border(1.dp, Color.White.copy(if (dim) .17f else .85f), CircleShape)
+        .pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = (it.x * 2 / size.width - .5f).coerceIn(0f, 1f) },
+                onDragCancel = { drag = null },
+                onDragEnd = {
+                    navigate(if ((drag ?: 0f) < .5f) "schedule" else "dashboard")
+                    drag = null
                 }
-                .background(Brush.linearGradient(listOf(tint.copy(.23f), tint.copy(.10f))), CircleShape)
-                .border(1.dp, Color.White.copy(.34f), CircleShape))
-            Row {
-                tabs.forEachIndexed { i, t ->
-                    val color by animateColorAsState(if (index == i) accent else muted, label = "icon")
-                    Column(Modifier.width(width).height(58.dp).clip(CircleShape)
-                        .selectable(index == i, role = Role.Tab) { open(t.route) },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(t.icon, if (showLabel) null else t.title, tint = color)
-                        if (showLabel) Text(t.title, fontSize = 10.sp, lineHeight = 14.sp,
-                            fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
-                    }
-                }
+            ) { change, _ ->
+                change.consume()
+                drag = (change.position.x * 2 / size.width - .5f).coerceIn(0f, 1f)
             }
+        }.padding(5.dp)) {
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width / 2
+            val h = size.height
+            val stretch = kotlin.math.abs(position - tail).coerceAtMost(.35f)
+            val left = w * minOf(position, tail) - 3.dp.toPx() * lift
+            val right = w * (1 + maxOf(position, tail)) + 3.dp.toPx() * lift
+            val inset = h * (.16f * stretch - .04f * lift)
+            val origin = Offset(left, inset)
+            val extent = Size(right-left, h-2*inset)
+            val round = CornerRadius(h/2)
+            val end = Offset(right, h)
+            drawRoundRect(Brush.linearGradient(listOf(blue.copy(.24f), blue.copy(.09f), blue.copy(.22f)),
+                origin, end), origin, extent, round)
+            val shine = Offset(left + w * (.24f + .5f * position), 0f)
+            drawRoundRect(Brush.radialGradient(listOf(Color.White.copy(if (dim) .17f else .65f), Color.Transparent),
+                shine, w * .5f), origin, extent, round)
+            drawRoundRect(Brush.linearGradient(listOf(Color.White.copy(.88f), blue.copy(.19f), Color.White.copy(.58f)),
+                origin, end), origin, extent, round, style = Stroke(1.dp.toPx()))
         }
-    }
-}
-
-@Composable
-private fun SideMenu(index: Int, open: (String) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
-    Glass(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp), 32.dp) {
-        Column(Modifier.animateContentSize(spring(.8f, 430f)).width(if (expanded) 182.dp else 72.dp)
-            .verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(Icons.Outlined.Menu, if (expanded) "Свернуть меню" else "Развернуть меню")
-                }
-                if (expanded) Title("ВГМУ")
-            }
-            tabs.forEachIndexed { i, t ->
-                val color by animateColorAsState(if (index == i) accent else muted, label = "rail")
-                val bg by animateColorAsState(if (index == i) accent.copy(.15f) else Color.Transparent, label = "rail fill")
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(bg)
-                    .selectable(index == i, role = Role.Tab) { open(t.route) }.padding(horizontal = 14.dp),
-                    horizontalArrangement = gaps, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(t.icon, if (expanded) null else t.title, tint = color)
-                    if (expanded) Text(if (i == 1) "Расписание" else t.title, color = color, fontWeight = FontWeight.Medium)
+        Row(Modifier.heightIn(min = 54.dp)) {
+            listOf("Расписание", "Личный кабинет").forEachIndexed { i, label ->
+                val color by animateColorAsState(if (index == i) blue else muted, label = "tab")
+                Column(Modifier.weight(1f).clip(CircleShape).selectable(index == i, role = Role.Tab) {
+                    open(if (i == 0) "schedule" else "dashboard")
+                }.heightIn(min = 54.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center) {
+                    Icon(if (i == 0) Icons.Outlined.DateRange else Icons.Outlined.Person, null,
+                        Modifier.size(22.dp), tint = color)
+                    Text(label, fontWeight = FontWeight.SemiBold, color = color, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

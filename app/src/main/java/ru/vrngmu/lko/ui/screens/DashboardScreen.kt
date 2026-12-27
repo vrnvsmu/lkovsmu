@@ -13,16 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
 
@@ -36,58 +31,40 @@ fun Avatar(name: String, url: String, size: Dp = 46.dp) {
     }
 }
 
-private data class Shortcut(val title: String, val icon: ImageVector, val tone: Color, val open: () -> Unit)
-
-@Composable
-private fun Tile(item: Shortcut, modifier: Modifier) {
-    Glass(modifier, onClick = item.open) {
-        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.fillMaxWidth()) {
-                Box(Modifier.rotate(-12f).size(48.dp).background(item.tone.copy(.24f), RoundedCornerShape(15.dp)))
-                Box(Modifier.offset(5.dp, 2.dp).size(48.dp).clip(RoundedCornerShape(15.dp))
-                    .background(Brush.linearGradient(listOf(lerp(item.tone, Color.White, .35f), item.tone)))
-                    .border(1.dp, Color.White.copy(.65f), RoundedCornerShape(15.dp)),
-                    contentAlignment = Alignment.Center) {
-                    Icon(item.icon, null, Modifier.size(28.dp), tint = Color.White)
-                }
-                Icon(Icons.Outlined.ArrowForward, null, Modifier.align(Alignment.TopEnd).rotate(-45f).size(18.dp), tint = muted)
-            }
-            Title(item.title)
-        }
-    }
-}
-
 @Composable
 fun DashboardScreen(
     userProfile: UserProfile?, news: List<NewsItem>, groupMates: List<GroupMate>,
-    onOpenGrades: () -> Unit, onOpenSchedule: () -> Unit, onOpenServices: () -> Unit,
+    onOpenGrades: () -> Unit, onOpenServices: () -> Unit,
     onOpenOrders: () -> Unit, onProfile: () -> Unit
 ) {
     var article by remember { mutableStateOf<NewsItem?>(null) }
     var mate by remember { mutableStateOf<GroupMate?>(null) }
     var section by rememberSaveable { mutableStateOf("Новости") }
     var query by rememberSaveable { mutableStateOf("") }
-    val shortcuts = listOf(
-        Shortcut("Расписание", Icons.Outlined.DateRange, Color(0xFF2264E8), onOpenSchedule),
-        Shortcut("Зачётка", Icons.Outlined.CheckCircle, Color(0xFF008C86), onOpenGrades),
-        Shortcut("Услуги", Icons.Outlined.Create, Color(0xFF7850D8), onOpenServices),
-        Shortcut("Приказы", Icons.Outlined.List, Color(0xFFDF622B), onOpenOrders)
-    )
-    val date = LocalDate.now(ZoneId.of("Europe/Moscow")).format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru")))
-    BoxWithConstraints {
-        val columns = if (maxWidth >= 630.dp) 4 else 2
+    Box {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
             item {
-                Heading("Мой ВГМУ", listOf(date, userProfile?.group.orEmpty()).filter { it.isNotBlank() }.joinToString("   ·   ")) {
-                    IconButton(onClick = onProfile, modifier = Modifier.size(52.dp)
-                        .semantics { contentDescription = "Профиль" }) {
-                        Avatar(userProfile?.fullName.orEmpty(), userProfile?.avatarUrl.orEmpty(), 50.dp)
-                    }
-                }
+                InfoRow(userProfile?.fullName.orEmpty(), userProfile?.group.orEmpty(), leading = {
+                    Avatar(userProfile?.fullName.orEmpty(), userProfile?.avatarUrl.orEmpty())
+                }, onClick = onProfile)
             }
-            items(shortcuts.chunked(columns)) { row ->
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gaps) {
-                    row.forEach { Tile(it, Modifier.weight(1f).fillMaxHeight()) }
+            item {
+                Glass(Modifier.fillMaxWidth()) {
+                    Column {
+                        listOf(
+                            Triple("Зачётная книжка", Icons.Outlined.CheckCircle, onOpenGrades),
+                            Triple("Услуги", Icons.Outlined.Create, onOpenServices),
+                            Triple("Приказы", Icons.Outlined.List, onOpenOrders)
+                        ).forEachIndexed { index, (title, icon, click) ->
+                            if (index > 0) Divider(Modifier.padding(start = 54.dp), color = ink.copy(.07f))
+                            Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gaps) {
+                                Icon(icon, null, tint = accent)
+                                Title(title, Modifier.weight(1f))
+                                Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
+                            }
+                        }
+                    }
                 }
             }
             item { Options(listOf("Новости", "Моя группа"), section) { section = it } }

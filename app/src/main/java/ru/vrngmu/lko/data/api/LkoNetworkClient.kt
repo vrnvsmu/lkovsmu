@@ -270,7 +270,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
         state: LivewireComponentState,
         query: String
     ): Result<LivewireComponentState> {
-        val id = state.serverMemo.get("htmlHash")?.asString ?: ""
+        val id = java.util.UUID.randomUUID().toString().take(4)
         val update = JsonObject().apply {
             addProperty("type", "syncInput")
             add("payload", JsonObject().apply {
@@ -286,7 +286,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
         state: LivewireComponentState,
         groupName: String
     ): Result<LivewireComponentState> {
-        val id = state.serverMemo.get("htmlHash")?.asString ?: ""
+        val id = java.util.UUID.randomUUID().toString().take(4)
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
@@ -299,7 +299,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
     }
 
     suspend fun scheduleAddMonth(state: LivewireComponentState): Result<LivewireComponentState> {
-        val id = state.serverMemo.get("htmlHash")?.asString ?: ""
+        val id = java.util.UUID.randomUUID().toString().take(4)
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
@@ -312,7 +312,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
     }
 
     suspend fun scheduleMinusMonth(state: LivewireComponentState): Result<LivewireComponentState> {
-        val id = state.serverMemo.get("htmlHash")?.asString ?: ""
+        val id = java.util.UUID.randomUUID().toString().take(4)
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
@@ -363,11 +363,43 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
             }
         }
 
+    suspend fun resetTeacher(state: LivewireComponentState): LivewireComponentState {
+        val update = JsonObject().apply {
+            addProperty("type", "callMethod")
+            add("payload", JsonObject().apply {
+                addProperty("id", java.util.UUID.randomUUID().toString().take(4))
+                addProperty("method", "resetSearch")
+                add("params", JsonArray())
+            })
+        }
+        return sendLivewireUpdate(state, update, "schedule-teacher-main", "schedule/teachers/list").getOrThrow().first
+    }
+
+    suspend fun journal(month: java.time.YearMonth): String = withContext(Dispatchers.IO) {
+        val today = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Moscow"))
+        val monday = today.with(java.time.DayOfWeek.MONDAY)
+        // The portal evaluates the unquoted yyyy-MM-dd literals as subtraction.
+        fun period(date: java.time.LocalDate) = date.year - date.monthValue - date.dayOfMonth
+        val payload = JsonObject().apply {
+            addProperty("startPeriod", period(monday))
+            addProperty("endPeriod", period(monday.plusDays(6)))
+            addProperty("numPeriod", java.time.YearMonth.from(today).until(month, java.time.temporal.ChronoUnit.MONTHS))
+            addProperty("interval", "month")
+            addProperty("col", 7)
+            addProperty("search", "")
+            for (key in listOf("lectures", "seminars", "practices", "laboratories")) addProperty(key, false)
+        }
+        execute(Request.Builder().url("$baseUrl/journal/get")
+            .header("X-CSRF-TOKEN", cachedCsrfToken.orEmpty())
+            .header("Origin", baseUrl).header("Referer", "$baseUrl/journal")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build())
+    }
+
     suspend fun searchScheduleTeacher(
         state: LivewireComponentState,
         query: String
     ): Result<LivewireComponentState> {
-        val id = state.serverMemo.get("htmlHash")?.asString ?: ""
+        val id = java.util.UUID.randomUUID().toString().take(4)
         val update = JsonObject().apply {
             addProperty("type", "syncInput")
             add("payload", JsonObject().apply {
@@ -383,7 +415,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
         state: LivewireComponentState,
         teacherId: String
     ): Result<LivewireComponentState> {
-        val id = state.serverMemo.get("htmlHash")?.asString ?: ""
+        val id = java.util.UUID.randomUUID().toString().take(4)
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
@@ -396,7 +428,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
     }
 
     suspend fun teacherAddMonth(state: LivewireComponentState): Result<LivewireComponentState> {
-        val id = state.serverMemo.get("htmlHash")?.asString ?: ""
+        val id = java.util.UUID.randomUUID().toString().take(4)
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {
@@ -409,7 +441,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
     }
 
     suspend fun teacherMinusMonth(state: LivewireComponentState): Result<LivewireComponentState> {
-        val id = state.serverMemo.get("htmlHash")?.asString ?: ""
+        val id = java.util.UUID.randomUUID().toString().take(4)
         val update = JsonObject().apply {
             addProperty("type", "callMethod")
             add("payload", JsonObject().apply {

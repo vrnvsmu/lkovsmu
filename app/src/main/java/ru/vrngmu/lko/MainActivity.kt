@@ -29,6 +29,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Request the fastest compatible mode without switching resolution.
+        @Suppress("DEPRECATION")
+        val screen = windowManager.defaultDisplay
+        val mode = screen.mode
+        val hz = screen.supportedModes.filter {
+            it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
+        }.maxOfOrNull { it.refreshRate } ?: mode.refreshRate
+        window.attributes = window.attributes.apply { preferredRefreshRate = hz }
         
         val resolver = applicationContext.contentResolver
         val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -58,18 +66,13 @@ class MainActivity : ComponentActivity() {
                     Coil.setImageLoader(loader)
                     onDispose { Coil.reset(); loader.shutdown() }
                 }
-                val selectedGroup by viewModel.selectedGroup.collectAsState()
-                val scheduleMessage by viewModel.scheduleMessage.collectAsState()
+                val notifications by viewModel.notifications.collectAsState()
                 val userProfile by viewModel.userProfile.collectAsState()
                 val semesterGrades by viewModel.semesterGrades.collectAsState()
-                val schedule by viewModel.schedule.collectAsState()
                 val groupMates by viewModel.groupMates.collectAsState()
                 val news by viewModel.news.collectAsState()
                 val orders by viewModel.orders.collectAsState()
                 val services by viewModel.services.collectAsState()
-
-                val currentMonthIndex by viewModel.currentMonthIndex.collectAsState()
-                val currentYear by viewModel.currentYear.collectAsState()
 
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = navBackStackEntry?.destination?.route
@@ -81,20 +84,18 @@ class MainActivity : ComponentActivity() {
                 )
                 fun open(route: String) {
                     if (route == currentRoute) return
-                    if (route == "dashboard") {
-                        navController.popBackStack("dashboard", inclusive = false, saveState = true)
-                        return
-                    }
-                    navController.navigate(route) {
-                        popUpTo("dashboard") { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
+                    if (route == "schedule") {
+                        navController.popBackStack("schedule", false)
+                    } else if (route == "dashboard" && currentRoute != "schedule") {
+                        navController.popBackStack("dashboard", false)
+                    } else {
+                        navController.navigate(route) { launchSingleTop = true }
                     }
                 }
-                Cabinet(currentRoute, notices, ::open) {
+                Cabinet(currentRoute, notices, notifications, viewModel::refreshNotifications, ::open) {
                     NavHost(
                         navController = navController,
-                        startDestination = "dashboard",
+                        startDestination = "schedule",
                         modifier = Modifier.fillMaxSize(),
                         enterTransition = { fadeIn(tween(230)) + slideInVertically(tween(300)) { it / 22 } },
                         exitTransition = { fadeOut(tween(135)) + scaleOut(tween(160), targetScale = .97f) }
@@ -106,7 +107,6 @@ class MainActivity : ComponentActivity() {
                                 groupMates = groupMates,
                                 onProfile = { open("profile") },
                                 onOpenGrades = { open("grades") },
-                                onOpenSchedule = { open("schedule") },
                                 onOpenServices = { open("services") },
                                 onOpenOrders = { open("orders") }
                             )
@@ -117,16 +117,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable("schedule") {
-                            ScheduleScreen(
-                                schedule = schedule,
-                                selectedGroup = selectedGroup,
-                                scheduleMessage = scheduleMessage,
-                                currentMonthIndex = currentMonthIndex,
-                                currentYear = currentYear,
-                                onNextMonth = { group -> viewModel.nextMonth(group) },
-                                onPrevMonth = { group -> viewModel.prevMonth(group) },
-                                onGroupSelected = { group -> viewModel.loadLiveSchedule(group) }
-                            )
+                            ScheduleScreen(viewModel.timetable, userProfile?.group.orEmpty(), viewModel::logout)
                         }
 
                         composable("services") {

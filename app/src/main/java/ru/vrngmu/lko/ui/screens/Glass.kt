@@ -35,7 +35,7 @@ val gaps = Arrangement.spacedBy(12.dp)
 @Composable
 fun Glass(
     modifier: Modifier = Modifier,
-    radius: Dp = 24.dp,
+    radius: Dp = 16.dp,
     solid: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
@@ -44,17 +44,12 @@ fun Glass(
     val shape = RoundedCornerShape(radius)
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (down) .96f else 1f, spring(.62f, 520f), label = "press")
-    val base = if (dim) Color(0xFF102441) else Color(0xFFF9FDFF)
-    val fill = Brush.linearGradient(listOf(
-        base.copy(if (solid) .97f else .86f),
-        base.copy(if (solid) .90f else .64f),
-        (if (dim) Color(0xFF183464) else Color(0xFFE2F1FF)).copy(if (solid) .96f else .83f)
-    ))
-    val edge = Brush.linearGradient(listOf(Color.White.copy(if (dim) .35f else .98f),
-        Color.White.copy(.06f), Color.White.copy(if (dim) .18f else .8f)))
+    val scale by animateFloatAsState(if (down) .98f else 1f, spring(.62f, 520f), label = "press")
+    val base = if (dim) Color(0xFF1D2026) else Color.White
+    val fill = Brush.verticalGradient(listOf(base, base.copy(if (solid) .97f else .94f)))
+    val edge = Brush.verticalGradient(listOf(ink.copy(.05f), ink.copy(.08f)))
     Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-        .shadow(if (solid) 9.dp else 3.dp, shape, clip = false,
+        .shadow(if (solid) 6.dp else 0.dp, shape, clip = false,
             ambientColor = Color(0x553064A1), spotColor = Color(0x66366999))
         .clip(shape).background(fill).border(1.dp, edge, shape)
         .then(if (onClick != null) Modifier.clickable(source, null, onClick = onClick) else Modifier),
@@ -118,7 +113,7 @@ fun Field(value: String, hint: String, change: (String) -> Unit, submit: (() -> 
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { search() }),
             trailingIcon = {
-                if (submit != null) IconButton(onClick = search) { Icon(Icons.Outlined.Search, "Загрузить группу", tint = accent) }
+                if (submit != null) IconButton(onClick = search) { Icon(Icons.Outlined.Search, "Найти", tint = accent) }
                 else if (value.isNotEmpty()) IconButton(onClick = { change("") }) { Icon(Icons.Outlined.Close, "Очистить") }
             })
     }
@@ -163,10 +158,10 @@ fun Detail(title: String, dismiss: () -> Unit, body: @Composable ColumnScope.() 
         containerColor = Color.Transparent, dragHandle = null, scrimColor = Color(0x6604132B),
         windowInsets = WindowInsets.statusBars, tonalElevation = 0.dp) {
         Glass(Modifier.fillMaxWidth(), 32.dp, solid = true) {
-            Column(Modifier.navigationBarsPadding().padding(horizontal = 22.dp).padding(top = 10.dp)) {
+            Column(Modifier.imePadding().navigationBarsPadding().padding(horizontal = 22.dp).padding(top = 10.dp)) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).background(muted.copy(.36f), CircleShape))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("ВГМУ", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = muted)
+                    Spacer(Modifier.weight(1f))
                     IconButton(onClick = { scope.launch { state.hide(); dismiss() } }) { Icon(Icons.Outlined.Close, "Закрыть") }
                 }
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 30.dp), verticalArrangement = gaps) {
