@@ -1,0 +1,14 @@
+.gradle/
+.idea/
+build/
+local.properties
+*.iml
+*.zip
+*.har
+*.jks
+*.keystore
+*.apk
+*.aab
+.env*
+/lko_pages/
+/har_summary.txt
