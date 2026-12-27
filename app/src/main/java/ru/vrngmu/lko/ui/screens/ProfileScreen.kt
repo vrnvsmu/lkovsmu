@@ -29,6 +29,7 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit) {
                 }
             }
         }
+        InfoRow("Частота экрана", ru.vrngmu.lko.displayReading(), Icons.Outlined.Info)
         InfoRow("Выйти из кабинета", "Удалить данные сеанса с устройства", Icons.Outlined.ExitToApp) { confirm = true }
     }
     if (confirm) Detail("Выйти из кабинета?", { confirm = false }) {

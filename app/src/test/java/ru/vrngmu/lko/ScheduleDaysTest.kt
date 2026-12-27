@@ -20,6 +20,12 @@ class ScheduleDaysTest {
         assertEquals(listOf(lesson), days[lesson.date])
     }
 
+    @Test fun singleDigitHoursSortBeforeTen() {
+        val times = listOf("10:30", "8:30", "08:15")
+        val rows = scheduleDays(times.map { lesson.copy(time = it) }, "", month, "Все", "")
+        assertEquals(listOf("08:15", "8:30", "10:30"), rows.getValue(lesson.date).map { it.time })
+    }
+
     @Test fun searchWorksTogetherWithType() {
         val lessons = listOf(lesson, lesson.copy(type = "Семинар"))
         for (term in listOf("анат", " ИВАНОВА ", "212", "корп", "каф")) {

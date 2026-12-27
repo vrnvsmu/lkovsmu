@@ -5,16 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 import ru.vrngmu.lko.ui.screens.*
 import ru.vrngmu.lko.ui.theme.VrngmuLkoTheme
 import ru.vrngmu.lko.ui.viewmodel.MainViewModel
@@ -26,18 +17,16 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) requestFastDisplay()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Request the fastest compatible mode without switching resolution.
-        @Suppress("DEPRECATION")
-        val screen = windowManager.defaultDisplay
-        val mode = screen.mode
-        val hz = screen.supportedModes.filter {
-            it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight
-        }.maxOfOrNull { it.refreshRate } ?: mode.refreshRate
-        window.attributes = window.attributes.apply { preferredRefreshRate = hz }
-        
+        requestFastDisplay()
+
         val resolver = applicationContext.contentResolver
         val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.openArchive { resolver.openInputStream(uri) }
@@ -57,7 +46,6 @@ class MainActivity : ComponentActivity() {
                     return@VrngmuLkoTheme
                 }
 
-                val navController = rememberNavController()
                 DisposableEffect(viewModel.networkClient) {
                     val loader = ImageLoader.Builder(applicationContext)
                         .okHttpClient(viewModel.networkClient.client)
@@ -74,33 +62,14 @@ class MainActivity : ComponentActivity() {
                 val orders by viewModel.orders.collectAsState()
                 val services by viewModel.services.collectAsState()
 
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentRoute = navBackStackEntry?.destination?.route
-
                 val failed by viewModel.failedSections.collectAsState()
                 val notices = listOfNotNull(
                     if (viewModel.networkClient.http) "HTTP · Соединение без шифрования" else null,
                     if (failed.isNotEmpty()) "Не удалось загрузить: ${failed.joinToString()}." else null
                 )
-                fun open(route: String) {
-                    if (route == currentRoute) return
-                    if (route == "schedule") {
-                        navController.popBackStack("schedule", false)
-                    } else if (route == "dashboard" && currentRoute != "schedule") {
-                        navController.popBackStack("dashboard", false)
-                    } else {
-                        navController.navigate(route) { launchSingleTop = true }
-                    }
-                }
-                Cabinet(currentRoute, notices, notifications, viewModel::refreshNotifications, ::open) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = "schedule",
-                        modifier = Modifier.fillMaxSize(),
-                        enterTransition = { fadeIn(tween(230)) + slideInVertically(tween(300)) { it / 22 } },
-                        exitTransition = { fadeOut(tween(135)) + scaleOut(tween(160), targetScale = .97f) }
-                    ) {
-                        composable("dashboard") {
+                Cabinet(notices, notifications, viewModel::refreshNotifications) { route, open ->
+                    when (route) {
+                        "dashboard" -> {
                             DashboardScreen(
                                 userProfile = userProfile,
                                 news = news,
@@ -112,23 +81,23 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        composable("grades") {
+                        "grades" -> {
                             GradesScreen(semesterGrades = semesterGrades)
                         }
 
-                        composable("schedule") {
+                        "schedule" -> {
                             ScheduleScreen(viewModel.timetable, userProfile?.group.orEmpty(), viewModel::logout)
                         }
 
-                        composable("services") {
+                        "services" -> {
                             ServicesScreen(services = services)
                         }
 
-                        composable("orders") {
-                            OrdersScreen(orders) { navController.popBackStack() }
+                        "orders" -> {
+                            OrdersScreen(orders) { open("dashboard") }
                         }
 
-                        composable("profile") {
+                        "profile" -> {
                             ProfileScreen(
                                 userProfile = userProfile,
                                 onLogoutClick = viewModel::logout

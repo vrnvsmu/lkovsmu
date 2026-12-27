@@ -35,7 +35,7 @@ val gaps = Arrangement.spacedBy(12.dp)
 @Composable
 fun Glass(
     modifier: Modifier = Modifier,
-    radius: Dp = 16.dp,
+    radius: Dp = 30.dp,
     solid: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
@@ -45,12 +45,20 @@ fun Glass(
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (down) .98f else 1f, spring(.62f, 520f), label = "press")
-    val base = if (dim) Color(0xFF1D2026) else Color.White
-    val fill = Brush.verticalGradient(listOf(base, base.copy(if (solid) .97f else .94f)))
-    val edge = Brush.verticalGradient(listOf(ink.copy(.05f), ink.copy(.08f)))
+    val base = if (dim) Color(0xFF17283D) else Color.White
+    val fill = remember(dim, solid) {
+        Brush.linearGradient(listOf(
+            base.copy(if (solid) .98f else .76f),
+            base.copy(if (solid) .90f else .40f),
+            base.copy(if (solid) .97f else .62f)
+        ))
+    }
+    val edge = remember(dim) {
+        val high = Color.White.copy(if (dim) .36f else .96f)
+        Brush.linearGradient(0f to high, .36f to Color.White.copy(.12f),
+            .71f to Color.White.copy(.06f), 1f to high)
+    }
     Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-        .shadow(if (solid) 6.dp else 0.dp, shape, clip = false,
-            ambientColor = Color(0x553064A1), spotColor = Color(0x66366999))
         .clip(shape).background(fill).border(1.dp, edge, shape)
         .then(if (onClick != null) Modifier.clickable(source, null, onClick = onClick) else Modifier),
         content = content)
@@ -104,9 +112,9 @@ fun InfoRow(title: String, detail: String = "", icon: ImageVector = Icons.Outlin
 fun Field(value: String, hint: String, change: (String) -> Unit, submit: (() -> Unit)? = null) {
     val focus = LocalFocusManager.current
     val search = { focus.clearFocus(); submit?.invoke(); Unit }
-    Glass(Modifier.fillMaxWidth(), 20.dp) {
+    Glass(Modifier.fillMaxWidth(), 36.dp) {
         OutlinedTextField(value, change, Modifier.fillMaxWidth(), singleLine = true,
-            shape = RoundedCornerShape(20.dp),
+            shape = CircleShape,
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent),
             placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(if (submit == null) Icons.Outlined.Search else Icons.Outlined.Person, null) },
@@ -147,22 +155,17 @@ fun Facts(vararg pairs: Pair<String, String>) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Detail(title: String, dismiss: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
-    val visible = LocalSheetVisible.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    DisposableEffect(visible) {
-        visible.value = true
-        onDispose { visible.value = false }
-    }
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = state,
         containerColor = Color.Transparent, dragHandle = null, scrimColor = Color(0x6604132B),
         windowInsets = WindowInsets.statusBars, tonalElevation = 0.dp) {
-        Glass(Modifier.fillMaxWidth(), 32.dp, solid = true) {
+        Glass(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth(), 36.dp, solid = true) {
             Column(Modifier.imePadding().navigationBarsPadding().padding(horizontal = 22.dp).padding(top = 10.dp)) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).background(muted.copy(.36f), CircleShape))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { scope.launch { state.hide(); dismiss() } }) { Icon(Icons.Outlined.Close, "Закрыть") }
+                    IconButton(modifier = Modifier.background(muted.copy(.08f), CircleShape), onClick = { scope.launch { state.hide(); dismiss() } }) { Icon(Icons.Outlined.Close, "Закрыть") }
                 }
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 30.dp), verticalArrangement = gaps) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)

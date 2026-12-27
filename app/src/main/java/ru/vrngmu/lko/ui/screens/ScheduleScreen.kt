@@ -79,7 +79,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
             if (own) {
                 checkingMarks = true
                 try {
-                    val journal = periods.flatMap { store.marks(it).entries }.associate { it.toPair() }
+                    val journal = periods.flatMap { store.marks(it, reload).entries }.associate { it.toPair() }
                     marks = matchMarks(rows, journal)
                 } catch (e: CancellationException) { throw e }
                 catch (e: SessionExpired) { throw e }
@@ -119,18 +119,25 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
-                    .clickable { picker = true }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.Search, null, tint = accent)
-                    Text(title.ifBlank { "Группа или преподаватель" }, Modifier.weight(1f),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Outlined.KeyboardArrowDown, "Выбрать расписание", tint = muted)
+                Glass(Modifier.weight(1f), onClick = { picker = true }) {
+                    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.Search, null, tint = accent)
+                        Text(title.ifBlank { "Группа или преподаватель" }, Modifier.weight(1f),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Outlined.KeyboardArrowDown, "Выбрать расписание", tint = muted)
+                    }
                 }
-                IconButton(onClick = { filters = !filters }) {
-                    Icon(Icons.Outlined.List, "Фильтры", tint = if (filters) accent else muted)
+                Spacer(Modifier.width(10.dp))
+                Glass {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { filters = !filters }) {
+                            Icon(Icons.Outlined.List, "Фильтры", tint = if (filters) accent else muted)
+                        }
+                        Box(Modifier.width(1.dp).height(18.dp).background(muted.copy(.2f)))
+                        IconButton(onClick = { force = true; refresh++ }) { Icon(Icons.Outlined.Refresh, "Обновить", tint = muted) }
+                    }
                 }
-                IconButton(onClick = { force = true; refresh++ }) { Icon(Icons.Outlined.Refresh, "Обновить", tint = muted) }
             }
         }
         item {
@@ -140,15 +147,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
                     Options(types, if (type in types) type else "Все") { type = it }
                 }
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ink.copy(.055f)).padding(3.dp)) {
-                modes.forEach { choice ->
-                    val fill by animateColorAsState(if (choice == mode) MaterialTheme.colorScheme.surface else Color.Transparent, label = "period")
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(fill)
-                        .clickable { mode = choice }.heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
-                        Text(choice, color = if (mode == choice) accent else muted, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    }
-                }
-            }
+            LensBar(modes, modes.indexOf(mode)) { mode = modes[it] }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { move(-1) }) { Icon(Icons.Outlined.KeyboardArrowLeft, "Назад") }
                 val periodText = when (mode) {
@@ -160,7 +159,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
                 TextButton(onClick = { epoch = today.toEpochDay(); mode = "День" }) { Text("Сегодня") }
                 IconButton(onClick = { move(1) }) { Icon(Icons.Outlined.KeyboardArrowRight, "Вперёд") }
             }
-            Box(swipe) {
+            Glass(swipe.fillMaxWidth(), 32.dp) {
                 CalendarGrid(date, today, mode == "Месяц", days.keys, marks.keys.map { it.localDate() }.toSet()) {
                     epoch = it.toEpochDay()
                     mode = "День"
@@ -215,7 +214,7 @@ private fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy:
                          graded: Set<LocalDate?>, choose: (LocalDate) -> Unit) {
     val start = (if (full) date.withDayOfMonth(1) else date).with(DayOfWeek.MONDAY)
     val weeks = if (full) (date.lengthOfMonth() + date.withDayOfMonth(1).dayOfWeek.value + 5) / 7 else 1
-    Column(Modifier.fillMaxWidth().animateContentSize(spring(.9f, 530f))) {
+    Column(Modifier.fillMaxWidth().animateContentSize(spring(.88f, 420f)).padding(horizontal = 6.dp, vertical = 10.dp)) {
         Row {
             listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it, color = muted, fontSize = 12.sp) }
@@ -227,21 +226,23 @@ private fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy:
                     val d = start.plusDays(week * 7L + i)
                     val selected = d == date
                     val fill by animateColorAsState(if (selected) accent else Color.Transparent, label = "day")
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(fill)
-                        .clickable { choose(d) }.heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
-                        val color = when {
-                            selected -> MaterialTheme.colorScheme.onPrimary
-                            d == today -> accent
-                            d.month != date.month -> muted.copy(.65f)
-                            else -> ink
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).clickable { choose(d) },
+                        contentAlignment = Alignment.Center) {
+                        Column(Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp).background(fill, CircleShape), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
+                            val color = when {
+                                selected -> MaterialTheme.colorScheme.onPrimary
+                                d == today -> accent
+                                d.month != date.month -> muted.copy(.65f)
+                                else -> ink
+                            }
+                            Text(d.dayOfMonth.toString(), color = color, fontWeight = if (selected || d == today) FontWeight.Bold else FontWeight.Normal)
+                            Box(Modifier.size(5.dp).background(when {
+                                d in graded -> if (selected) color else Color(0xFF17A381)
+                                d in busy -> color.copy(.65f)
+                                else -> Color.Transparent
+                            }, CircleShape))
                         }
-                        Text(d.dayOfMonth.toString(), color = color, fontWeight = if (selected || d == today) FontWeight.Bold else FontWeight.Normal)
-                        Box(Modifier.size(5.dp).background(when {
-                            d in graded -> if (selected) color else Color(0xFF17A381)
-                            d in busy -> color.copy(.65f)
-                            else -> Color.Transparent
-                        }, CircleShape))
                     }
                 }
             }

@@ -4,24 +4,40 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 
 private val light = lightColorScheme(
-    primary = Color(0xFF1658B8), background = Color(0xFFF2F4F7),
+    primary = Color(0xFF1256A1), background = Color(0xFFEBF2F6),
     surface = Color(0xFFF4FAFF), onSurface = Color(0xFF181D25),
     onSurfaceVariant = Color(0xFF515E70), outline = Color(0xFF607693)
 )
 private val dark = darkColorScheme(
-    primary = Color(0xFFAACFFF), background = Color(0xFF101215),
+    primary = Color(0xFFAACFFF), background = Color(0xFF0A1420),
     surface = Color(0xFF1D2026), onSurface = Color(0xFFF3F8FF),
     onSurfaceVariant = Color(0xFFB7CCE6), outline = Color(0xFF819DC3)
 )
 
-internal val LocalSheetVisible = staticCompositionLocalOf { mutableStateOf(false) }
+// Paint once per size/theme change. Translucent controls reveal different
+// parts of this surface as they move, without capturing the screen each frame.
+private fun Modifier.atmosphere(dim: Boolean) = drawWithCache {
+    val width = size.width
+    val height = size.height
+    fun glow(x: Float, y: Float, radius: Float, color: Color) =
+        Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(width*x, height*y),
+            (width + height) * radius)
+    val sky = glow(.13f, .08f, .47f, if (dim) Color(0xFF123E53) else Color(0xFFA9DFEF))
+    val iris = glow(1f, .39f, .36f, if (dim) Color(0xFF233466) else Color(0xFFB7C9F4))
+    val mist = glow(.24f, 1.1f, .38f, if (dim) Color(0xFF123947) else Color(0xFFABDAD9))
+    onDrawBehind {
+        drawRect(sky)
+        drawRect(iris)
+        drawRect(mist)
+    }
+}
 
 @Composable
 fun VrngmuLkoTheme(content: @Composable () -> Unit) {
@@ -32,19 +48,7 @@ fun VrngmuLkoTheme(content: @Composable () -> Unit) {
     )) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onSurface) {
-            Box {
-                val sheet = remember { mutableStateOf(false) }
-                val radius by animateFloatAsState(
-                    if (sheet.value && android.os.Build.VERSION.SDK_INT >= 31) 9f else 0f,
-                    tween(220), label = "frost"
-                )
-                CompositionLocalProvider(LocalSheetVisible provides sheet) {
-                    Box(Modifier.fillMaxSize().safeDrawingPadding().graphicsLayer {
-                        val px = radius.dp.toPx()
-                        renderEffect = if (px > 0f) BlurEffect(px, px, TileMode.Clamp) else null
-                    }) { content() }
-                }
-            }
+            Box(Modifier.fillMaxSize().atmosphere(dim).safeDrawingPadding()) { content() }
         }
     }
 }

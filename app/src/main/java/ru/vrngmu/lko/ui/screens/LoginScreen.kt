@@ -64,10 +64,10 @@ fun LoginScreen(
                         Text(if (uiState.http) "HTTP · Пароль передаётся без шифрования" else "HTTPS · lko.vrngmu.ru",
                             color = if (uiState.http) MaterialTheme.colorScheme.error else ink,
                             textAlign = TextAlign.Center)
-                        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
+                        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
                             label = { Text("Электронная почта") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
+                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
                             label = { Text("Пароль") }, visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                         Button(onClick = { onLoginClick(email.trim(), password); password = "" },

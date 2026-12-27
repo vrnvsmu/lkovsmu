@@ -16,5 +16,9 @@ internal fun scheduleDays(
             (type == "Все" || entry.type == type) &&
             (term.isEmpty() || listOf(entry.discipline, entry.teacher, entry.room, entry.address, entry.department, entry.group)
                 .any { it.contains(term, true) })
-    }.sortedBy { it.date.substringBefore('.').toInt() }.groupBy { it.date }
+    }.sortedWith(compareBy(
+        { it.date.substringBefore('.').toInt() },
+        { it.time.substringBefore(':').trim().toIntOrNull() ?: 24 },
+        { it.time.substringAfter(':').take(2).toIntOrNull() ?: 0 }
+    )).groupBy { it.date }
 }

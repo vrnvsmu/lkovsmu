@@ -80,7 +80,7 @@ class Timetable(private val client: LkoNetworkClient) {
             LkoParser.parseScheduleEvents(events).filter { row ->
                 row.localDate()?.let { YearMonth.from(it) == period } == true &&
                     (teacher || row.group.isBlank() || row.group.split(',').any { it.trim().equals(target.id, true) })
-            }.sortedWith(compareBy({ it.localDate() }, { it.time }))
+            }
         }
         searchStates.remove(teacher)
         prepared = null
@@ -91,5 +91,14 @@ class Timetable(private val client: LkoNetworkClient) {
         return entries
     }
 
-    suspend fun marks(period: YearMonth) = withContext(Dispatchers.IO) { journalRows(client.journal(period)) }
+    private val journals = linkedMapOf<YearMonth, Pair<Long, Map<JournalKey, List<String>>>>()
+
+    suspend fun marks(period: YearMonth, refresh: Boolean): Map<JournalKey, List<String>> {
+        val cached = journals[period]
+        if (!refresh && cached != null && System.nanoTime() - cached.first < 60_000_000_000L) return cached.second
+        val rows = withContext(Dispatchers.IO) { journalRows(client.journal(period)) }
+        journals[period] = System.nanoTime() to rows
+        if (journals.size > 4) journals.remove(journals.keys.first())
+        return rows
+    }
 }

@@ -71,29 +71,33 @@ fun Directory(store: Timetable, home: String, initial: Boolean, dismiss: () -> U
 private fun Mark(mark: ResultMark) {
     val color = if (night) Color(0xFF94C8FF) else Color(0xFF164C88)
     Text((if (mark.daily) "За день · " else "Оценка · ") + mark.value,
-        Modifier.background(color.copy(.10f), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 5.dp),
+        Modifier.background(color.copy(.10f), CircleShape).padding(horizontal = 9.dp, vertical = 5.dp),
         color = color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
 }
 
 @Composable
 fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> Unit) {
-    Glass(Modifier.fillMaxWidth(), onClick = open) {
-        Row(Modifier.padding(14.dp), horizontalArrangement = gaps) {
-            Column {
-                Title(row.time.substringBefore(" - "))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).clickable(onClick = open)
+        .padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glass(Modifier.widthIn(min = 70.dp), 40.dp) {
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 10.dp, vertical = 13.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(row.time.substringBefore(" - "), color = accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Note(row.time.substringAfter(" - ", ""))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Title(row.discipline)
-                val place = row.room.ifBlank { row.address }
-                Note(listOf(row.type, place).filter { it.isNotBlank() }.joinToString(" · "))
-                val person = if (teacher) row.group else row.teacher
-                if (person.isNotEmpty()) Text(person, style = MaterialTheme.typography.bodySmall, color = muted,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (mark != null) Mark(mark)
-            }
-            Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp).align(Alignment.CenterVertically), muted)
         }
+        Column(Modifier.weight(1f).padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Title(row.discipline)
+            val place = row.room.ifBlank { row.address }
+            Note(listOf(row.type, place).filter { it.isNotBlank() }.joinToString(" · "))
+            val person = if (teacher) row.group else row.teacher
+            if (person.isNotEmpty()) Text(person, style = MaterialTheme.typography.bodySmall, color = muted,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (mark != null) Mark(mark)
+            Spacer(Modifier.height(6.dp))
+            Divider(color = ink.copy(.10f))
+        }
+        Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.size(19.dp).align(Alignment.CenterVertically), muted)
     }
 }
 
