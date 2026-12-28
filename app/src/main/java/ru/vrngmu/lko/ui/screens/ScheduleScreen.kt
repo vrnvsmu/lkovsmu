@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.*
@@ -48,6 +47,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
     var title by rememberSaveable { mutableStateOf(home) }
     val target = DirectoryItem(id, title, teacher = teacher)
     var picker by remember { mutableStateOf(false) }
+    var stacked by rememberSaveable { mutableStateOf(true) }
     var filters by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("Все") }
@@ -127,97 +127,115 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
         ) { change, dx -> change.consume(); distance += dx }
     }
     LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = pageInsets,
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { picker = true }
-                    .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = muted)
-                    Text(title.ifBlank { "Группа или преподаватель" }, Modifier.weight(1f, fill = false),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, color = accent, fontWeight = FontWeight.Medium)
-                    Icon(Icons.Outlined.KeyboardArrowDown, "Выбрать расписание", tint = muted)
-                }
-                IconButton(onClick = { filters = !filters }) {
-                    Icon(Icons.Outlined.List, "Фильтры", tint = if (filters) accent else muted)
-                }
-                IconButton(onClick = { force = true; refresh++ }) {
-                    Icon(Icons.Outlined.Refresh, "Обновить", tint = muted)
-                }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AnimatedVisibility(visible = filters) {
-                    Column(verticalArrangement = gaps) {
-                        Field(query, "Предмет, аудитория, группа", { query = it })
-                        Options(types, if (type in types) type else "Все") { type = it }
-                    }
-                }
-                LensBar(modes, modes.indexOf(mode)) { mode = modes[it] }
-                Glass(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+    // Dispose the previous lazy layout when switching between month, list and deck.
+    // The scroll state lives outside this group and is still restored across tab changes.
+    key(mode, stacked) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = pageInsets,
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Column {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable {
+                            mode = if (mode == "Месяц") "День" else "Месяц"
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            val caption = if (date.year == today.year) date.label("LLLL") else date.label("LLLL yyyy")
+                            Text(caption, Modifier.weight(1f, fill = false), fontSize = 19.sp,
+                                fontWeight = FontWeight.Normal, letterSpacing = (-.3).sp)
+                            Icon(if (mode == "Месяц") Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                                "Открыть или свернуть месяц", tint = muted)
+                        }
+                        if (date != today || mode != "День") {
+                            TextButton(onClick = { epoch = today.toEpochDay(); mode = "День" }) { Text("Сегодня") }
+                        }
                         IconButton(onClick = { move(-1) }) { Icon(Icons.Outlined.KeyboardArrowLeft, "Назад", tint = muted) }
-                        Divider(Modifier.width(1.dp).height(24.dp), color = rule)
-                        val periodText = when (mode) {
-                            "Месяц" -> date.label("LLLL yyyy")
-                            "Неделя" -> monday.label("d MMM") + " – " + monday.plusDays(6).label("d MMM")
-                            else -> date.label("d MMMM, EEE")
-                        }
-                        Crossfade(periodText, Modifier.weight(1f).clickable { mode = "Месяц" }, label = "date") {
-                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                                Text(it, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-                            }
-                        }
-                        Divider(Modifier.width(1.dp).height(24.dp), color = rule)
                         IconButton(onClick = { move(1) }) { Icon(Icons.Outlined.KeyboardArrowRight, "Вперёд", tint = muted) }
                     }
-                }
-                Box(swipe.fillMaxWidth()) {
-                    val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
-                    CalendarGrid(date, today, mode == "Месяц", days.keys, graded,
-                        counts = days.mapValues { it.value.size }) {
-                        epoch = it.toEpochDay()
-                        mode = "День"
+                    Spacer(Modifier.height(9.dp))
+                    Box(swipe.fillMaxWidth()) {
+                        val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
+                        CalendarGrid(date, today, mode == "Месяц", days.keys, graded) {
+                            epoch = it.toEpochDay()
+                            mode = "День"
+                        }
                     }
-                }
-                Box(Modifier.fillMaxWidth().height(2.dp)) {
-                    if (loading || checkingMarks) LinearProgressIndicator(Modifier.fillMaxSize())
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (mode == "День") date.label("EEEE, d MMMM") else "Занятия",
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (date != today || mode != "День") {
-                        TextButton(onClick = { epoch = today.toEpochDay(); mode = "День" }) { Text("Сегодня") }
-                    } else if (!loading && error.isBlank()) {
-                        Text("Пар: " + days[date].orEmpty().size, color = accent,
-                            style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(16.dp))
+                    LensBar(modes, modes.indexOf(mode)) { mode = modes[it] }
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clip(CircleShape).clickable { picker = true }
+                            .heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = muted)
+                            Text(title.ifBlank { "Группа или преподаватель" }, Modifier.weight(1f, fill = false),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis, color = muted,
+                                style = MaterialTheme.typography.bodyMedium)
+                            Icon(Icons.Outlined.KeyboardArrowDown, "Выбрать расписание", Modifier.size(18.dp), tint = muted)
+                        }
+                        IconButton(onClick = { filters = !filters }) {
+                            Icon(Icons.Outlined.List, "Фильтры", Modifier.size(22.dp), tint = if (filters) accent else muted)
+                        }
+                        IconButton(onClick = { force = true; refresh++ }) {
+                            Icon(Icons.Outlined.Refresh, "Обновить", Modifier.size(20.dp), tint = muted)
+                        }
+                    }
+                    AnimatedVisibility(visible = filters) {
+                        Column(verticalArrangement = gaps) {
+                            Field(query, "Предмет, аудитория, группа", { query = it })
+                            Options(types, if (type in types) type else "Все") { type = it }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(2.dp)) {
+                        if (loading || checkingMarks) LinearProgressIndicator(Modifier.fillMaxSize())
                     }
                 }
             }
-        }
-        if (error.isNotBlank()) item {
-            InfoRow(error, icon = Icons.Outlined.Refresh) { if (id.isBlank()) picker = true else { force = true; refresh++ } }
-        }
-        if (journalError) item { Note("Журнал недоступен. Обновите расписание, чтобы повторить запрос.") }
-        if (!loading && error.isBlank()) {
-            val dates = when (mode) {
-                "День" -> listOf(date)
-                "Неделя" -> (0L..6L).map { monday.plusDays(it) }
-                else -> (1..month.lengthOfMonth()).map { month.atDay(it) }
-            }.filter { !days[it].isNullOrEmpty() }
-            if (dates.isEmpty()) item {
-                InfoRow(if (filters) "По этим фильтрам занятий нет" else "Занятий нет",
-                    if (mode == "День") "Смотреть неделю" else "Следующий период", Icons.Outlined.DateRange) {
-                    if (mode == "День") mode = "Неделя" else move(1)
-                }
+            if (error.isNotBlank()) item {
+                InfoRow(error, icon = Icons.Outlined.Refresh) { if (id.isBlank()) picker = true else { force = true; refresh++ } }
             }
-            dates.forEach { day ->
-                if (mode != "День") item { Title(day.label("EEEE, d MMMM"), Modifier.padding(top = 12.dp)) }
-                items(days[day].orEmpty()) { row ->
-                    Box(swipe) {
-                        Lesson(row, marks[row], teacher) { detail = row }
+            if (journalError) item { Note("Журнал недоступен. Обновите расписание, чтобы повторить запрос.") }
+            if (!loading && error.isBlank()) {
+                val dates = when (mode) {
+                    "День" -> listOf(date)
+                    "Неделя" -> (0L..6L).map { monday.plusDays(it) }
+                    else -> (1..month.lengthOfMonth()).map { month.atDay(it) }
+                }.filter { !days[it].isNullOrEmpty() }
+                if (dates.isEmpty()) item {
+                    InfoRow(if (filters) "По этим фильтрам занятий нет" else "Занятий нет",
+                        if (mode == "День") "Смотреть неделю" else "Следующий период", Icons.Outlined.DateRange) {
+                        if (mode == "День") mode = "Неделя" else move(1)
+                    }
+                }
+                dates.forEach { day ->
+                    val lessons = days[day].orEmpty()
+                    if (mode != "День") item {
+                        Text(day.label("EEEE, d MMMM"), Modifier.padding(top = 12.dp), color = accent,
+                            style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (mode == "День" && stacked) {
+                        item {
+                            Box(swipe.fillMaxWidth()) {
+                                key(day, target, type, query, filters) {
+                                    LessonDeck(lessons, marks, teacher) { detail = it }
+                                }
+                            }
+                        }
+                    } else {
+                        if (mode == "День") item {
+                            TextButton(onClick = { stacked = true }) { Text("Свернуть в стопку") }
+                        }
+                        items(lessons) { row ->
+                            Box(swipe) {
+                                Lesson(row, marks[row], teacher) { detail = row }
+                            }
+                        }
+                    }
+                    if (mode == "День" && stacked && lessons.size > 1) item {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = { stacked = false }) {
+                                Text("Все занятия · " + lessons.size, color = muted)
+                                Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = muted)
+                            }
+                        }
                     }
                 }
             }
@@ -237,14 +255,14 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
 
 @Composable
 internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy: Set<LocalDate?>,
-                         graded: Set<LocalDate?>, counts: Map<LocalDate?, Int> = emptyMap(),
+                         graded: Set<LocalDate?>,
                          choose: (LocalDate) -> Unit) {
     val start = (if (full) date.withDayOfMonth(1) else date).with(DayOfWeek.MONDAY)
     val weeks = if (full) (date.lengthOfMonth() + date.withDayOfMonth(1).dayOfWeek.value + 5) / 7 else 1
     Column(Modifier.fillMaxWidth().animateContentSize(spring(.88f, 420f))) {
-        Row(Modifier.padding(bottom = 4.dp)) {
-            listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it, color = muted, fontSize = 12.sp) }
+        Row {
+            listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEachIndexed { index, label ->
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(label, color = if (!full && date.dayOfWeek.value == index + 1) accent else muted, fontSize = 12.sp) }
             }
         }
         repeat(weeks) { week ->
@@ -255,39 +273,24 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                     val d = first.plusDays(i.toLong())
                     val outside = full && d.month != date.month
                     val marked = d in graded
-                    val count = counts[d] ?: if (d in busy) 1 else 0
-                    val shape = RoundedCornerShape(5.dp)
-                    val tile = when {
-                        selected -> Modifier.background(selectionBrush)
-                        d == today -> Modifier.background(panel).border(1.dp, accent, shape)
-                        outside -> Modifier.background(MaterialTheme.colorScheme.surface)
-                        else -> Modifier.background(panel)
-                    }
                     val color = when {
-                        selected -> MaterialTheme.colorScheme.onPrimary
-                        outside -> muted
-                        else -> accent
+                        selected -> accent
+                        outside -> muted.copy(.6f)
+                        else -> ink
                     }
-                    Column(Modifier.fillMaxWidth().padding(2.dp).clip(shape).then(tile)
-                        .semantics {
-                            stateDescription = d.label("d MMMM") +
-                                (if (count > 0) ", занятий: $count" else "") +
-                                (if (marked) ", есть оценка" else "")
-                        }
-                        .heightIn(min = 46.dp).padding(horizontal = 5.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.SpaceBetween) {
-                        Text(d.dayOfMonth.toString(), color = color, fontSize = 14.sp, lineHeight = 17.sp,
-                            fontWeight = if (selected || d == today) FontWeight.Bold else FontWeight.Medium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            repeat(count.coerceIn(if (marked) 1 else 0, 3)) { j ->
-                                val dot = when {
-                                    marked && j == 0 -> if (selected) Color(0xFF19532E) else scoreColor
-                                    selected -> color
-                                    else -> ink.copy(.8f)
-                                }
-                                Box(Modifier.size(5.dp).background(dot, RoundedCornerShape(1.dp)))
-                            }
-                        }
+                    Column(Modifier.fillMaxWidth().semantics {
+                        stateDescription = d.label("d MMMM") + (if (d in busy) ", есть занятия" else "") +
+                            (if (marked) ", есть оценка" else "")
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(d.dayOfMonth.toString(), color = color, fontSize = 19.sp, lineHeight = 24.sp,
+                            fontWeight = if (selected || d == today) FontWeight.SemiBold else FontWeight.Light)
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.size(6.dp).background(when {
+                            marked -> scoreColor
+                            selected -> accent
+                            d in busy -> ink
+                            else -> Color.Transparent
+                        }, CircleShape))
                     }
                 }
             }

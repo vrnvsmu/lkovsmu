@@ -30,13 +30,13 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import ru.vrngmu.lko.ui.theme.*
 
-val pageInsets = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
-val gaps = Arrangement.spacedBy(9.dp)
+val pageInsets = PaddingValues(start = 20.dp, end = 20.dp, top = 5.dp, bottom = 24.dp)
+val gaps = Arrangement.spacedBy(12.dp)
 
 @Composable
 fun Glass(
     modifier: Modifier = Modifier,
-    radius: Dp = 7.dp,
+    radius: Dp = 23.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -46,6 +46,8 @@ fun Glass(
     val scale by animateFloatAsState(if (down) .98f else 1f, spring(.62f, 520f), label = "press")
     Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(shape).background(panel)
+        .border(1.dp, Brush.linearGradient(listOf(
+            if (night) Color(0xFF736B68) else Color(0xFFE2CCC0), rule.copy(.55f), rule)), shape)
         .then(if (onClick != null) Modifier.clickable(source, null, onClick = onClick) else Modifier),
         content = content)
 }
@@ -55,7 +57,7 @@ fun Heading(title: String, subtitle: String = "", action: (@Composable () -> Uni
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.labelLarge, color = muted)
-            Text(title, fontSize = 21.sp, lineHeight = 27.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
+            Text(title, fontSize = 27.sp, lineHeight = 33.sp, letterSpacing = (-.6).sp, fontWeight = FontWeight.Normal)
         }
         action?.invoke()
     }
@@ -63,7 +65,7 @@ fun Heading(title: String, subtitle: String = "", action: (@Composable () -> Uni
 
 @Composable
 fun Title(value: String, modifier: Modifier = Modifier) {
-    Text(value, modifier, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Text(value, modifier, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
 }
 
 @Composable
@@ -73,7 +75,7 @@ fun Note(value: String) {
 
 @Composable
 fun Orb(icon: ImageVector, tint: Color = accent, size: Dp = 38.dp) {
-    Box(Modifier.size(size).background(tint.copy(.08f), RoundedCornerShape(5.dp)),
+    Box(Modifier.size(size).background(tint.copy(.08f), CircleShape),
         contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size*.54f), tint = tint)
     }
@@ -83,7 +85,7 @@ fun Orb(icon: ImageVector, tint: Color = accent, size: Dp = 38.dp) {
 fun InfoRow(title: String, detail: String = "", icon: ImageVector = Icons.Outlined.Info,
             leading: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     Glass(Modifier.fillMaxWidth(), onClick = onClick) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = gaps, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = gaps, verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) leading() else Orb(icon)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Title(title)
@@ -100,7 +102,7 @@ fun Field(value: String, hint: String, change: (String) -> Unit, submit: (() -> 
     val search = { focus.clearFocus(); submit?.invoke(); Unit }
     Glass(Modifier.fillMaxWidth()) {
         OutlinedTextField(value, change, Modifier.fillMaxWidth(), singleLine = true,
-            shape = RoundedCornerShape(7.dp),
+            shape = RoundedCornerShape(23.dp),
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent),
             placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(if (submit == null) Icons.Outlined.Search else Icons.Outlined.Person, null) },
@@ -118,13 +120,13 @@ fun Options(values: List<String>, current: String, select: (String) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(values) { name ->
             val selected = name == current
-            val shape = RoundedCornerShape(6.dp)
+            val shape = CircleShape
             val fill = if (selected) Modifier.background(selectionBrush) else Modifier.border(1.dp, rule, shape)
             Box(Modifier.clip(shape).then(fill).selectable(selected, onClick = { select(name) })
                 .heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
                 Text(name, style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary else ink)
+                    color = if (selected) peachInk else ink)
             }
         }
     }
@@ -149,13 +151,13 @@ fun Detail(title: String, dismiss: () -> Unit, body: @Composable ColumnScope.() 
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = state,
         containerColor = MaterialTheme.colorScheme.background, dragHandle = null,
-        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp), scrimColor = Color.Black.copy(.55f),
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), scrimColor = Color.Black.copy(.55f),
         windowInsets = WindowInsets.statusBars, tonalElevation = 0.dp) {
         Column(Modifier.imePadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
                 .padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(vertical = 12.dp),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium,
                     maxLines = 4, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = { scope.launch { state.hide(); dismiss() } }) {
                     Icon(Icons.Outlined.Close, "Закрыть", tint = muted)

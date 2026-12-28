@@ -36,12 +36,13 @@ internal fun SlideTrack(
     val preview by remember(index) { derivedStateOf { drag?.roundToInt() ?: index } }
     val currentPreview by rememberUpdatedState(preview)
     LaunchedEffect(index, drag) {
+        if (!compact) return@LaunchedEffect
         val x = drag
         if (x != null) thumb.snapTo(x)
         else if (index >= 0) thumb.animateTo(index.toFloat(), spring(.82f, 520f, .001f))
     }
     val fill = selectionBrush
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(50)
     Box(modifier.selectableGroup().pointerInput(count) {
         fun track(x: Float) {
             val next = (x * count / size.width - .5f).coerceIn(0f, count - 1f)
@@ -81,13 +82,13 @@ internal fun ThemeSwitch(mode: String, select: (String) -> Unit) {
     val keys = listOf("light", "dark")
     val names = listOf("Светлая", "Тёмная")
     Box(Modifier.width(78.dp).height(48.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxWidth().height(32.dp).background(panel, RoundedCornerShape(6.dp)))
+        Box(Modifier.fillMaxWidth().height(32.dp).background(panel, RoundedCornerShape(50)))
         SlideTrack(2, if (night) 1 else 0, Modifier.fillMaxSize()
             .semantics {
                 contentDescription = "Тема"
                 stateDescription = if (mode == "system") "Как в системе" else names[keys.indexOf(mode)]
             }, true, { select(if (mode == keys[it]) "system" else keys[it]) }) { i, selected ->
-            val tint = if (selected) MaterialTheme.colorScheme.onPrimary else muted
+            val tint = if (selected) peachInk else muted
             Canvas(Modifier.size(18.dp).semantics { contentDescription = names[i] }) {
                 val w = size.width
                 val stroke = w * .09f

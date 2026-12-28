@@ -11,31 +11,37 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 
 private val light = lightColorScheme(
-    primary = Color(0xFF5845AE), onPrimary = Color.White,
-    secondary = Color(0xFF51448F), onSecondary = Color.White,
-    background = Color(0xFFF1F2F9), onBackground = Color(0xFF222430),
-    surface = Color.White, onSurface = Color(0xFF222430),
-    surfaceVariant = Color(0xFFE4E6F3), onSurfaceVariant = Color(0xFF585D74),
-    outline = Color(0xFF767B95), outlineVariant = Color(0xFFD4D7E7)
+    primary = Color(0xFF854B32), onPrimary = Color.White,
+    secondary = Color(0xFF7E4B38), onSecondary = Color.White,
+    background = Color.White, onBackground = Color(0xFF201D20),
+    surface = Color(0xFFF6F4F3), onSurface = Color(0xFF201D20),
+    surfaceVariant = Color(0xFFFCFAF9), onSurfaceVariant = Color(0xFF655E60),
+    outline = Color(0xFF8F7F77), outlineVariant = Color(0xFFE0D7D2)
 )
 private val dark = darkColorScheme(
-    primary = Color(0xFFB4B5FF), onPrimary = Color(0xFF1B1D2D),
-    secondary = Color(0xFFCFC5FF), onSecondary = Color(0xFF232534),
-    background = Color(0xFF202127), onBackground = Color(0xFFF2F3FB),
-    surface = Color(0xFF262832), onSurface = Color(0xFFF2F3FB),
-    surfaceVariant = Color(0xFF333644), onSurfaceVariant = Color(0xFFB7BACC),
-    outline = Color(0xFF8288A4), outlineVariant = Color(0xFF404352)
+    primary = Color(0xFFFFC49E), onPrimary = Color(0xFF26190F),
+    secondary = Color(0xFFE9BA9F), onSecondary = Color(0xFF221912),
+    background = Color(0xFF121317), onBackground = Color(0xFFF7F5F5),
+    surface = Color(0xFF1B1C20), onSurface = Color(0xFFF7F5F5),
+    surfaceVariant = Color(0xFF1C1D21), onSurfaceVariant = Color(0xFFB6B3B5),
+    outline = Color(0xFF9B9292), outlineVariant = Color(0xFF424145)
 )
 
+internal val peachInk = Color(0xFF241C1A)
 internal val selectionBrush @Composable get() = if (night) {
-    Brush.horizontalGradient(listOf(Color(0xFF9EBDF9), Color(0xFFB28AFF)))
+    Brush.linearGradient(listOf(Color(0xFFFFCEA9), Color(0xFFDCB49D), Color(0xFFAE9993)))
 } else {
-    Brush.horizontalGradient(listOf(Color(0xFF445DB7), Color(0xFF7044BC)))
+    Brush.linearGradient(listOf(Color(0xFFFFD1AE), Color(0xFFF1BFA2), Color(0xFFE4B59E)))
+}
+internal val lessonBrush @Composable get() = if (night) {
+    Brush.linearGradient(listOf(Color(0xFFFFC9A2), Color(0xFFE5B79C), Color(0xFFC19F90), Color(0xFF94888D)))
+} else {
+    Brush.linearGradient(listOf(Color(0xFFFFDFBD), Color(0xFFFFCCAB), Color(0xFFE5BAA9), Color(0xFFCEBCC1)))
 }
 
-internal val panel @Composable get() = if (night) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+internal val panel @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 internal val rule @Composable get() = MaterialTheme.colorScheme.outlineVariant
-internal val scoreColor @Composable get() = if (night) Color(0xFFA8E889) else Color(0xFF276728)
+internal val scoreColor @Composable get() = if (night) Color(0xFFACE1BE) else Color(0xFF266947)
 
 private val type = Typography().let { base ->
     base.copy(
@@ -83,8 +89,8 @@ fun ThemeMenu() {
 @Composable
 private fun AppColors(dim: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (dim) dark else light, typography = type, shapes = Shapes(
-        small = RoundedCornerShape(6.dp), medium = RoundedCornerShape(8.dp),
-        large = RoundedCornerShape(10.dp), extraLarge = RoundedCornerShape(14.dp)
+        small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(28.dp)
     )) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onSurface) {

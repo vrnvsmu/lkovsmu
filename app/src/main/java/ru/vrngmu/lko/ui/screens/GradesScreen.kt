@@ -27,10 +27,10 @@ fun GradesScreen(semesterGrades: List<SemesterGrades>) {
         if (selected == null || selected.grades.isEmpty()) item { InfoRow("Оценок пока нет") }
         else items(selected.grades) { g ->
             Glass(Modifier.fillMaxWidth(), onClick = { detail = g }) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Title(g.disciplineName)
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(g.disciplineName, fontSize = 23.sp, lineHeight = 28.sp, letterSpacing = (-.5).sp)
                     Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
-                    Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(accent.copy(.1f), RoundedCornerShape(5.dp))
+                    Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(accent.copy(.1f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 9.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Bold)
                 }
             }

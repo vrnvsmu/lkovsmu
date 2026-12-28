@@ -72,7 +72,7 @@ fun LoginScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("Личный кабинет", style = MaterialTheme.typography.headlineMedium,
-                    textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
+                    textAlign = TextAlign.Center, fontWeight = FontWeight.Light)
                 Text("ВГМУ им. Н. Н. Бурденко", color = muted, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(24.dp))
                 when (uiState) {
@@ -110,10 +110,10 @@ fun LoginScreen(
                                 Text("Повторить")
                             }
                         } else {
-                            val shape = RoundedCornerShape(7.dp)
+                            val shape = CircleShape
                             Button(onClick = { submit() }, enabled = enabled, shape = shape,
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary),
+                                    contentColor = peachInk),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                                     .then(if (enabled) Modifier.background(selectionBrush, shape) else Modifier)) {
                                 if (uiState is UiState.Checking) {
@@ -148,7 +148,7 @@ private fun AccountField(label: String, value: String, change: (String) -> Unit,
     val currentAction by rememberUpdatedState(action)
     val fill = panel
     OutlinedTextField(value, change, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text(label) }, shape = RoundedCornerShape(7.dp),
+        label = { Text(label) }, shape = RoundedCornerShape(20.dp),
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = fill, focusedContainerColor = fill,
             unfocusedBorderColor = rule, focusedBorderColor = accent,
