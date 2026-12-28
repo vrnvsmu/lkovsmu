@@ -87,11 +87,14 @@ class PreviewTest {
         ui.onNodeWithContentDescription("Светлая").performClick()
         capture("light")
         ui.onNodeWithContentDescription("Показать Фармакология", substring = true).performClick()
+        capture("second")
         ui.onNodeWithText("Фармакология").assertIsDisplayed()
         ui.onNodeWithText("Все занятия", substring = true).performClick()
         ui.onNodeWithText("Свернуть в стопку").assertIsDisplayed()
         ui.onNodeWithText("Свернуть в стопку").performClick()
-        ui.onNodeWithText("Личный кабинет").performClick()
+        ui.onNode(hasText("Личный кабинет") and SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.Role,
+            androidx.compose.ui.semantics.Role.Tab)).performClick()
         ui.onNodeWithText("Зачётная книжка").assertIsDisplayed()
         capture("cabinetLight")
         ui.onNodeWithContentDescription("Тёмная").performClick()

@@ -156,7 +156,7 @@ internal fun LessonDeck(rows: List<ScheduleEntry>, marks: Map<ScheduleEntry, Res
     val front = selected.coerceIn(rows.indices)
     val shape = RoundedCornerShape(26.dp)
     // Only the two following classes peek out. The complete day remains available in list view.
-    Column(Modifier.fillMaxWidth().padding(top = 9.dp).animateContentSize(),
+    Column(Modifier.fillMaxWidth().animateContentSize().padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy((-26).dp)) {
         for (depth in minOf(2, rows.lastIndex) downTo 1) {
             val index = (front + depth) % rows.size
