@@ -88,7 +88,7 @@ internal fun ThemeSwitch(mode: String, select: (String) -> Unit) {
                 contentDescription = "Тема"
                 stateDescription = if (mode == "system") "Как в системе" else names[keys.indexOf(mode)]
             }, true, { select(if (mode == keys[it]) "system" else keys[it]) }) { i, selected ->
-            val tint = if (selected) peachInk else muted
+            val tint = if (selected) headerInk else muted
             Canvas(Modifier.size(18.dp).semantics { contentDescription = names[i] }) {
                 val w = size.width
                 val stroke = w * .09f

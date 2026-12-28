@@ -61,13 +61,13 @@ fun DashboardScreen(
             item {
                 Glass(Modifier.fillMaxWidth(), onClick = onOpenGrades) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = gaps) {
-                        Text("Зачётная книжка", fontSize = 26.sp, lineHeight = 31.sp, letterSpacing = (-.7).sp)
+                        Text("Зачётная книжка", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(Modifier.background(ink.copy(.06f), RoundedCornerShape(11.dp)).padding(8.dp),
+                            Row(Modifier.background(honey, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp), tint = muted)
+                                Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp), tint = tagInk)
                                 Spacer(Modifier.width(6.dp))
-                                Note("Оценки по семестрам")
+                                Text("Оценки по семестрам", color = tagInk, fontSize = 12.sp)
                             }
                             Spacer(Modifier.weight(1f))
                             Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
@@ -82,7 +82,7 @@ fun DashboardScreen(
                         Glass(Modifier.weight(1f), onClick = click) {
                             Column(Modifier.padding(16.dp), verticalArrangement = gaps) {
                                 Icon(icon, null, tint = accent)
-                                Text(title, fontSize = 20.sp, lineHeight = 25.sp, letterSpacing = (-.4).sp)
+                                Text(title, fontSize = 18.sp, fontWeight = FontWeight.Medium, lineHeight = 25.sp, letterSpacing = (-.4).sp)
                             }
                         }
                     }

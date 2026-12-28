@@ -72,7 +72,7 @@ fun LoginScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("Личный кабинет", style = MaterialTheme.typography.headlineMedium,
-                    textAlign = TextAlign.Center, fontWeight = FontWeight.Light)
+                    textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
                 Text("ВГМУ им. Н. Н. Бурденко", color = muted, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(24.dp))
                 when (uiState) {
@@ -113,9 +113,9 @@ fun LoginScreen(
                             val shape = CircleShape
                             Button(onClick = { submit() }, enabled = enabled, shape = shape,
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
-                                    contentColor = peachInk),
+                                    contentColor = if (night) headerInk else Color.White),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                    .then(if (enabled) Modifier.background(selectionBrush, shape) else Modifier)) {
+                                    .then(if (enabled) Modifier.background(if (night) mint else headerInk, shape) else Modifier)) {
                                 if (uiState is UiState.Checking) {
                                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(8.dp))
