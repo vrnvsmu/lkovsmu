@@ -22,6 +22,8 @@ import ru.vrngmu.lko.data.parser.LkoParser
 import ru.vrngmu.lko.data.parser.OfflineHar
 import ru.vrngmu.lko.data.parser.Snapshot
 
+enum class SectionState { Loading, Ready, Failed }
+
 sealed class UiState {
     object Idle : UiState()
     object Loading : UiState()
@@ -39,8 +41,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     var networkClient = LkoNetworkClient()
         private set
-    private val _failedSections = MutableStateFlow<List<String>>(emptyList())
-    val failedSections = _failedSections.asStateFlow()
+    val dashboardFailed = MutableStateFlow(false)
+    val sectionStates = MutableStateFlow<Map<String, SectionState>>(emptyMap())
     var timetable = Timetable(networkClient)
         private set
     val notifications = MutableStateFlow<List<String>?>(null)
@@ -146,11 +148,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun logout() {
         account.clear()
         openInbox.value = false
+        timetable.stopPreload()
         networkClient.client.dispatcher.cancelAll()
         networkClient = LkoNetworkClient()
         timetable = Timetable(networkClient)
         notifications.value = null
-        _failedSections.value = emptyList()
+        sectionStates.value = emptyMap()
+        dashboardFailed.value = false
         _userProfile.value = null
         _groupMates.value = emptyList()
         _semesterGrades.value = emptyList()
@@ -220,61 +224,75 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         check(profile.fullName.isNotBlank())
         _userProfile.value = profile
-        val failed = mutableListOf<String>()
-        suspend fun <T> section(name: String, path: String, parse: (String) -> T): T? {
-            return try {
-                withContext(Dispatchers.Default) { parse(session.fetchPage(path).getOrThrow()) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed.add(name)
-                null
-            }
-        }
-
-        val store = Timetable(session)
+        val store = Timetable(session, viewModelScope)
         timetable = store
-        coroutineScope {
-            val dashboard = async {
-                section("Главная", "dashboard") {
-                    Triple(LkoParser.parseGroupMates(it, session.http), LkoParser.parseNews(it), portalNotices(it))
-                }
+        if (profile.group.isBlank()) loadDashboard(session)
+        val group = profile.group.ifBlank {
+            _groupMates.value.map { it.group }.filter { it.isNotBlank() }.distinct().singleOrNull().orEmpty()
+        }
+        _userProfile.value = profile.copy(group = group)
+        if (group.isNotBlank()) {
+            try {
+                store.page(DirectoryItem(group, group), YearMonth.now(ZoneId.of("Europe/Moscow")), false)
+            } catch (e: CancellationException) { throw e }
+            catch (e: SessionExpired) { throw e }
+            catch (_: Exception) { /* ScheduleScreen retries on entry. */ }
+        }
+        beforeReady()
+        _uiState.value = UiState.Success
+        if (profile.group.isNotBlank()) refreshDashboard()
+    }
+
+    fun refreshDashboard() {
+        val session = networkClient
+        viewModelScope.launch { loadDashboard(session) }
+    }
+
+    private suspend fun loadDashboard(session: LkoNetworkClient) {
+        try {
+            val html = session.fetchPage("dashboard").getOrThrow()
+            val (mates, posts, notices) = withContext(Dispatchers.Default) {
+                Triple(LkoParser.parseGroupMates(html, session.http), LkoParser.parseNews(html), portalNotices(html))
             }
-            val grades = async { section("Зачётка", "student/book/list", LkoParser::parseGrades) }
-            val orders = async { section("Приказы", "student/orders", LkoParser::parseOrders) }
-            val services = async { section("Услуги", "services/my/requests", LkoParser::parseServices) }
-            val group = profile.group.ifBlank {
-                dashboard.await()?.first?.map { it.group }?.filter { it.isNotBlank() }
-                    ?.distinct()?.singleOrNull().orEmpty()
-            }
-            _userProfile.value = profile.copy(group = group)
-            if (group.isNotBlank()) {
+            if (session !== networkClient) return
+            _groupMates.value = mates
+            _news.value = posts
+            notifications.value = notices
+            dashboardFailed.value = false
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { if (session === networkClient) dashboardFailed.value = true }
+    }
+
+    fun loadSection(route: String, force: Boolean = false) {
+        val status = sectionStates.value[route]
+        if (status == SectionState.Loading || (!force && status == SectionState.Ready)) return
+        val session = networkClient
+        sectionStates.value += route to SectionState.Loading
+        viewModelScope.launch {
+            repeat(2) { attempt ->
+                if (session !== networkClient) return@launch
                 try {
-                    store.page(DirectoryItem(group, group), YearMonth.now(ZoneId.of("Europe/Moscow")), false)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: SessionExpired) {
-                    throw e
-                } catch (_: Exception) {
-                    // The schedule screen retries and offers a manual retry if needed.
+                    suspend fun <T> read(path: String, parse: (String) -> T, dest: MutableStateFlow<T>) {
+                        val value = withContext(Dispatchers.Default) { parse(session.fetchPage(path).getOrThrow()) }
+                        if (session === networkClient) dest.value = value
+                    }
+                    when (route) {
+                        "orders" -> read("student/orders", LkoParser::parseOrders, _orders)
+                        "services" -> read("services/my/requests", LkoParser::parseServices, _services)
+                        "grades" -> read("student/book/list", LkoParser::parseGrades, _semesterGrades)
+                        else -> return@launch
+                    }
+                    if (session === networkClient) sectionStates.value += route to SectionState.Ready
+                    return@launch
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    if (attempt == 0 && e is java.io.IOException && e !is SessionExpired) delay(1200)
+                    else {
+                        if (session === networkClient) sectionStates.value += route to SectionState.Failed
+                        return@launch
+                    }
                 }
             }
-            beforeReady()
-            _uiState.value = UiState.Success
-            dashboard.await()?.let { (mates, news, notices) ->
-                if (session !== networkClient) return@coroutineScope
-                notifications.value = notices
-                _groupMates.value = mates
-                _news.value = news
-            }
-            val book = grades.await()
-            val documents = orders.await()
-            val catalog = services.await()
-            if (session !== networkClient) return@coroutineScope
-            _semesterGrades.value = book.orEmpty()
-            _orders.value = documents.orEmpty()
-            _services.value = catalog.orEmpty()
-            _failedSections.value = failed
         }
     }
 }

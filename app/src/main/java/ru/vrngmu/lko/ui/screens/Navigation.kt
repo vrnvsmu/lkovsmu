@@ -35,7 +35,7 @@ internal val LocalTodayRequests = compositionLocalOf<kotlinx.coroutines.flow.Flo
 }
 
 @Composable
-fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> Unit,
+fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
             history: List<String> = emptyList(), unread: Boolean = false,
             showInbox: Boolean = false, onRead: () -> Unit = {},
             content: @Composable (String, (String) -> Unit) -> Unit) {
@@ -60,8 +60,6 @@ fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> 
             Column(Modifier.weight(1f)) {
                 Text(if (schedule) "Расписание" else "Личный кабинет", fontSize = 23.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
-                if (notices.isNotEmpty()) Text(notices.joinToString("\n"),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
             if (schedule || route == "dashboard") {
                 ThemeMenu()

@@ -11,9 +11,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.*
 import ru.vrngmu.lko.data.model.*
+import ru.vrngmu.lko.ui.viewmodel.SectionState
 
 @Composable
-fun ServicesScreen(services: List<ServiceCategory>, session: ru.vrngmu.lko.data.api.LkoNetworkClient) {
+fun ServicesScreen(services: List<ServiceCategory>, session: ru.vrngmu.lko.data.api.LkoNetworkClient, state: SectionState?, retry: () -> Unit) {
     var portal by remember { mutableStateOf<String?>(null) }
     portal?.let { ServicePortal(session, it) { portal = null } }
     var selected by remember { mutableStateOf<ServiceItem?>(null) }
@@ -29,6 +30,10 @@ fun ServicesScreen(services: List<ServiceCategory>, session: ru.vrngmu.lko.data.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
         item { Heading("Услуги", "Каталог ВГМУ") }
         item { InfoRow("Подать заявление", "Открыть услуги ВГМУ", Icons.Outlined.Create) { portal = "" } }
+        if (state != SectionState.Ready) {
+            item { SectionStatus(state, retry) }
+            return@LazyColumn
+        }
         item { Field(query, "Найти услугу", { query = it }) }
         if (sections.isEmpty()) item { InfoRow(if (query.isBlank()) "Нет доступных услуг" else "Ничего не найдено") }
         sections.forEach { (category, rows) ->
@@ -45,4 +50,20 @@ fun ServicesScreen(services: List<ServiceCategory>, session: ru.vrngmu.lko.data.
             }
         }
     }
+}
+
+@Composable
+fun SectionContent(state: SectionState?, title: String, retry: () -> Unit, content: @Composable () -> Unit) {
+    if (state == SectionState.Ready) content()
+    else Column(Modifier.fillMaxSize().padding(pageInsets), verticalArrangement = gaps) {
+        Heading(title)
+        SectionStatus(state, retry)
+    }
+}
+
+@Composable
+private fun SectionStatus(state: SectionState?, retry: () -> Unit) {
+    if (state == SectionState.Failed) {
+        InfoRow("Не удалось загрузить раздел", "Повторить", Icons.Outlined.Refresh, onClick = retry)
+    } else LinearProgressIndicator(Modifier.fillMaxWidth())
 }

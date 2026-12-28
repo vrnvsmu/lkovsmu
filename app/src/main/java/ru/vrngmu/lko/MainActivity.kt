@@ -97,15 +97,18 @@ class MainActivity : ComponentActivity() {
                 val orders by viewModel.orders.collectAsState()
                 val services by viewModel.services.collectAsState()
 
-                val failed by viewModel.failedSections.collectAsState()
-                val notices = listOfNotNull(
-                    if (failed.isNotEmpty()) "Не удалось загрузить: ${failed.joinToString()}." else null
-                )
-                Cabinet(notices, notifications, viewModel::refreshNotifications,
+                val sections by viewModel.sectionStates.collectAsState()
+                val dashboardFailed by viewModel.dashboardFailed.collectAsState()
+                Cabinet(notifications, viewModel::refreshNotifications,
                     history = history, unread = unread, showInbox = showInbox, onRead = {
                         viewModel.openInbox.value = false
                         viewModel.markRead()
                     }) { route, open ->
+                    val state = sections[route]
+                    if (route in listOf("grades", "orders", "services")) {
+                        LaunchedEffect(route) { viewModel.loadSection(route) }
+                    }
+                    val retry = { viewModel.loadSection(route, true) }
                     when (route) {
                         "dashboard" -> {
                             DashboardScreen(
@@ -113,6 +116,7 @@ class MainActivity : ComponentActivity() {
                                 news = news,
                                 groupMates = groupMates,
                                 onProfile = { open("profile") },
+                                retry = if (dashboardFailed) viewModel::refreshDashboard else null,
                                 onOpenGrades = { open("grades") },
                                 onOpenServices = { open("services") },
                                 onOpenOrders = { open("orders") }
@@ -120,7 +124,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         "grades" -> {
-                            GradesScreen(semesterGrades = semesterGrades)
+                            SectionContent(state, "Зачётная книжка", retry) { GradesScreen(semesterGrades) }
                         }
 
                         "schedule" -> {
@@ -128,11 +132,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         "services" -> {
-                            ServicesScreen(services, viewModel.networkClient)
+                            ServicesScreen(services, viewModel.networkClient, state, retry)
                         }
 
                         "orders" -> {
-                            OrdersScreen(orders) { open("dashboard") }
+                            SectionContent(state, "Приказы", retry) { OrdersScreen(orders) { open("dashboard") } }
                         }
 
                         "profile" -> {

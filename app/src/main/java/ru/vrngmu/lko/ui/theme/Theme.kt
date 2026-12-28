@@ -44,7 +44,7 @@ private fun Modifier.atmosphere(dim: Boolean) = drawWithCache {
 fun VrngmuLkoTheme(content: @Composable () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("appearance", 0) }
-    var mode by remember(prefs) { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+    var mode by remember(prefs) { mutableStateOf(prefs.getString("theme", "system")?.takeIf { it == "light" || it == "dark" } ?: "system") }
     val dim = when (mode) {
         "dark" -> true
         "light" -> false

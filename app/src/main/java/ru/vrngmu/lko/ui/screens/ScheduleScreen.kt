@@ -74,6 +74,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
             }
             val rows = periods.flatMap { store.page(target, it, reload) }
             entries = rows
+            store.preloadAdjacent(target, periods)
             loading = false
             marks = emptyMap()
             if (own) {
@@ -214,7 +215,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
         query = ""
         picker = false
     }
-    detail?.let { row -> LessonDetail(row, marks[row]) { detail = null } }
+    detail?.let { row -> LessonDetail(row, marks[row], store) { detail = null } }
 }
 
 @Composable

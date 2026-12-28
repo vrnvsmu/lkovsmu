@@ -31,10 +31,23 @@ class NavigationTest {
                 Text(if (ru.vrngmu.lko.ui.theme.night) "night" else "day")
             }
         }
-        for ((label, result) in listOf("Тёмная" to "night", "Светлая" to "day", "Как в системе" to "day")) {
+        ui.onNodeWithContentDescription("Как в системе").assertDoesNotExist()
+        for ((label, result) in listOf("Тёмная" to "night", "Светлая" to "day", "Светлая" to "day")) {
             ui.onNodeWithContentDescription(label).performClick().assertIsSelected()
             ui.onNodeWithText(result).assertExists()
         }
+    }
+
+    @Test fun failedSectionCanRetryInPlace() {
+        var tried = false
+        ui.setContent { VrngmuLkoTheme {
+            SectionContent(ru.vrngmu.lko.ui.viewmodel.SectionState.Failed, "Приказы", { tried = true }) {
+                Text("Приказов нет")
+            }
+        } }
+        ui.onNodeWithText("Приказов нет").assertDoesNotExist()
+        ui.onNodeWithText("Повторить").performClick()
+        ui.runOnIdle { org.junit.Assert.assertTrue(tried) }
     }
 
     @Test fun dragAlongDatesCommitsOnceOnRelease() {
@@ -57,7 +70,7 @@ class NavigationTest {
         val today = LocalDate.now(ZoneId.of("Europe/Moscow"))
         ui.setContent {
             VrngmuLkoTheme {
-                Cabinet(emptyList(), emptyList(), {}) { route, _ ->
+                Cabinet(emptyList(), {}) { route, _ ->
                     if (route == "schedule") ScheduleScreen(table, "", {}) else Text("Профиль")
                 }
             }
@@ -127,7 +140,7 @@ class NavigationTest {
     @Test fun tabsWorkOnFirstTapAndFromNestedScreen() {
         ui.setContent {
             VrngmuLkoTheme {
-                Cabinet(emptyList(), emptyList(), {}) { route, open ->
+                Cabinet(emptyList(), {}) { route, open ->
                     when (route) {
                         "dashboard" -> DashboardScreen(null, emptyList(), emptyList(),
                             { open("grades") }, {}, {}, {})

@@ -35,7 +35,7 @@ fun Avatar(name: String, url: String, size: Dp = 46.dp) {
 fun DashboardScreen(
     userProfile: UserProfile?, news: List<NewsItem>, groupMates: List<GroupMate>,
     onOpenGrades: () -> Unit, onOpenServices: () -> Unit,
-    onOpenOrders: () -> Unit, onProfile: () -> Unit
+    onOpenOrders: () -> Unit, onProfile: () -> Unit, retry: (() -> Unit)? = null
 ) {
     var article by remember { mutableStateOf<NewsItem?>(null) }
     var mate by remember { mutableStateOf<GroupMate?>(null) }
@@ -68,7 +68,8 @@ fun DashboardScreen(
                 }
             }
             item { Options(listOf("Новости", "Моя группа"), section) { section = it } }
-            if (section == "Новости") {
+            if (retry != null) item { InfoRow("Не удалось загрузить новости и группу", "Повторить", onClick = retry) }
+            else if (section == "Новости") {
                 if (news.isEmpty()) item { InfoRow("Новостей пока нет") }
                 items(news) { n ->
                     InfoRow(n.title, n.date, leading = {

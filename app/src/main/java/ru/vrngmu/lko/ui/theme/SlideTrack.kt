@@ -85,13 +85,16 @@ internal fun SlideTrack(
 
 @Composable
 internal fun ThemeSwitch(mode: String, select: (String) -> Unit) {
-    val keys = listOf("light", "system", "dark")
-    val names = listOf("Светлая", "Как в системе", "Тёмная")
-    Box(Modifier.width(114.dp).height(48.dp), contentAlignment = Alignment.Center) {
+    val keys = listOf("light", "dark")
+    val names = listOf("Светлая", "Тёмная")
+    Box(Modifier.width(78.dp).height(48.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxWidth().height(38.dp).clip(CircleShape)
             .background(ink.copy(.075f)).border(1.dp, Color.White.copy(.34f), CircleShape))
-        SlideTrack(3, keys.indexOf(mode).coerceAtLeast(0), Modifier.fillMaxSize()
-            .semantics { contentDescription = "Тема" }, true, { select(keys[it]) }) { i, selected ->
+        SlideTrack(2, if (night) 1 else 0, Modifier.fillMaxSize()
+            .semantics {
+                contentDescription = "Тема"
+                stateDescription = if (mode == "system") "Как в системе" else names[keys.indexOf(mode)]
+            }, true, { select(if (mode == keys[it]) "system" else keys[it]) }) { i, selected ->
             val tint = if (selected) accent else muted
             Canvas(Modifier.size(18.dp).semantics { contentDescription = names[i] }) {
                 val w = size.width
@@ -104,11 +107,6 @@ internal fun ThemeSwitch(mode: String, select: (String) -> Unit) {
                             val ray = Offset(cos(angle).toFloat(), sin(angle).toFloat())
                             drawLine(tint, center + ray*(w*.36f), center + ray*(w*.46f), stroke, StrokeCap.Round)
                         }
-                    }
-                    1 -> {
-                        drawRoundRect(tint, Offset(.21f*w,.055f*w), Size(.58f*w,.89f*w),
-                            CornerRadius(.12f*w), style = Stroke(stroke))
-                        drawLine(tint, Offset(.44f*w,.79f*w), Offset(.56f*w,.79f*w), stroke, StrokeCap.Round)
                     }
                     else -> drawPath(Path().apply {
                         moveTo(w*.44f, w*.08f)

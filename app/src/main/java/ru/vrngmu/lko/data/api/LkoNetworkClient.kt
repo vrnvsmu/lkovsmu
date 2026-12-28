@@ -429,6 +429,26 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
         return sendLivewireUpdate(state, update, "schedule-teacher-main", "schedule/teachers/list").getOrThrow().first
     }
 
+    internal suspend fun lessonDetails(subject: JsonObject, date: java.time.LocalDate): JsonArray =
+        withContext(Dispatchers.IO) {
+            val page = Jsoup.parse(fetchPage("journal").getOrThrow())
+            val component = page.select("[wire:initial-data]").asSequence()
+                .map { it.attr("wire:initial-data") }.filter { it.contains("journal-grid") }
+                .map { JsonParser.parseString(it).asJsonObject }
+                .first { it.getAsJsonObject("fingerprint")?.get("name")?.asString == "journal-grid" }
+            val state = LivewireComponentState(component.getAsJsonObject("fingerprint"), component.getAsJsonObject("serverMemo"))
+            val update = JsonObject().apply {
+                addProperty("type", "callMethod")
+                add("payload", JsonObject().apply {
+                    addProperty("id", java.util.UUID.randomUUID().toString().take(4))
+                    addProperty("method", "showDayLessons")
+                    add("params", JsonArray().apply { add(subject); add(date.toString()) })
+                })
+            }
+            sendLivewireUpdate(state, update, "journal-grid", "journal").getOrThrow().first
+                .serverMemo.getAsJsonObject("data").getAsJsonArray("itemElement")
+        }
+
     suspend fun journal(month: java.time.YearMonth): String = withContext(Dispatchers.IO) {
         val today = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Moscow"))
         val monday = today.with(java.time.DayOfWeek.MONDAY)
