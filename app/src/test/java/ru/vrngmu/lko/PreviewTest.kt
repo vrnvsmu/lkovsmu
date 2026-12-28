@@ -3,7 +3,7 @@ package ru.vrngmu.lko
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import java.io.File
@@ -24,11 +24,16 @@ import ru.vrngmu.lko.ui.theme.VrngmuLkoTheme
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-night-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PreviewTest {
-    @get:Rule val ui = createComposeRule()
+    @get:Rule val ui = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private fun capture(name: String) {
         ui.waitForIdle()
-        val image = ui.onRoot().captureToImage().asAndroidBitmap()
+        val image = ui.runOnIdle {
+            val view = ui.activity.findViewById<android.view.View>(android.R.id.content)
+            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also {
+                view.draw(android.graphics.Canvas(it))
+            }
+        }
         val dir = File("build/preview").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
