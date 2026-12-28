@@ -70,17 +70,7 @@ private val LocalAppearance = compositionLocalOf { Appearance("system") {} }
 @Composable
 fun ThemeMenu() {
     val theme = LocalAppearance.current
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }) { Text("Тема") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for ((key, title) in listOf("system" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная")) {
-                DropdownMenuItem(text = { Text(title) },
-                    trailingIcon = { if (key == theme.mode) Text("✓") },
-                    onClick = { open = false; theme.select(key) })
-            }
-        }
-    }
+    ThemeSwitch(theme.mode, theme.select)
 }
 
 @Composable

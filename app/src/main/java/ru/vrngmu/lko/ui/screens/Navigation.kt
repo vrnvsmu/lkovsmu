@@ -30,12 +30,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 
+internal val LocalTodayRequests = compositionLocalOf<kotlinx.coroutines.flow.Flow<Unit>> {
+    kotlinx.coroutines.flow.emptyFlow()
+}
+
 @Composable
 fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> Unit,
             history: List<String> = emptyList(), unread: Boolean = false,
             showInbox: Boolean = false, onRead: () -> Unit = {},
             content: @Composable (String, (String) -> Unit) -> Unit) {
     var route by rememberSaveable { mutableStateOf("schedule") }
+    val today = remember { kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val pages = rememberSaveableStateHolder()
     val open: (String) -> Unit = remember { { page -> route = page } }
     BackHandler(enabled = route != "schedule") {
@@ -58,7 +63,10 @@ fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> 
                 if (notices.isNotEmpty()) Text(notices.joinToString("\n"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
-            ThemeMenu()
+            if (schedule || route == "dashboard") {
+                ThemeMenu()
+                Spacer(Modifier.width(8.dp))
+            }
             Glass(Modifier.size(46.dp), onClick = { inbox = true; onRead(); refresh() }) {
                 Box(Modifier.align(Alignment.Center)) {
                     Icon(Icons.Outlined.Notifications, "Уведомления")
@@ -68,12 +76,15 @@ fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> 
         }
         Crossfade(route, Modifier.weight(1f).widthIn(max = 820.dp).fillMaxWidth(),
             animationSpec = tween(210), label = "page") { page ->
-            pages.SaveableStateProvider(page) { content(page, open) }
+            pages.SaveableStateProvider(page) {
+                CompositionLocalProvider(LocalTodayRequests provides today) { content(page, open) }
+            }
         }
         LensBar(listOf("Расписание", "Личный кабинет"), if (schedule) 0 else 1,
             Modifier.padding(horizontal = 16.dp, vertical = 9.dp).widthIn(max = 440.dp),
             listOf(Icons.Outlined.DateRange, Icons.Outlined.Person)) {
-            open(if (it == 0) "schedule" else "dashboard")
+            if (schedule && it == 0) today.tryEmit(Unit)
+            else open(if (it == 0) "schedule" else "dashboard")
         }
     }
     if (inbox) Detail("Уведомления", { inbox = false }) {
@@ -102,6 +113,7 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
     val blue = accent
     val surface = if (dim) Color(0xFF282D35) else Color.White
     val navigate by rememberUpdatedState(open)
+    val activeIndex by rememberUpdatedState(index)
     var drag by remember { mutableStateOf<Float?>(null) }
     val position by animateFloatAsState(drag ?: index.toFloat(), spring(.78f, if (drag == null) 380f else 1600f), label = "lens")
     val tail by animateFloatAsState(drag ?: index.toFloat(), spring(.83f, 175f), label = "trailing edge")
@@ -115,7 +127,7 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
                 onDragStart = { drag = (it.x * count / size.width - .5f).coerceIn(0f, count - 1f) },
                 onDragCancel = { drag = null },
                 onDragEnd = {
-                    drag?.let { navigate((it + .5f).toInt()) }
+                    drag?.takeIf { (it + .5f).toInt() != activeIndex }?.let { navigate((it + .5f).toInt()) }
                     drag = null
                 }
             ) { change, _ ->

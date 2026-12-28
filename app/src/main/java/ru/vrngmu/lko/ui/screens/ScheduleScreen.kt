@@ -105,6 +105,14 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
         }.toEpochDay()
     }
     val list = rememberLazyListState()
+    val todayRequests = LocalTodayRequests.current
+    LaunchedEffect(todayRequests) {
+        todayRequests.collect {
+            epoch = LocalDate.now(ZoneId.of("Europe/Moscow")).toEpochDay()
+            mode = "День"
+            list.scrollToItem(0)
+        }
+    }
     val swipe = Modifier.pointerInput(mode, date) {
         var distance = 0f
         detectHorizontalDragGestures(
@@ -114,7 +122,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
             }
         ) { change, dx -> change.consume(); distance += dx }
     }
-    LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
+    LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = pageInsets,
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         item {
@@ -210,7 +218,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
 }
 
 @Composable
-private fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy: Set<LocalDate?>,
+internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy: Set<LocalDate?>,
                          graded: Set<LocalDate?>, choose: (LocalDate) -> Unit) {
     val start = (if (full) date.withDayOfMonth(1) else date).with(DayOfWeek.MONDAY)
     val weeks = if (full) (date.lengthOfMonth() + date.withDayOfMonth(1).dayOfWeek.value + 5) / 7 else 1
@@ -221,28 +229,26 @@ private fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy:
             }
         }
         repeat(weeks) { week ->
-            Row {
-                repeat(7) { i ->
-                    val d = start.plusDays(week * 7L + i)
-                    val selected = d == date
-                    val fill by animateColorAsState(if (selected) accent else Color.Transparent, label = "day")
-                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).clickable { choose(d) },
-                        contentAlignment = Alignment.Center) {
-                        Column(Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp).background(fill, CircleShape), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center) {
-                            val color = when {
-                                selected -> MaterialTheme.colorScheme.onPrimary
-                                d == today -> accent
-                                d.month != date.month -> muted.copy(.65f)
-                                else -> ink
-                            }
-                            Text(d.dayOfMonth.toString(), color = color, fontWeight = if (selected || d == today) FontWeight.Bold else FontWeight.Normal)
-                            Box(Modifier.size(5.dp).background(when {
-                                d in graded -> if (selected) color else Color(0xFF17A381)
-                                d in busy -> color.copy(.65f)
-                                else -> Color.Transparent
-                            }, CircleShape))
-                        }
+            val first = start.plusDays(week * 7L)
+            val index = (date.toEpochDay() - first.toEpochDay()).toInt().takeIf { it in 0..6 } ?: -1
+            key(first) {
+                SlideTrack(7, index, Modifier.fillMaxWidth(), select = { choose(first.plusDays(it.toLong())) }) { i, selected ->
+                    val d = first.plusDays(i.toLong())
+                    val color = when {
+                        selected -> accent
+                        d == today -> accent
+                        d.month != date.month -> muted.copy(.65f)
+                        else -> ink
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        Text(d.dayOfMonth.toString(), color = color,
+                            fontWeight = if (selected || d == today) FontWeight.Bold else FontWeight.Normal)
+                        Box(Modifier.size(5.dp).background(when {
+                            d in graded -> Color(0xFF17A381)
+                            d in busy -> color.copy(.65f)
+                            else -> Color.Transparent
+                        }, CircleShape))
                     }
                 }
             }

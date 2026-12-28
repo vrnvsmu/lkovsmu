@@ -5,6 +5,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import java.time.LocalDate
+import java.time.ZoneId
+import ru.vrngmu.lko.data.api.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,10 +32,46 @@ class NavigationTest {
             }
         }
         for ((label, result) in listOf("Тёмная" to "night", "Светлая" to "day", "Как в системе" to "day")) {
-            ui.onNodeWithText("Тема").performClick()
-            ui.onNodeWithText(label).performClick()
+            ui.onNodeWithContentDescription(label).performClick().assertIsSelected()
             ui.onNodeWithText(result).assertExists()
         }
+    }
+
+    @Test fun dragAlongDatesCommitsOnceOnRelease() {
+        val day = LocalDate.of(2026, 6, 1)
+        val choices = mutableListOf<LocalDate>()
+        ui.setContent {
+            VrngmuLkoTheme {
+                CalendarGrid(day, day, false, emptySet(), emptySet()) { choices.add(it) }
+            }
+        }
+        val start = ui.onNodeWithText("1")
+        val end = ui.onNodeWithText("5")
+        val delta = end.fetchSemanticsNode().boundsInRoot.center - start.fetchSemanticsNode().boundsInRoot.center
+        start.performTouchInput { swipe(center, center + delta, 360) }
+        ui.runOnIdle { org.junit.Assert.assertEquals(listOf(day.plusDays(4)), choices) }
+    }
+
+    @Test fun scheduleReselectReturnsTodayButTabSwitchPreservesDateAndMode() {
+        val table = Timetable(LkoNetworkClient())
+        val today = LocalDate.now(ZoneId.of("Europe/Moscow"))
+        ui.setContent {
+            VrngmuLkoTheme {
+                Cabinet(emptyList(), emptyList(), {}) { route, _ ->
+                    if (route == "schedule") ScheduleScreen(table, "", {}) else Text("Профиль")
+                }
+            }
+        }
+        ui.onNodeWithContentDescription("Вперёд").performClick()
+        tab("Неделя").performClick()
+        tab("Личный кабинет").performClick()
+        ui.onNodeWithText("Профиль").assertIsDisplayed()
+        tab("Расписание").performClick()
+        tab("Неделя").assertIsSelected()
+        ui.onNodeWithText(today.plusDays(1).dayOfMonth.toString()).assertIsSelected()
+        tab("Расписание").performTouchInput { click() }
+        tab("День").assertIsSelected()
+        ui.onNodeWithText(today.dayOfMonth.toString()).assertIsSelected()
     }
 
     @Test fun singleLoginFormAndExplicitRememberChoice() {

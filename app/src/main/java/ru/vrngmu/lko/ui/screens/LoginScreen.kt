@@ -63,7 +63,7 @@ fun LoginScreen(
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         contentAlignment = Alignment.Center) {
         Glass(Modifier.widthIn(max = 436.dp).fillMaxWidth(), 36.dp) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp),
+            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 60.dp, bottom = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(86.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
                     Image(painterResource(R.drawable.vgmu), null,
