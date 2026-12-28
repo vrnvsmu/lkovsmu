@@ -24,7 +24,7 @@ import ru.vrngmu.lko.ui.theme.*
 @Composable
 fun Avatar(name: String, url: String, size: Dp = 46.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
-        .border(1.dp, Color.White.copy(.65f), CircleShape), contentAlignment = Alignment.Center) {
+        .border(1.dp, rule, CircleShape), contentAlignment = Alignment.Center) {
         Text(name.split(" ").take(2).joinToString("") { it.take(1) }.uppercase(),
             color = accent, fontWeight = FontWeight.Bold)
         if (url.isNotBlank()) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -56,8 +56,8 @@ fun DashboardScreen(
                             Triple("Услуги", Icons.Outlined.Create, onOpenServices),
                             Triple("Приказы", Icons.Outlined.List, onOpenOrders)
                         ).forEachIndexed { index, (title, icon, click) ->
-                            if (index > 0) Divider(Modifier.padding(start = 54.dp), color = ink.copy(.07f))
-                            Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp),
+                            if (index > 0) Divider(Modifier.padding(start = 48.dp), color = rule)
+                            Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(13.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gaps) {
                                 Icon(icon, null, tint = accent)
                                 Title(title, Modifier.weight(1f))
@@ -67,7 +67,10 @@ fun DashboardScreen(
                     }
                 }
             }
-            item { Options(listOf("Новости", "Моя группа"), section) { section = it } }
+            item {
+                val tabs = listOf("Новости", "Моя группа")
+                LensBar(tabs, tabs.indexOf(section)) { section = tabs[it] }
+            }
             if (retry != null) item { InfoRow("Не удалось загрузить новости и группу", "Повторить", onClick = retry) }
             else if (section == "Новости") {
                 if (news.isEmpty()) item { InfoRow("Новостей пока нет") }
@@ -76,7 +79,7 @@ fun DashboardScreen(
                         if (n.imageUrl.isBlank()) Orb(Icons.Outlined.Notifications)
                         else Box(contentAlignment = Alignment.Center) {
                             Orb(Icons.Outlined.Notifications)
-                            AsyncImage(n.imageUrl, null, Modifier.size(74.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                            AsyncImage(n.imageUrl, null, Modifier.size(74.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
                         }
                     }) { article = n }
                 }
@@ -93,7 +96,7 @@ fun DashboardScreen(
     article?.let { n ->
         Detail(n.title, { article = null }) {
             Note(n.date)
-            if (n.imageUrl.isNotBlank()) AsyncImage(n.imageUrl, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)))
+            if (n.imageUrl.isNotBlank()) AsyncImage(n.imageUrl, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)))
             Text(n.fullText)
         }
     }

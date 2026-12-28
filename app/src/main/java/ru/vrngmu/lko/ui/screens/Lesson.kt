@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
@@ -70,9 +69,9 @@ fun Directory(store: Timetable, home: String, initial: Boolean, dismiss: () -> U
 @Composable
 private fun ScoreBadge(value: String) {
     Box(Modifier.defaultMinSize(minWidth = 34.dp, minHeight = 32.dp)
-        .background(accent.copy(.12f), CircleShape).padding(horizontal = 8.dp, vertical = 4.dp),
+        .background(scoreColor.copy(.12f), RoundedCornerShape(5.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center) {
-        Text(value, color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = scoreColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -115,27 +114,25 @@ internal fun ScoreList(mark: ResultMark, details: List<ScoreDetail>, start: Stri
 
 @Composable
 fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).clickable(onClick = open)
-        .padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Glass(Modifier.widthIn(min = 70.dp), 40.dp) {
-            Column(Modifier.align(Alignment.Center).padding(horizontal = 10.dp, vertical = 13.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(row.time.substringBefore(" - "), color = accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Note(row.time.substringAfter(" - ", ""))
+    Glass(Modifier.fillMaxWidth(), onClick = open) {
+        Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(row.time, color = accent, style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(10.dp))
+                    Text(row.type, Modifier.weight(1f), color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Title(row.discipline)
+                val place = row.room.ifBlank { row.address }
+                val person = if (teacher) row.group else row.teacher
+                Note(listOf(place, person).filter(String::isNotBlank).joinToString(" · "))
+                if (mark != null) Mark(mark)
             }
+            Box(Modifier.fillMaxHeight().width(1.dp).background(rule))
+            Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.padding(horizontal = 5.dp).size(18.dp), muted)
         }
-        Column(Modifier.weight(1f).padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Title(row.discipline)
-            val place = row.room.ifBlank { row.address }
-            Note(listOf(row.type, place).filter { it.isNotBlank() }.joinToString(" · "))
-            val person = if (teacher) row.group else row.teacher
-            if (person.isNotEmpty()) Text(person, style = MaterialTheme.typography.bodySmall, color = muted,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (mark != null) Mark(mark)
-            Spacer(Modifier.height(6.dp))
-            Divider(color = ink.copy(.10f))
-        }
-        Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.size(19.dp).align(Alignment.CenterVertically), muted)
     }
 }
 
@@ -151,7 +148,7 @@ fun LessonDetail(row: ScheduleEntry, mark: ResultMark?, store: Timetable, dismis
     }
     Detail(row.discipline, dismiss) {
         Text(listOf(row.type, row.date).filter(String::isNotBlank).joinToString("  ·  "), color = muted)
-        Text(row.time, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp, color = accent)
+        Text(row.time, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = accent)
         if (mark != null) ScoreList(mark, details, row.time.substringBefore(" - "))
         listOf(
             Triple(Icons.Outlined.LocationOn, row.room, row.address),
@@ -159,9 +156,10 @@ fun LessonDetail(row: ScheduleEntry, mark: ResultMark?, store: Timetable, dismis
             Triple(Icons.Outlined.AccountBox, row.group, "Группа")
         ).forEachIndexed { index, (icon, name, extra) ->
             if (name.isNotBlank() || (index != 2 && extra.isNotBlank())) {
-                Divider(color = ink.copy(.09f))
-                Row(horizontalArrangement = gaps) {
-                    Icon(icon, null, tint = muted)
+                Row(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(6.dp)).padding(12.dp),
+                    horizontalArrangement = gaps) {
+                    Icon(icon, null, tint = accent)
+                    Box(Modifier.width(1.dp).height(24.dp).background(rule))
                     Column {
                         if (name.isNotBlank()) Title(name)
                         Note(extra)

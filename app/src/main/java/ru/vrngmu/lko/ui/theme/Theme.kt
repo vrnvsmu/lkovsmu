@@ -4,40 +4,47 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 
 private val light = lightColorScheme(
-    primary = Color(0xFF1256A1), background = Color(0xFFEBF2F6),
-    surface = Color(0xFFF4FAFF), onSurface = Color(0xFF181D25),
-    onSurfaceVariant = Color(0xFF515E70), outline = Color(0xFF607693)
+    primary = Color(0xFF5845AE), onPrimary = Color.White,
+    secondary = Color(0xFF51448F), onSecondary = Color.White,
+    background = Color(0xFFF1F2F9), onBackground = Color(0xFF222430),
+    surface = Color.White, onSurface = Color(0xFF222430),
+    surfaceVariant = Color(0xFFE4E6F3), onSurfaceVariant = Color(0xFF585D74),
+    outline = Color(0xFF767B95), outlineVariant = Color(0xFFD4D7E7)
 )
 private val dark = darkColorScheme(
-    primary = Color(0xFFAACFFF), background = Color(0xFF09121E),
-    surface = Color(0xFF182639), onSurface = Color(0xFFF3F8FF),
-    onPrimary = Color(0xFF072646), surfaceVariant = Color(0xFF263B53),
-    onSurfaceVariant = Color(0xFFBFD2E9), outline = Color(0xFF819DC3)
+    primary = Color(0xFFB4B5FF), onPrimary = Color(0xFF1B1D2D),
+    secondary = Color(0xFFCFC5FF), onSecondary = Color(0xFF232534),
+    background = Color(0xFF202127), onBackground = Color(0xFFF2F3FB),
+    surface = Color(0xFF262832), onSurface = Color(0xFFF2F3FB),
+    surfaceVariant = Color(0xFF333644), onSurfaceVariant = Color(0xFFB7BACC),
+    outline = Color(0xFF8288A4), outlineVariant = Color(0xFF404352)
 )
 
-// Paint once per size/theme change. Translucent controls reveal different
-// parts of this surface as they move, without capturing the screen each frame.
-private fun Modifier.atmosphere(dim: Boolean) = drawWithCache {
-    val width = size.width
-    val height = size.height
-    fun glow(x: Float, y: Float, radius: Float, color: Color) =
-        Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(width*x, height*y),
-            (width + height) * radius)
-    val sky = glow(.13f, .08f, .47f, if (dim) Color(0xFF102E40) else Color(0xFFA9DFEF))
-    val iris = glow(1f, .39f, .36f, if (dim) Color(0xFF1C294A) else Color(0xFFB7C9F4))
-    val mist = glow(.24f, 1.1f, .38f, if (dim) Color(0xFF0F2B34) else Color(0xFFABDAD9))
-    onDrawBehind {
-        drawRect(sky)
-        drawRect(iris)
-        drawRect(mist)
-    }
+internal val selectionBrush @Composable get() = if (night) {
+    Brush.horizontalGradient(listOf(Color(0xFF9EBDF9), Color(0xFFB28AFF)))
+} else {
+    Brush.horizontalGradient(listOf(Color(0xFF445DB7), Color(0xFF7044BC)))
+}
+
+internal val panel @Composable get() = if (night) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+internal val rule @Composable get() = MaterialTheme.colorScheme.outlineVariant
+internal val scoreColor @Composable get() = if (night) Color(0xFFA8E889) else Color(0xFF276728)
+
+private val type = Typography().let { base ->
+    base.copy(
+        titleMedium = base.titleMedium.copy(fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+        bodyLarge = base.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp, letterSpacing = 0.sp),
+        bodyMedium = base.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp),
+        labelMedium = base.labelMedium.copy(letterSpacing = 0.sp),
+        labelLarge = base.labelLarge.copy(letterSpacing = 0.sp)
+    )
 }
 
 @Composable
@@ -75,13 +82,13 @@ fun ThemeMenu() {
 
 @Composable
 private fun AppColors(dim: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dim) dark else light, shapes = Shapes(
-        small = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-        medium = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    MaterialTheme(colorScheme = if (dim) dark else light, typography = type, shapes = Shapes(
+        small = RoundedCornerShape(6.dp), medium = RoundedCornerShape(8.dp),
+        large = RoundedCornerShape(10.dp), extraLarge = RoundedCornerShape(14.dp)
     )) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onSurface) {
-            Box(Modifier.fillMaxSize().atmosphere(dim).safeDrawingPadding()) { content() }
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) { content() }
         }
     }
 }

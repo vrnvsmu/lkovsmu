@@ -22,17 +22,17 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
         Heading("Профиль", "Личный кабинет")
         userProfile?.let { p ->
             Glass(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(22.dp), verticalArrangement = gaps) {
+                Column(Modifier.padding(16.dp), verticalArrangement = gaps) {
                     Avatar(p.fullName, p.avatarUrl, 84.dp)
                     Text(p.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Divider(color = muted.copy(.2f))
+                    Divider(color = rule)
                     Facts("Факультет" to p.faculty, "Группа" to p.group,
                         "Курс" to p.course.takeIf { it > 0 }?.toString().orEmpty(), "Личный номер" to p.personalNumber)
                 }
             }
         }
         Glass(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (remembered) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Title("Уведомления об оценках", Modifier.weight(1f))

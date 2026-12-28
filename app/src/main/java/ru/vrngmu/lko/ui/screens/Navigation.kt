@@ -25,8 +25,6 @@ import ru.vrngmu.lko.ui.theme.*
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 
@@ -52,37 +50,40 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     }
     val schedule = route == "schedule"
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+            .padding(start = if (schedule || route == "dashboard") 16.dp else 2.dp, end = 4.dp)
+            .heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!schedule && route != "dashboard") {
                 IconButton(onClick = { open("dashboard") }) { Icon(Icons.Outlined.ArrowBack, "В кабинет") }
             }
-            Column(Modifier.weight(1f)) {
-                Text(if (schedule) "Расписание" else "Личный кабинет", fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
-            }
-            if (schedule || route == "dashboard") {
-                ThemeMenu()
-                Spacer(Modifier.width(8.dp))
-            }
-            Glass(Modifier.size(46.dp), onClick = { inbox = true; onRead(); refresh() }) {
-                Box(Modifier.align(Alignment.Center)) {
-                    Icon(Icons.Outlined.Notifications, "Уведомления")
-                    if (unread || !notifications.isNullOrEmpty()) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(accent, CircleShape))
+            Text(if (schedule) "Расписание" else "Личный кабинет", Modifier.weight(1f),
+                fontSize = 18.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp)
+            if (schedule || route == "dashboard") ThemeMenu()
+            IconButton(onClick = { inbox = true; onRead(); refresh() }) {
+                Box {
+                    Icon(Icons.Outlined.Notifications, "Уведомления", tint = muted)
+                    if (unread || !notifications.isNullOrEmpty()) {
+                        Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(accent, CircleShape))
+                    }
                 }
             }
         }
+        Divider(color = rule)
         Crossfade(route, Modifier.weight(1f).widthIn(max = 820.dp).fillMaxWidth(),
             animationSpec = tween(210), label = "page") { page ->
             pages.SaveableStateProvider(page) {
                 CompositionLocalProvider(LocalTodayRequests provides today) { content(page, open) }
             }
         }
-        LensBar(listOf("Расписание", "Личный кабинет"), if (schedule) 0 else 1,
-            Modifier.padding(horizontal = 16.dp, vertical = 9.dp).widthIn(max = 440.dp),
-            listOf(Icons.Outlined.DateRange, Icons.Outlined.Person)) {
-            if (schedule && it == 0) today.tryEmit(Unit)
-            else open(if (it == 0) "schedule" else "dashboard")
+        val routes = listOf("schedule", "grades", "services", "dashboard")
+        Divider(color = rule)
+        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+            LensBar(listOf("Расписание", "Зачётка", "Сервисы", "Личный кабинет"),
+                routes.indexOf(route).takeIf { it >= 0 } ?: routes.lastIndex,
+                Modifier.widthIn(max = 600.dp),
+                listOf(Icons.Outlined.DateRange, Icons.Outlined.CheckCircle, Icons.Outlined.Create, Icons.Outlined.Person)) {
+                if (schedule && it == 0) today.tryEmit(Unit) else open(routes[it])
+            }
         }
     }
     if (inbox) Detail("Уведомления", { inbox = false }) {
@@ -107,19 +108,14 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
     val dock = icons.isNotEmpty()
     val sources = remember(count) { List(count) { MutableInteractionSource() } }
     val presses = sources.map { it.collectIsPressedAsState().value }
-    val dim = night
-    val blue = accent
-    val surface = if (dim) Color(0xFF282D35) else Color.White
+    val fill = selectionBrush
+    val shape = RoundedCornerShape(6.dp)
     val navigate by rememberUpdatedState(open)
     val activeIndex by rememberUpdatedState(index)
     var drag by remember { mutableStateOf<Float?>(null) }
     val position by animateFloatAsState(drag ?: index.toFloat(), spring(.78f, if (drag == null) 380f else 1600f), label = "lens")
-    val tail by animateFloatAsState(drag ?: index.toFloat(), spring(.83f, 175f), label = "trailing edge")
-    val lift by animateFloatAsState(if (drag == null && !presses.any { it }) 0f else 1f, spring(.65f, 450f), label = "lift")
-    Box(modifier.fillMaxWidth()
-        .shadow(if (dock) 7.dp else 0.dp, CircleShape, spotColor = ink.copy(.15f)).clip(CircleShape)
-        .background(Brush.linearGradient(listOf(surface.copy(.68f), surface.copy(.28f), surface.copy(.60f))))
-        .border(1.dp, Color.White.copy(if (dim) .17f else .85f), CircleShape)
+    val track = if (dock) Modifier else Modifier.clip(shape).background(MaterialTheme.colorScheme.surface)
+    Box(modifier.fillMaxWidth().then(track)
         .pointerInput(count) {
             detectHorizontalDragGestures(
                 onDragStart = { drag = (it.x * count / size.width - .5f).coerceIn(0f, count - 1f) },
@@ -132,39 +128,36 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
                 change.consume()
                 drag = (change.position.x * count / size.width - .5f).coerceIn(0f, count - 1f)
             }
-        }.padding(5.dp)) {
-        Canvas(Modifier.matchParentSize()) {
-            val w = size.width / count
-            val h = size.height
-            val stretch = kotlin.math.abs(position - tail).coerceAtMost(.35f)
-            val left = w * minOf(position, tail) - 3.dp.toPx() * lift
-            val right = w * (1 + maxOf(position, tail)) + 3.dp.toPx() * lift
-            val inset = h * (.16f * stretch - .04f * lift)
-            val origin = Offset(left, inset)
-            val extent = Size(right-left, h-2*inset)
-            val round = CornerRadius(extent.height/2)
-            val end = Offset(right, h)
-            drawRoundRect(Brush.linearGradient(listOf(blue.copy(.28f), surface.copy(.67f), blue.copy(.26f)),
-                origin, end), origin, extent, round)
-            val shine = Offset(left + w * (.2f + .52f * position / (count-1)), 0f)
-            drawRoundRect(Brush.radialGradient(listOf(Color.White.copy(if (dim) .17f else .65f), Color.Transparent),
-                shine, w * .5f), origin, extent, round)
-            drawRoundRect(Brush.linearGradient(listOf(Color.White.copy(.88f), blue.copy(.19f), Color.White.copy(.58f)),
-                origin, end), origin, extent, round, style = Stroke(1.dp.toPx()))
+        }) {
+        if (!dock) {
+            Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position / count }
+                .wrapContentWidth(Alignment.Start, unbounded = false)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(1f / count).clip(shape).background(fill))
+            }
         }
         Row(Modifier.fillMaxWidth()) {
             labels.forEachIndexed { i, label ->
-                val color by animateColorAsState(if (index == i) blue else muted, label = "tab")
+                val active = (drag?.let { (it + .5f).toInt() } ?: index) == i
+                val color by animateColorAsState(when {
+                    dock && active -> MaterialTheme.colorScheme.secondary
+                    dock -> muted
+                    active -> MaterialTheme.colorScheme.onPrimary
+                    else -> ink
+                }, label = "tab")
                 val scale by animateFloatAsState(if (presses[i]) .91f else 1f,
                     spring(.57f, 520f), label = "touch")
                 Column(Modifier.weight(1f)
                     .selectable(index == i, sources[i], indication = null, role = Role.Tab) { open(i) }
-                    .heightIn(min = if (dock) 56.dp else 44.dp)
+                    .heightIn(min = if (dock) 62.dp else 44.dp)
                     .graphicsLayer { scaleX = scale; scaleY = scale },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    if (dock) Icon(icons[i], null, Modifier.size(23.dp), tint = color)
-                    Text(label, fontWeight = FontWeight.SemiBold, color = color,
-                        style = if (dock) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+                    if (dock) {
+                        Icon(icons[i], null, Modifier.size(22.dp), tint = color)
+                        Spacer(Modifier.height(3.dp))
+                    }
+                    Text(label, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = color,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        style = if (dock) MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp) else MaterialTheme.typography.labelLarge)
                 }
             }
         }

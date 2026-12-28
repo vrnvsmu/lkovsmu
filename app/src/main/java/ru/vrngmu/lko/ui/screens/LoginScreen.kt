@@ -1,6 +1,7 @@
 package ru.vrngmu.lko.ui.screens
 
 import androidx.compose.foundation.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -62,8 +63,8 @@ fun LoginScreen(
 
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         contentAlignment = Alignment.Center) {
-        Glass(Modifier.widthIn(max = 436.dp).fillMaxWidth(), 36.dp) {
-            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 60.dp, bottom = 30.dp),
+        Box(Modifier.widthIn(max = 436.dp).fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 68.dp, bottom = 30.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(86.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
                     Image(painterResource(R.drawable.vgmu), null,
@@ -71,7 +72,7 @@ fun LoginScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("Личный кабинет", style = MaterialTheme.typography.headlineMedium,
-                    textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, letterSpacing = (-.7).sp)
+                    textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
                 Text("ВГМУ им. Н. Н. Бурденко", color = muted, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(24.dp))
                 when (uiState) {
@@ -109,8 +110,12 @@ fun LoginScreen(
                                 Text("Повторить")
                             }
                         } else {
-                            Button(onClick = { submit() }, enabled = enabled,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            val shape = RoundedCornerShape(7.dp)
+                            Button(onClick = { submit() }, enabled = enabled, shape = shape,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                    .then(if (enabled) Modifier.background(selectionBrush, shape) else Modifier)) {
                                 if (uiState is UiState.Checking) {
                                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(8.dp))
@@ -141,12 +146,12 @@ fun LoginScreen(
 @Composable
 private fun AccountField(label: String, value: String, change: (String) -> Unit, secret: Boolean, action: () -> Unit) {
     val currentAction by rememberUpdatedState(action)
-    val fill = MaterialTheme.colorScheme.surface.copy(alpha = if (night) .84f else .68f)
+    val fill = panel
     OutlinedTextField(value, change, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text(label) }, shape = RoundedCornerShape(20.dp),
+        label = { Text(label) }, shape = RoundedCornerShape(7.dp),
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedContainerColor = fill, focusedContainerColor = fill,
-            unfocusedBorderColor = muted.copy(.36f), focusedBorderColor = accent,
+            unfocusedBorderColor = rule, focusedBorderColor = accent,
             focusedTextColor = ink, unfocusedTextColor = ink),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(

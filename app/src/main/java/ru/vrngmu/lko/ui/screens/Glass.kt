@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,37 +30,22 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import ru.vrngmu.lko.ui.theme.*
 
-val pageInsets = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp)
-val gaps = Arrangement.spacedBy(12.dp)
+val pageInsets = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
+val gaps = Arrangement.spacedBy(9.dp)
 
 @Composable
 fun Glass(
     modifier: Modifier = Modifier,
-    radius: Dp = 30.dp,
-    solid: Boolean = false,
+    radius: Dp = 7.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val dim = night
     val shape = RoundedCornerShape(radius)
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (down) .98f else 1f, spring(.62f, 520f), label = "press")
-    val base = if (dim) Color(0xFF17283D) else Color.White
-    val fill = remember(dim) {
-        Brush.linearGradient(listOf(
-            base.copy(.76f),
-            base.copy(.40f),
-            base.copy(.62f)
-        ))
-    }
-    val edge = remember(dim) {
-        val high = Color.White.copy(if (dim) .36f else .96f)
-        Brush.linearGradient(0f to high, .36f to Color.White.copy(.12f),
-            .71f to Color.White.copy(.06f), 1f to high)
-    }
     Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-        .clip(shape).then(if (solid) Modifier.background(base) else Modifier.background(fill)).border(1.dp, edge, shape)
+        .clip(shape).background(panel)
         .then(if (onClick != null) Modifier.clickable(source, null, onClick = onClick) else Modifier),
         content = content)
 }
@@ -69,7 +55,7 @@ fun Heading(title: String, subtitle: String = "", action: (@Composable () -> Uni
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.labelLarge, color = muted)
-            Text(title, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Bold)
+            Text(title, fontSize = 21.sp, lineHeight = 27.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
         }
         action?.invoke()
     }
@@ -86,9 +72,9 @@ fun Note(value: String) {
 }
 
 @Composable
-fun Orb(icon: ImageVector, tint: Color = accent, size: Dp = 44.dp) {
-    Box(Modifier.size(size).background(Brush.linearGradient(listOf(tint.copy(.24f), tint.copy(.06f))), CircleShape)
-        .border(1.dp, Color.White.copy(.38f), CircleShape), contentAlignment = Alignment.Center) {
+fun Orb(icon: ImageVector, tint: Color = accent, size: Dp = 38.dp) {
+    Box(Modifier.size(size).background(tint.copy(.08f), RoundedCornerShape(5.dp)),
+        contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size*.54f), tint = tint)
     }
 }
@@ -97,7 +83,7 @@ fun Orb(icon: ImageVector, tint: Color = accent, size: Dp = 44.dp) {
 fun InfoRow(title: String, detail: String = "", icon: ImageVector = Icons.Outlined.Info,
             leading: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     Glass(Modifier.fillMaxWidth(), onClick = onClick) {
-        Row(Modifier.padding(15.dp), horizontalArrangement = gaps, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = gaps, verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) leading() else Orb(icon)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Title(title)
@@ -112,9 +98,9 @@ fun InfoRow(title: String, detail: String = "", icon: ImageVector = Icons.Outlin
 fun Field(value: String, hint: String, change: (String) -> Unit, submit: (() -> Unit)? = null) {
     val focus = LocalFocusManager.current
     val search = { focus.clearFocus(); submit?.invoke(); Unit }
-    Glass(Modifier.fillMaxWidth(), 36.dp) {
+    Glass(Modifier.fillMaxWidth()) {
         OutlinedTextField(value, change, Modifier.fillMaxWidth(), singleLine = true,
-            shape = CircleShape,
+            shape = RoundedCornerShape(7.dp),
             colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent),
             placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(if (submit == null) Icons.Outlined.Search else Icons.Outlined.Person, null) },
@@ -132,10 +118,14 @@ fun Options(values: List<String>, current: String, select: (String) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(values) { name ->
             val selected = name == current
-            val fill by animateColorAsState(if (selected) accent else MaterialTheme.colorScheme.surface.copy(.78f), label = "choice")
-            FilterChip(selected, { select(name) }, { Text(name) }, shape = CircleShape, border = null,
-                colors = FilterChipDefaults.filterChipColors(containerColor = fill, selectedContainerColor = fill,
-                    labelColor = ink, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
+            val shape = RoundedCornerShape(6.dp)
+            val fill = if (selected) Modifier.background(selectionBrush) else Modifier.border(1.dp, rule, shape)
+            Box(Modifier.clip(shape).then(fill).selectable(selected, onClick = { select(name) })
+                .heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center) {
+                Text(name, style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary else ink)
+            }
         }
     }
 }
@@ -158,19 +148,23 @@ fun Detail(title: String, dismiss: () -> Unit, body: @Composable ColumnScope.() 
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = state,
-        containerColor = Color.Transparent, dragHandle = null, scrimColor = Color(0x6604132B),
+        containerColor = MaterialTheme.colorScheme.background, dragHandle = null,
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp), scrimColor = Color.Black.copy(.55f),
         windowInsets = WindowInsets.statusBars, tonalElevation = 0.dp) {
-        Glass(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth(), 36.dp, solid = true) {
-            Column(Modifier.imePadding().navigationBarsPadding().padding(horizontal = 22.dp).padding(top = 10.dp)) {
-                Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).background(muted.copy(.36f), CircleShape))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.weight(1f))
-                    IconButton(modifier = Modifier.background(muted.copy(.08f), CircleShape), onClick = { scope.launch { state.hide(); dismiss() } }) { Icon(Icons.Outlined.Close, "Закрыть") }
+        Column(Modifier.imePadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+                .padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f).padding(vertical = 12.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    maxLines = 4, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { scope.launch { state.hide(); dismiss() } }) {
+                    Icon(Icons.Outlined.Close, "Закрыть", tint = muted)
                 }
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 30.dp), verticalArrangement = gaps) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    body()
-                }
+            }
+            Divider(color = rule)
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                body()
             }
         }
     }
