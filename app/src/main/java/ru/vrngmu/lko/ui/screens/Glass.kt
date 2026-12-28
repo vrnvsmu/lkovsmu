@@ -30,13 +30,13 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import ru.vrngmu.lko.ui.theme.*
 
-val pageInsets = PaddingValues(start = 20.dp, end = 20.dp, top = 5.dp, bottom = 24.dp)
+val pageInsets = PaddingValues(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 24.dp)
 val gaps = Arrangement.spacedBy(12.dp)
 
 @Composable
 fun Glass(
     modifier: Modifier = Modifier,
-    radius: Dp = 23.dp,
+    radius: Dp = 19.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -46,8 +46,6 @@ fun Glass(
     val scale by animateFloatAsState(if (down) .98f else 1f, spring(.62f, 520f), label = "press")
     Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(shape).background(panel)
-        .border(1.dp, Brush.linearGradient(listOf(
-            if (night) Color(0xFF736B68) else Color(0xFFE2CCC0), rule.copy(.55f), rule)), shape)
         .then(if (onClick != null) Modifier.clickable(source, null, onClick = onClick) else Modifier),
         content = content)
 }
@@ -57,7 +55,7 @@ fun Heading(title: String, subtitle: String = "", action: (@Composable () -> Uni
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.labelLarge, color = muted)
-            Text(title, fontSize = 27.sp, lineHeight = 33.sp, letterSpacing = (-.6).sp, fontWeight = FontWeight.Normal)
+            Text(title, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-.5).sp, fontWeight = FontWeight.SemiBold)
         }
         action?.invoke()
     }
@@ -126,7 +124,7 @@ fun Options(values: List<String>, current: String, select: (String) -> Unit) {
                 .heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
                 Text(name, style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) peachInk else ink)
+                    color = if (selected) headerInk else ink)
             }
         }
     }
@@ -150,10 +148,12 @@ fun Detail(title: String, dismiss: () -> Unit, body: @Composable ColumnScope.() 
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = state,
-        containerColor = MaterialTheme.colorScheme.background, dragHandle = null,
+        containerColor = panel, dragHandle = null,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), scrimColor = Color.Black.copy(.55f),
         windowInsets = WindowInsets.statusBars, tonalElevation = 0.dp) {
         Column(Modifier.imePadding().navigationBarsPadding()) {
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 9.dp)
+                .size(42.dp, 4.dp).background(rule, CircleShape))
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
                 .padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(vertical = 12.dp),

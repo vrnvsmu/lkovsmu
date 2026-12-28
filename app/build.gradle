@@ -21,7 +21,7 @@ android {
     }
 
     buildTypes {
-        debug { applicationIdSuffix ".peach" }
+        debug { applicationIdSuffix ".mint" }
         performance {
             initWith release
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')

@@ -1,6 +1,15 @@
 package ru.vrngmu.lko
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -73,10 +82,18 @@ class PreviewTest {
         }
         seed("cache", mapOf(PageKey(false, group, month) to LkoParser.parseScheduleEvents(rows)))
         seed("journals", mapOf(month to (System.nanoTime() to grades)))
+        val show = mutableStateOf(false)
+        val sample = LkoParser.parseScheduleEvents(rows).first { it.localDate() == date }
         ui.setContent { VrngmuLkoTheme {
-            Cabinet(emptyList(), {}) { page, _ ->
+            Cabinet(emptyList(), {}, studentName = "Анна Морозова", studentGroup = "301") { page, _ ->
                 if (page == "schedule") ScheduleScreen(table, group, {})
                 else DashboardScreen(null, emptyList(), emptyList(), {}, {}, {}, {})
+            }
+            if (show.value) Box(Modifier.fillMaxSize().background(Color(0xB2293036)), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,
+                    RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))) {
+                    LessonPanel(sample, ResultMark(listOf("5"), false), emptyList()) {}
+                }
             }
         } }
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
@@ -86,12 +103,9 @@ class PreviewTest {
         ui.onNodeWithText("День").performClick()
         ui.onNodeWithContentDescription("Светлая").performClick()
         capture("light")
-        ui.onNodeWithContentDescription("Показать Фармакология", substring = true).performClick()
-        capture("second")
-        ui.onNodeWithText("Фармакология").assertIsDisplayed()
-        ui.onNodeWithText("Все занятия", substring = true).performClick()
-        ui.onNodeWithText("Свернуть в стопку").assertIsDisplayed()
-        ui.onNodeWithText("Свернуть в стопку").performClick()
+        ui.runOnIdle { show.value = true }
+        capture("details")
+        ui.runOnIdle { show.value = false }
         ui.onNode(hasText("Личный кабинет") and SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.Role,
             androidx.compose.ui.semantics.Role.Tab)).performClick()
@@ -99,5 +113,16 @@ class PreviewTest {
         capture("cabinetLight")
         ui.onNodeWithContentDescription("Тёмная").performClick()
         capture("cabinetDark")
+        ui.onNode(hasText("Расписание") and SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.Role,
+            androidx.compose.ui.semantics.Role.Tab)).performClick()
+        ui.onNodeWithText("Фармакология").performClick()
+        ui.onNodeWithContentDescription("Закрыть").assertExists()
+        ui.onNodeWithContentDescription("Закрыть").performClick()
+        ui.onNodeWithContentDescription("Настройки расписания").performClick()
+        ui.onNodeWithText("Свернуть в стопку").performClick()
+        ui.onNodeWithContentDescription("Показать Фармакология", substring = true).performClick()
+        ui.onNodeWithText("Фармакология").assertIsDisplayed()
+        ui.onNodeWithText("Все занятия", substring = true).performClick()
     }
 }

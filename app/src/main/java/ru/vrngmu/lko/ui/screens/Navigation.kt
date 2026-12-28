@@ -36,6 +36,7 @@ internal val LocalTodayRequests = compositionLocalOf<kotlinx.coroutines.flow.Flo
 fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
             history: List<String> = emptyList(), unread: Boolean = false,
             showInbox: Boolean = false, onRead: () -> Unit = {},
+            studentName: String = "", studentGroup: String = "",
             content: @Composable (String, (String) -> Unit) -> Unit) {
     var route by rememberSaveable { mutableStateOf("schedule") }
     val today = remember { kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
@@ -51,24 +52,42 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     val schedule = route == "schedule"
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         val root = schedule || route == "dashboard"
-        Row(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(top = 12.dp)
-            .padding(start = if (root) 20.dp else 2.dp, end = 8.dp)
-            .heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!schedule && route != "dashboard") {
-                IconButton(onClick = { open("dashboard") }) { Icon(Icons.Outlined.ArrowBack, "В кабинет") }
+        Row(Modifier.fillMaxWidth().background(headerInk).padding(start = 18.dp, end = 12.dp)
+            .heightIn(min = if (root) 78.dp else 58.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (root) {
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { open("profile") }
+                    .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StudentMark()
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(studentName.trim().split(" ").take(2).joinToString(" ").ifBlank { "ВГМУ" },
+                            fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+                            color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(if (studentGroup.isBlank()) "СТУДЕНТ" else "СТУДЕНТ  ·  $studentGroup",
+                            color = honey, fontSize = 10.sp, lineHeight = 15.sp, letterSpacing = .5.sp,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+                ThemeMenu()
+                Spacer(Modifier.width(6.dp))
+            } else {
+                IconButton(onClick = { open("dashboard") }) { Icon(Icons.Outlined.ArrowBack, "В кабинет", tint = Color.White) }
+                Text("Личный кабинет", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Medium)
             }
-            Text(if (schedule) "Расписание" else "Личный кабинет", Modifier.weight(1f),
-                fontSize = if (schedule) 34.sp else if (root) 28.sp else 20.sp,
-                fontWeight = FontWeight.Light, letterSpacing = (-1).sp, lineHeight = 36.sp)
-            if (root) ThemeMenu()
             IconButton(onClick = { inbox = true; onRead(); refresh() }) {
-                Box {
-                    Icon(Icons.Outlined.Notifications, "Уведомления", tint = muted)
+                Box(Modifier.size(40.dp).background(Color(0xFF292A2E), CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Notifications, "Уведомления", Modifier.size(20.dp), tint = mint)
                     if (unread || !notifications.isNullOrEmpty()) {
-                        Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(accent, CircleShape))
+                        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(8.dp).background(honey, CircleShape))
                     }
                 }
             }
+        }
+        if (route == "dashboard") {
+            Text("Личный кабинет", Modifier.fillMaxWidth().background(headerInk)
+                .padding(start = 20.dp, top = 12.dp, bottom = 21.dp), color = Color.White,
+                fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-.8).sp, fontWeight = FontWeight.Medium)
         }
         Crossfade(route, Modifier.weight(1f).widthIn(max = 820.dp).fillMaxWidth(),
             animationSpec = tween(210), label = "page") { page ->
@@ -76,8 +95,9 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
                 CompositionLocalProvider(LocalTodayRequests provides today) { content(page, open) }
             }
         }
+        Divider(color = rule, thickness = .5.dp)
         LensBar(listOf("Расписание", "Личный кабинет"), if (schedule) 0 else 1,
-            Modifier.padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 430.dp),
+            Modifier.fillMaxWidth(),
             listOf(Icons.Outlined.DateRange, Icons.Outlined.Person)) {
             if (schedule && it == 0) today.tryEmit(Unit)
             else open(if (it == 0) "schedule" else "dashboard")
@@ -111,8 +131,8 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
     val activeIndex by rememberUpdatedState(index)
     var drag by remember { mutableStateOf<Float?>(null) }
     val position by animateFloatAsState(drag ?: index.toFloat(), spring(.78f, if (drag == null) 380f else 1600f), label = "lens")
-    val track = Modifier.clip(shape).background(MaterialTheme.colorScheme.surface)
-        .then(if (dock) Modifier.border(1.dp, rule.copy(.6f), shape).padding(6.dp) else Modifier.padding(3.dp))
+    val track = if (dock) Modifier.background(panel)
+        else Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp)
     Box(modifier.fillMaxWidth().then(track)
         .pointerInput(count) {
             detectHorizontalDragGestures(
@@ -127,30 +147,52 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
                 drag = (change.position.x * count / size.width - .5f).coerceIn(0f, count - 1f)
             }
         }) {
-        Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position / count }
+        if (!dock) Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position / count }
             .wrapContentWidth(Alignment.Start)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / count).clip(shape).background(fill))
         }
         Row(Modifier.fillMaxWidth()) {
             labels.forEachIndexed { i, label ->
                 val active = (drag?.let { (it + .5f).toInt() } ?: index) == i
-                val color by animateColorAsState(if (active) peachInk else muted, label = "tab")
+                val color by animateColorAsState(when {
+                    dock && active -> accent
+                    dock -> ink
+                    active -> headerInk
+                    else -> muted
+                }, label = "tab")
                 val scale by animateFloatAsState(if (presses[i]) .91f else 1f,
                     spring(.57f, 520f), label = "touch")
-                Row(Modifier.weight(1f)
+                Column(Modifier.weight(1f)
                     .selectable(index == i, sources[i], indication = null, role = Role.Tab) { open(i) }
-                    .heightIn(min = if (dock) 50.dp else 43.dp).padding(horizontal = 4.dp)
+                    .heightIn(min = if (dock) 66.dp else 43.dp).padding(horizontal = 4.dp)
                     .graphicsLayer { scaleX = scale; scaleY = scale },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     if (dock) {
-                        Icon(icons[i], null, Modifier.size(19.dp), tint = color)
-                        Spacer(Modifier.width(5.dp))
+                        Icon(icons[i], null, Modifier.size(23.dp), tint = if (active) {
+                            if (night) mint else Color(0xFF559B84)
+                        } else ink)
+                        Spacer(Modifier.height(3.dp))
                     }
                     Text(label, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, color = color,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        style = if (dock) MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp) else MaterialTheme.typography.labelLarge)
+                        style = if (dock) MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp) else MaterialTheme.typography.labelLarge)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StudentMark() {
+    Canvas(Modifier.size(42.dp).clip(CircleShape)) {
+        val w = size.width
+        val h = w * .48f
+        drawRect(Color(0xFFF2F2EB), size = androidx.compose.ui.geometry.Size(h, h))
+        drawArc(mint, 0f, 90f, true, topLeft = androidx.compose.ui.geometry.Offset(.04f*w, -h),
+            size = androidx.compose.ui.geometry.Size(2*h, 2*h))
+        drawArc(Color(0xFFED9971), 0f, 90f, true, topLeft = androidx.compose.ui.geometry.Offset(-h, .04f*w),
+            size = androidx.compose.ui.geometry.Size(2*h, 2*h))
+        drawOval(honey, topLeft = androidx.compose.ui.geometry.Offset(.49f*w, .49f*w),
+            size = androidx.compose.ui.geometry.Size(.55f*w, .55f*w))
     }
 }
