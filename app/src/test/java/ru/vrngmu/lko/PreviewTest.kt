@@ -1,0 +1,82 @@
+package ru.vrngmu.lko
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import java.io.File
+import java.time.*
+import java.time.format.DateTimeFormatter
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import ru.vrngmu.lko.data.api.*
+import ru.vrngmu.lko.data.parser.*
+import ru.vrngmu.lko.ui.screens.*
+import ru.vrngmu.lko.ui.theme.VrngmuLkoTheme
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w390dp-h844dp-night-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PreviewTest {
+    @get:Rule val ui = createComposeRule()
+
+    private fun capture(name: String) {
+        ui.waitForIdle()
+        val image = ui.onRoot().captureToImage().asAndroidBitmap()
+        val dir = File("build/preview").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun schedule() {
+        val date = LocalDate.now(ZoneId.of("Europe/Moscow"))
+        val month = YearMonth.from(date)
+        val group = "Лечебное дело · 301"
+        val table = Timetable(LkoNetworkClient())
+        val rows = JsonArray()
+        val grades = mutableMapOf<JournalKey, List<String>>()
+        for (day in 1..month.lengthOfMonth()) {
+            val d = month.atDay(day)
+            if (d != date && d.dayOfWeek.value >= 6) continue
+            listOf("Патологическая анатомия", "Фармакология", "Общая хирургия").take(
+                if (d == date) 3 else 1 + day % 3
+            ).forEachIndexed { i, subject ->
+                rows.add(JsonObject().apply {
+                    addProperty("date", d.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
+                    addProperty("group", group)
+                    addProperty("discipline", subject)
+                    addProperty("startTime", listOf("08:30","10:20","13:00")[i])
+                    addProperty("endTime", listOf("10:05","11:55","14:35")[i])
+                    addProperty("classroom", listOf("Ауд. 205","Лекционный зал","Корпус 2, ауд. 14")[i])
+                    addProperty("groupType", if (i == 1) "Лекция" else "Практическое занятие")
+                    add("teachers", JsonArray().apply { add(listOf("Иванова А. В.","Петров И. Б.","Смирнова Е. А.")[i]) })
+                })
+                if ((d == date || d < date && day % 3 != 1) && i == 0) {
+                    grades[JournalKey(d,subject.lowercase())] = listOf("5")
+                }
+            }
+        }
+        fun seed(name: String, data: Map<*, *>) {
+            val field = Timetable::class.java.getDeclaredField(name).apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            (field.get(table) as MutableMap<Any?, Any?>).putAll(data)
+        }
+        seed("cache", mapOf(PageKey(false, group, month) to LkoParser.parseScheduleEvents(rows)))
+        seed("journals", mapOf(month to (System.nanoTime() to grades)))
+        ui.setContent { VrngmuLkoTheme {
+            Cabinet(emptyList(), {}) { _, _ -> ScheduleScreen(table, group, {}) }
+        } }
+        ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
+        capture("day")
+        ui.onNodeWithText("Месяц").performClick()
+        capture("month")
+        ui.onNodeWithText("День").performClick()
+        ui.onNodeWithContentDescription("Светлая").performClick()
+        capture("light")
+    }
+}

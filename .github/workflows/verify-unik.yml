@@ -18,7 +18,24 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: bash gradlew --no-daemon --console=plain assembleDebug testDebugUnitTest
+      - name: Show test results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as ET
+          for p in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              root=ET.parse(p).getroot()
+              print(root.get('name'),root.get('tests'),root.get('failures'))
+              for f in root.iter('failure'): print(f.text[:1800])
+          PY
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UI-preview
+          path: app/build/preview/*.png
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: LKO-unik-debug
           path: app/build/outputs/apk/debug/app-debug.apk
