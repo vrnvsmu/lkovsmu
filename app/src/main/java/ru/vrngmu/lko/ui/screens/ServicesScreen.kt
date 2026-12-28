@@ -13,7 +13,9 @@ import androidx.compose.ui.unit.*
 import ru.vrngmu.lko.data.model.*
 
 @Composable
-fun ServicesScreen(services: List<ServiceCategory>) {
+fun ServicesScreen(services: List<ServiceCategory>, session: ru.vrngmu.lko.data.api.LkoNetworkClient) {
+    var portal by remember { mutableStateOf<String?>(null) }
+    portal?.let { ServicePortal(session, it) { portal = null } }
     var selected by remember { mutableStateOf<ServiceItem?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     val sections = remember(services, query) {
@@ -26,6 +28,7 @@ fun ServicesScreen(services: List<ServiceCategory>) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
         item { Heading("Услуги", "Каталог ВГМУ") }
+        item { InfoRow("Подать заявление", "Открыть услуги ВГМУ", Icons.Outlined.Create) { portal = "" } }
         item { Field(query, "Найти услугу", { query = it }) }
         if (sections.isEmpty()) item { InfoRow(if (query.isBlank()) "Нет доступных услуг" else "Ничего не найдено") }
         sections.forEach { (category, rows) ->
@@ -37,7 +40,9 @@ fun ServicesScreen(services: List<ServiceCategory>) {
         Detail(s.title, { selected = null }) {
             Note(s.category)
             if (s.description.isNotBlank()) Text(s.description)
-            InfoRow("Подача заявления", "Для отправки откройте личный кабинет на сайте ВГМУ.")
+            Button(onClick = { selected = null; portal = s.title }, Modifier.fillMaxWidth()) {
+                Text("Открыть на сайте ВГМУ")
+            }
         }
     }
 }

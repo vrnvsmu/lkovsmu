@@ -68,7 +68,6 @@ data class LivewireComponentState(
 class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpClient.Builder) {
     constructor(http: Boolean = false) : this(http, OkHttpClient.Builder())
 
-    private val protocol = if (http) "HTTP" else "HTTPS"
 
     internal val cookies = SessionCookies(http)
     @Volatile internal var savedLogin: (() -> Pair<String, String>?)? = null
@@ -154,7 +153,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
             getLoginToken()
             null
         } catch (e: IOException) {
-            e.loginMessage(protocol) + " Пароль не отправлялся."
+            e.loginMessage() + " Пароль не отправлялся."
         }
     }
 
@@ -182,7 +181,7 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            Result.failure(IOException(e.loginMessage(protocol), e))
+            Result.failure(IOException(e.loginMessage(), e))
         }
     }
 

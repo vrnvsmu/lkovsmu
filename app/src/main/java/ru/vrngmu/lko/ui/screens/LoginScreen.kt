@@ -103,12 +103,6 @@ fun LoginScreen(
                             Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(12.dp))
                         }
-                        if (ready?.http == true) {
-                            Text(if (keep) "Сайт без шифрования. При входе и фоновом автовходе пароль и оценки могут перехватить."
-                                else "Сайт без шифрования. При входе пароль и данные могут перехватить.",
-                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(12.dp))
-                        }
                         if (uiState == UiState.Unavailable) {
                             Note("Кабинет ВГМУ недоступен. Проверьте подключение и повторите попытку.")
                             Button(onClick = prepare, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
@@ -128,6 +122,7 @@ fun LoginScreen(
                 }
             }
             if (uiState != UiState.Loading && uiState != UiState.Retry) {
+                Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { ThemeMenu() }
                 Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Ещё", tint = muted) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

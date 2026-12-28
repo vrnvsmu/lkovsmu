@@ -7,6 +7,8 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import ru.vrngmu.lko.data.model.*
 import java.net.URLEncoder
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import ru.vrngmu.lko.data.api.isPortal
 
 object LkoParser {
 
@@ -58,6 +60,11 @@ object LkoParser {
         }
         if (group.isEmpty()) {
             group = doc.select("div:contains(Группа) + div").first()?.text()?.trim() ?: ""
+        }
+        if (group.isBlank()) {
+            group = doc.select("span.truncate").asSequence().map { it.text() }
+                .firstOrNull { it.substringBefore('|').trim() == "Студент" && '|' in it }
+                ?.substringAfter('|')?.trim().orEmpty()
         }
         if (faculty.isEmpty()) {
             faculty = doc.select("div:contains(Учебное подразделение) + div").first()?.text()?.trim() ?: ""
@@ -181,10 +188,11 @@ object LkoParser {
     /**
      * Парсинг состава группы из dashboard.html с генерацией ссылок на фото
      */
-    fun parseGroupMates(html: String): List<GroupMate> {
+    fun parseGroupMates(html: String, http: Boolean = false): List<GroupMate> {
         val doc: Document = Jsoup.parse(html)
         val result = mutableListOf<GroupMate>()
 
+        val origin = (if (http) "http://lko.vrngmu.ru" else "https://lko.vrngmu.ru").toHttpUrl()
         val livewireSection = doc.select("div[wire:initial-data*='groupMates']").first()
         if (livewireSection != null) {
             val initialData = livewireSection.attr("wire:initial-data")
@@ -207,7 +215,10 @@ object LkoParser {
                                 personalNumber = mateObj.get("personal_number")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
                                 departmentTitle = mateObj.get("department_title")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
                                 status = mateObj.get("status")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
-                                avatarUrl = getAvatarUrl(name)
+                                avatarUrl = mateObj.get("photo_url")?.takeIf { it.isJsonPrimitive }
+                                    ?.asString?.takeIf { it.isNotBlank() }?.let(origin::resolve)
+                                    ?.takeIf { it.isPortal(http) && it.encodedPath != "/avatar" }
+                                    ?.toString().orEmpty()
                             )
                         )
                     }

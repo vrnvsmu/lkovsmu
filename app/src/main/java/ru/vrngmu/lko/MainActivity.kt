@@ -99,7 +99,6 @@ class MainActivity : ComponentActivity() {
 
                 val failed by viewModel.failedSections.collectAsState()
                 val notices = listOfNotNull(
-                    if (viewModel.networkClient.http) "HTTP · Соединение без шифрования" else null,
                     if (failed.isNotEmpty()) "Не удалось загрузить: ${failed.joinToString()}." else null
                 )
                 Cabinet(notices, notifications, viewModel::refreshNotifications,
@@ -129,7 +128,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         "services" -> {
-                            ServicesScreen(services = services)
+                            ServicesScreen(services, viewModel.networkClient)
                         }
 
                         "orders" -> {

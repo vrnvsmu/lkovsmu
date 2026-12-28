@@ -21,6 +21,20 @@ class NavigationTest {
     private fun tab(name: String) = ui.onNode(hasText(name) and
         SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
 
+    @Test fun themeMenuChangesPaletteAndRestoresSystemMode() {
+        ui.setContent {
+            VrngmuLkoTheme {
+                ru.vrngmu.lko.ui.theme.ThemeMenu()
+                Text(if (ru.vrngmu.lko.ui.theme.night) "night" else "day")
+            }
+        }
+        for ((label, result) in listOf("Тёмная" to "night", "Светлая" to "day", "Как в системе" to "day")) {
+            ui.onNodeWithText("Тема").performClick()
+            ui.onNodeWithText(label).performClick()
+            ui.onNodeWithText(result).assertExists()
+        }
+    }
+
     @Test fun singleLoginFormAndExplicitRememberChoice() {
         var submitted: List<Any>? = null
         ui.setContent {
@@ -36,7 +50,7 @@ class NavigationTest {
         ui.onNodeWithText("E-mail или логин").performTextInput("student")
         ui.onNodeWithText("Пароль").performTextInput("sample")
         ui.onNodeWithText("Запомнить меня").assertIsOff().performClick()
-        ui.onNodeWithText("фоновом автовходе", substring = true).assertExists()
+        ui.onNodeWithText("Сайт без шифрования", substring = true).assertDoesNotExist()
         ui.onNodeWithText("Войти").assertIsEnabled().performClick()
         org.junit.Assert.assertEquals(listOf("student", "sample", true, true), submitted)
     }

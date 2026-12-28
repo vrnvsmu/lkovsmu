@@ -58,6 +58,7 @@ fun Cabinet(notices: List<String>, notifications: List<String>?, refresh: () -> 
                 if (notices.isNotEmpty()) Text(notices.joinToString("\n"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
+            ThemeMenu()
             Glass(Modifier.size(46.dp), onClick = { inbox = true; onRead(); refresh() }) {
                 Box(Modifier.align(Alignment.Center)) {
                     Icon(Icons.Outlined.Notifications, "Уведомления")

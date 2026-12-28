@@ -9,6 +9,29 @@ import ru.vrngmu.lko.data.api.*
 import ru.vrngmu.lko.data.parser.LkoParser
 
 class PortalTest {
+    @Test fun activeRoleProvidesGroupWhenProfileHasNoGroupField() {
+        val html = """<span class="truncate">Студент | П-123</span>"""
+        assertEquals("П-123", LkoParser.parseUserProfile(html).group)
+    }
+
+    @Test fun groupPhotosRespectPortalAndSessionProtocol() {
+        fun photo(url: String): String {
+            val html = """<div wire:initial-data='{"data":{"groupMates":[{"id":1,"full_name":"Test","photo_url":"$url"}]}}'></div>"""
+            return LkoParser.parseGroupMates(html, true).single().avatarUrl
+        }
+        assertEquals("http://lko.vrngmu.ru/file?data=test", photo("/file?data=test"))
+        assertEquals("", photo("/avatar?name=test"))
+        assertEquals("", photo("http://example.org/file"))
+        assertEquals("", photo("https://lko.vrngmu.ru/file"))
+    }
+
+    @Test fun serviceFormsStayOnTheSelectedPortal() {
+        assertTrue(ru.vrngmu.lko.ui.screens.serviceUrlAllowed("$PORTAL/services/my/requests", false))
+        for (url in listOf("http://lko.vrngmu.ru/", "https://lko.vrngmu.ru.example.org/", "file:///x", "javascript:void(0)")) {
+            assertFalse(ru.vrngmu.lko.ui.screens.serviceUrlAllowed(url, false))
+        }
+    }
+
     @Test fun onlyPortalHttpsIsAllowed() {
         assertTrue(PORTAL.toHttpUrl().isPortal())
         assertFalse("http://lko.vrngmu.ru".toHttpUrl().isPortal())

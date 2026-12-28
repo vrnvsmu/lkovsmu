@@ -46,11 +46,11 @@ fun Glass(
     val down by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (down) .98f else 1f, spring(.62f, 520f), label = "press")
     val base = if (dim) Color(0xFF17283D) else Color.White
-    val fill = remember(dim, solid) {
+    val fill = remember(dim) {
         Brush.linearGradient(listOf(
-            base.copy(if (solid) .98f else .76f),
-            base.copy(if (solid) .90f else .40f),
-            base.copy(if (solid) .97f else .62f)
+            base.copy(.76f),
+            base.copy(.40f),
+            base.copy(.62f)
         ))
     }
     val edge = remember(dim) {
@@ -59,7 +59,7 @@ fun Glass(
             .71f to Color.White.copy(.06f), 1f to high)
     }
     Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-        .clip(shape).background(fill).border(1.dp, edge, shape)
+        .clip(shape).then(if (solid) Modifier.background(base) else Modifier.background(fill)).border(1.dp, edge, shape)
         .then(if (onClick != null) Modifier.clickable(source, null, onClick = onClick) else Modifier),
         content = content)
 }

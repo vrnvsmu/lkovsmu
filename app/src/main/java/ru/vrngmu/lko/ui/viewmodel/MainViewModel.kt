@@ -11,6 +11,9 @@ import kotlinx.coroutines.*
 import ru.vrngmu.lko.data.api.Timetable
 import ru.vrngmu.lko.data.api.choosePortal
 import ru.vrngmu.lko.data.parser.portalNotices
+import ru.vrngmu.lko.data.parser.DirectoryItem
+import java.time.YearMonth
+import java.time.ZoneId
 import ru.vrngmu.lko.data.api.SessionExpired
 import ru.vrngmu.lko.data.api.loginMessage
 import ru.vrngmu.lko.data.api.LkoNetworkClient
@@ -201,7 +204,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 val reason = when (e) {
                     is SessionExpired -> "Сайт вернул страницу входа. Проверьте логин и пароль."
-                    is java.io.IOException -> e.loginMessage(if (networkClient.http) "HTTP" else "HTTPS")
+                    is java.io.IOException -> e.loginMessage()
                     else -> "Не удалось распознать профиль ВГМУ. Проверьте доступ к кабинету."
                 }
                 logout()
@@ -223,26 +226,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.Default) { parse(session.fetchPage(path).getOrThrow()) }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: SessionExpired) {
-                throw e
             } catch (e: Exception) {
                 failed.add(name)
                 null
             }
         }
 
-        section("Главная", "dashboard") { Triple(LkoParser.parseGroupMates(it), LkoParser.parseNews(it), portalNotices(it)) }
-            ?.let { (mates, news, notices) ->
+        val store = Timetable(session)
+        timetable = store
+        coroutineScope {
+            val dashboard = async {
+                section("Главная", "dashboard") {
+                    Triple(LkoParser.parseGroupMates(it, session.http), LkoParser.parseNews(it), portalNotices(it))
+                }
+            }
+            val grades = async { section("Зачётка", "student/book/list", LkoParser::parseGrades) }
+            val orders = async { section("Приказы", "student/orders", LkoParser::parseOrders) }
+            val services = async { section("Услуги", "services/my/requests", LkoParser::parseServices) }
+            val group = profile.group.ifBlank {
+                dashboard.await()?.first?.map { it.group }?.filter { it.isNotBlank() }
+                    ?.distinct()?.singleOrNull().orEmpty()
+            }
+            _userProfile.value = profile.copy(group = group)
+            if (group.isNotBlank()) {
+                try {
+                    store.page(DirectoryItem(group, group), YearMonth.now(ZoneId.of("Europe/Moscow")), false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SessionExpired) {
+                    throw e
+                } catch (_: Exception) {
+                    // The schedule screen retries and offers a manual retry if needed.
+                }
+            }
+            beforeReady()
+            _uiState.value = UiState.Success
+            dashboard.await()?.let { (mates, news, notices) ->
+                if (session !== networkClient) return@coroutineScope
                 notifications.value = notices
                 _groupMates.value = mates
                 _news.value = news
             }
-        _semesterGrades.value = section("Зачётка", "student/book/list", LkoParser::parseGrades).orEmpty()
-        _orders.value = section("Приказы", "student/orders", LkoParser::parseOrders).orEmpty()
-        _services.value = section("Услуги", "services/my/requests", LkoParser::parseServices).orEmpty()
-        _failedSections.value = failed
-        timetable = Timetable(session)
-        beforeReady()
-        _uiState.value = UiState.Success
+            val book = grades.await()
+            val documents = orders.await()
+            val catalog = services.await()
+            if (session !== networkClient) return@coroutineScope
+            _semesterGrades.value = book.orEmpty()
+            _orders.value = documents.orEmpty()
+            _services.value = catalog.orEmpty()
+            _failedSections.value = failed
+        }
     }
 }

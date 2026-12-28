@@ -42,7 +42,49 @@ private fun Modifier.atmosphere(dim: Boolean) = drawWithCache {
 
 @Composable
 fun VrngmuLkoTheme(content: @Composable () -> Unit) {
-    val dim = isSystemInDarkTheme()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("appearance", 0) }
+    var mode by remember(prefs) { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+    val dim = when (mode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val window = (context as? android.app.Activity)?.window
+    SideEffect {
+        if (window != null) {
+            val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            bars.isAppearanceLightStatusBars = !dim
+            bars.isAppearanceLightNavigationBars = !dim
+        }
+    }
+    CompositionLocalProvider(LocalAppearance provides Appearance(mode) {
+        mode = it
+        prefs.edit().putString("theme", it).apply()
+    }) { AppColors(dim, content) }
+}
+
+private data class Appearance(val mode: String, val select: (String) -> Unit)
+private val LocalAppearance = compositionLocalOf { Appearance("system") {} }
+
+@Composable
+fun ThemeMenu() {
+    val theme = LocalAppearance.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) { Text("Тема") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for ((key, title) in listOf("system" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная")) {
+                DropdownMenuItem(text = { Text(title) },
+                    trailingIcon = { if (key == theme.mode) Text("✓") },
+                    onClick = { open = false; theme.select(key) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppColors(dim: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (dim) dark else light, shapes = Shapes(
         small = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
         medium = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
