@@ -44,24 +44,45 @@ fun DashboardScreen(
     Box {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
             item {
-                InfoRow(userProfile?.fullName.orEmpty(), userProfile?.group.orEmpty(), leading = {
-                    Avatar(userProfile?.fullName.orEmpty(), userProfile?.avatarUrl.orEmpty())
-                }, onClick = onProfile)
+                Glass(Modifier.fillMaxWidth(), onClick = onProfile) {
+                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = gaps) {
+                        val name = userProfile?.fullName.orEmpty().ifBlank { "Профиль" }
+                        Avatar(name, userProfile?.avatarUrl.orEmpty(), 54.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(name, fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-.5).sp)
+                            Note(listOfNotNull(userProfile?.group?.takeIf { it.isNotBlank() },
+                                userProfile?.course?.takeIf { it > 0 }?.let { "$it курс" }).joinToString(" · "))
+                        }
+                        Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
+                    }
+                }
             }
             item {
-                Glass(Modifier.fillMaxWidth()) {
-                    Column {
-                        listOf(
-                            Triple("Зачётная книжка", Icons.Outlined.CheckCircle, onOpenGrades),
-                            Triple("Услуги", Icons.Outlined.Create, onOpenServices),
-                            Triple("Приказы", Icons.Outlined.List, onOpenOrders)
-                        ).forEachIndexed { index, (title, icon, click) ->
-                            if (index > 0) Divider(Modifier.padding(start = 48.dp), color = rule)
-                            Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(13.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gaps) {
+                Glass(Modifier.fillMaxWidth(), onClick = onOpenGrades) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = gaps) {
+                        Text("Зачётная книжка", fontSize = 26.sp, lineHeight = 31.sp, letterSpacing = (-.7).sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.background(ink.copy(.06f), RoundedCornerShape(11.dp)).padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp), tint = muted)
+                                Spacer(Modifier.width(6.dp))
+                                Note("Оценки по семестрам")
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
+                        }
+                    }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = gaps) {
+                    listOf(Triple("Услуги", Icons.Outlined.Create, onOpenServices),
+                        Triple("Приказы", Icons.Outlined.List, onOpenOrders)).forEach { (title, icon, click) ->
+                        Glass(Modifier.weight(1f), onClick = click) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = gaps) {
                                 Icon(icon, null, tint = accent)
-                                Title(title, Modifier.weight(1f))
-                                Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
+                                Text(title, fontSize = 20.sp, lineHeight = 25.sp, letterSpacing = (-.4).sp)
                             }
                         }
                     }
@@ -79,7 +100,7 @@ fun DashboardScreen(
                         if (n.imageUrl.isBlank()) Orb(Icons.Outlined.Notifications)
                         else Box(contentAlignment = Alignment.Center) {
                             Orb(Icons.Outlined.Notifications)
-                            AsyncImage(n.imageUrl, null, Modifier.size(74.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
+                            AsyncImage(n.imageUrl, null, Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
                         }
                     }) { article = n }
                 }
@@ -96,7 +117,7 @@ fun DashboardScreen(
     article?.let { n ->
         Detail(n.title, { article = null }) {
             Note(n.date)
-            if (n.imageUrl.isNotBlank()) AsyncImage(n.imageUrl, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)))
+            if (n.imageUrl.isNotBlank()) AsyncImage(n.imageUrl, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)))
             Text(n.fullText)
         }
     }

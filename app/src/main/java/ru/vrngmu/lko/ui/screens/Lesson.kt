@@ -10,6 +10,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
@@ -69,7 +75,7 @@ fun Directory(store: Timetable, home: String, initial: Boolean, dismiss: () -> U
 @Composable
 private fun ScoreBadge(value: String) {
     Box(Modifier.defaultMinSize(minWidth = 34.dp, minHeight = 32.dp)
-        .background(scoreColor.copy(.12f), RoundedCornerShape(5.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+        .background(scoreColor.copy(.12f), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center) {
         Text(value, color = scoreColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
@@ -113,25 +119,118 @@ internal fun ScoreList(mark: ResultMark, details: List<ScoreDetail>, start: Stri
 }
 
 @Composable
+private fun LessonLabels(row: ScheduleEntry, teacher: Boolean, featured: Boolean) {
+    val tint = if (featured) peachInk else ink
+    val chip = if (featured) Color.White.copy(.24f) else ink.copy(.065f)
+    val person = if (teacher) row.group else row.teacher
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.background(chip, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(14.dp)) {
+                val r = size.minDimension / 2
+                drawCircle(tint, radius = r * .88f, style = Stroke(r * .17f))
+                drawLine(tint, center, center - Offset(0f, r * .5f), r * .16f, StrokeCap.Round)
+                drawLine(tint, center, center + Offset(r * .4f, r * .21f), r * .16f, StrokeCap.Round)
+            }
+            Spacer(Modifier.width(5.dp))
+            Text(row.time.substringBefore(" - "), fontSize = 13.sp, lineHeight = 17.sp, color = tint)
+        }
+        if (person.isNotEmpty()) {
+            Row(Modifier.weight(1f, fill = false).background(chip, RoundedCornerShape(10.dp))
+                .padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Person, null, Modifier.size(15.dp), tint = tint)
+                Spacer(Modifier.width(4.dp))
+                Text(person, fontSize = 13.sp, lineHeight = 17.sp, color = tint,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LessonDeck(rows: List<ScheduleEntry>, marks: Map<ScheduleEntry, ResultMark>,
+                        teacher: Boolean, open: (ScheduleEntry) -> Unit) {
+    if (rows.isEmpty()) return
+    var selected by rememberSaveable { mutableStateOf(0) }
+    val front = selected.coerceIn(rows.indices)
+    val shape = RoundedCornerShape(26.dp)
+    // Only the two following classes peek out. The complete day remains available in list view.
+    Column(Modifier.fillMaxWidth().padding(top = 9.dp).animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy((-26).dp)) {
+        for (depth in minOf(2, rows.lastIndex) downTo 1) {
+            val index = (front + depth) % rows.size
+            val row = rows[index]
+            Box(Modifier.fillMaxWidth().padding(horizontal = (depth * 17).dp)
+                .rotate(if (depth == 2) -3f else 2f)
+                .clip(shape).background(if (depth == 2) MaterialTheme.colorScheme.surface else panel)
+                .border(1.dp, rule, shape)
+                .semantics { contentDescription = "Показать " + row.discipline + ", " + row.time }
+                .clickable { selected = index }
+                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 36.dp)) {
+                LessonLabels(row, teacher, false)
+            }
+        }
+        val row = rows[front]
+        val mark = marks[row]
+        Box(Modifier.fillMaxWidth().clip(shape).background(lessonBrush)
+            .border(1.dp, Color.White.copy(.25f), shape).clickable { open(row) }) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 226.dp).padding(19.dp),
+                verticalArrangement = Arrangement.SpaceBetween) {
+                LessonLabels(row, teacher, true)
+                Text(row.discipline, Modifier.padding(top = 17.dp, bottom = 13.dp),
+                    fontSize = 31.sp, lineHeight = 34.sp, letterSpacing = (-1).sp,
+                    color = peachInk, fontWeight = FontWeight.Normal)
+                val place = row.room.ifBlank { row.address }
+                Column {
+                    if (row.type.isNotBlank()) Text(row.type, style = MaterialTheme.typography.bodyMedium,
+                        color = peachInk.copy(.83f))
+                    if (place.isNotBlank()) Text(place, color = peachInk, fontSize = 16.sp)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(row.time.replace(" - ", " – "), style = MaterialTheme.typography.labelLarge, color = peachInk)
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        if (mark != null) DeckMarks(mark)
+                    }
+                    Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = peachInk)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DeckMarks(mark: ResultMark) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (mark.daily) Text("За день", Modifier.padding(vertical = 4.dp), color = peachInk, fontSize = 13.sp)
+        mark.values.forEach {
+            Text(it, Modifier.background(Color.White.copy(.35f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp), color = peachInk, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
 fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> Unit) {
     Glass(Modifier.fillMaxWidth(), onClick = open) {
-        Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.time, color = accent, style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(10.dp))
-                    Text(row.type, Modifier.weight(1f), color = muted, style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text(row.discipline, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-.6).sp)
+            Text(listOf(row.time.replace(" - ", " – "), row.type).filter(String::isNotBlank).joinToString("   ·   "),
+                style = MaterialTheme.typography.bodyMedium, color = muted)
+            val place = row.room.ifBlank { row.address }
+            val person = if (teacher) row.group else row.teacher
+            if (place.isNotBlank() || person.isNotBlank()) {
+                Row(Modifier.background(ink.copy(.055f), RoundedCornerShape(12.dp)).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Person, null, Modifier.size(16.dp), tint = muted)
+                    Spacer(Modifier.width(5.dp))
+                    Text(listOf(person, place).filter(String::isNotBlank).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium)
                 }
-                Title(row.discipline)
-                val place = row.room.ifBlank { row.address }
-                val person = if (teacher) row.group else row.teacher
-                Note(listOf(place, person).filter(String::isNotBlank).joinToString(" · "))
-                if (mark != null) Mark(mark)
             }
-            Box(Modifier.fillMaxHeight().width(1.dp).background(rule))
-            Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.padding(horizontal = 5.dp).size(18.dp), muted)
+            if (mark != null) Mark(mark)
         }
     }
 }
@@ -156,7 +255,7 @@ fun LessonDetail(row: ScheduleEntry, mark: ResultMark?, store: Timetable, dismis
             Triple(Icons.Outlined.AccountBox, row.group, "Группа")
         ).forEachIndexed { index, (icon, name, extra) ->
             if (name.isNotBlank() || (index != 2 && extra.isNotBlank())) {
-                Row(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(6.dp)).padding(12.dp),
+                Row(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(18.dp)).padding(12.dp),
                     horizontalArrangement = gaps) {
                     Icon(icon, null, tint = accent)
                     Box(Modifier.width(1.dp).height(24.dp).background(rule))

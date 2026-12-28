@@ -74,7 +74,10 @@ class PreviewTest {
         seed("cache", mapOf(PageKey(false, group, month) to LkoParser.parseScheduleEvents(rows)))
         seed("journals", mapOf(month to (System.nanoTime() to grades)))
         ui.setContent { VrngmuLkoTheme {
-            Cabinet(emptyList(), {}) { _, _ -> ScheduleScreen(table, group, {}) }
+            Cabinet(emptyList(), {}) { page, _ ->
+                if (page == "schedule") ScheduleScreen(table, group, {})
+                else DashboardScreen(null, emptyList(), emptyList(), {}, {}, {}, {})
+            }
         } }
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
         capture("day")
@@ -83,5 +86,15 @@ class PreviewTest {
         ui.onNodeWithText("День").performClick()
         ui.onNodeWithContentDescription("Светлая").performClick()
         capture("light")
+        ui.onNodeWithContentDescription("Показать Фармакология", substring = true).performClick()
+        ui.onNodeWithText("Фармакология").assertIsDisplayed()
+        ui.onNodeWithText("Все занятия", substring = true).performClick()
+        ui.onNodeWithText("Свернуть в стопку").assertIsDisplayed()
+        ui.onNodeWithText("Свернуть в стопку").performClick()
+        ui.onNodeWithText("Личный кабинет").performClick()
+        ui.onNodeWithText("Зачётная книжка").assertIsDisplayed()
+        capture("cabinetLight")
+        ui.onNodeWithContentDescription("Тёмная").performClick()
+        capture("cabinetDark")
     }
 }

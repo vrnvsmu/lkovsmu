@@ -24,7 +24,7 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
             Glass(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = gaps) {
                     Avatar(p.fullName, p.avatarUrl, 84.dp)
-                    Text(p.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(p.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Normal)
                     Divider(color = rule)
                     Facts("Факультет" to p.faculty, "Группа" to p.group,
                         "Курс" to p.course.takeIf { it > 0 }?.toString().orEmpty(), "Личный номер" to p.personalNumber)
