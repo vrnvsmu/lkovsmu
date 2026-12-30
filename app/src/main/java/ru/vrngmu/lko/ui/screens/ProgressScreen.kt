@@ -4,6 +4,8 @@ package ru.vrngmu.lko.ui.screens
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import ru.vrngmu.lko.data.api.JournalDay
+import ru.vrngmu.lko.data.api.SessionExpired
 import ru.vrngmu.lko.ui.theme.*
 
 private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru"))
@@ -57,8 +60,9 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
     val current = academicYear(now)
     val first = current - (course.takeIf { it in 1..10 } ?: 6) + 1
     val years = (current downTo first).toList()
-    val filters = years.associateBy { "$it/${it + 1}" } + if (years.size > 1) mapOf("Все годы" to 0) else emptyMap()
-    var year by rememberSaveable { mutableStateOf(current) }
+    var selectedYear by rememberSaveable(current) { mutableStateOf(current) }
+    var allYears by rememberSaveable(current) { mutableStateOf(false) }
+    val year = if (allYears) 0 else selectedYear
     var query by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable(year) { mutableStateOf<String?>(null) }
@@ -72,17 +76,20 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
     val currentLoad by rememberUpdatedState(load)
     LaunchedEffect(periods, request) {
         val missing = mutableListOf<YearMonth>()
+        var consecutiveFailures = 0
         failed = emptyList()
         done = 0
         for ((i, month) in periods.withIndex()) {
             try {
                 rows[month] = currentLoad(month, request > 0)
+                consecutiveFailures = 0
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 missing.add(month)
+                consecutiveFailures++
                 // Avoid hammering the portal if it is down or the session has expired.
-                if (missing.size >= 3 && periods.subList(i - 2, i + 1) == missing.takeLast(3)) {
+                if (e is SessionExpired || consecutiveFailures >= 3) {
                     missing.addAll(periods.drop(i + 1))
                     break
                 }
@@ -104,11 +111,26 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
         item {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Options(filters.keys.toList(), filters.entries.firstOrNull { it.value == year }?.key.orEmpty()) {
-                            year = filters.getValue(it)
+                    var showYears by remember { mutableStateOf(false) }
+                    Box {
+                        YearButton("${selectedYear}/${(selectedYear + 1).toString().takeLast(2)}", !allYears, years.size > 1) {
+                            if (years.size > 1) showYears = true
+                        }
+                        DropdownMenu(expanded = showYears, onDismissRequest = { showYears = false }) {
+                            years.forEach { start ->
+                                DropdownMenuItem(text = { Text("$start/${start + 1}") }, onClick = {
+                                    showYears = false
+                                    selectedYear = start
+                                    allYears = false
+                                })
+                            }
                         }
                     }
+                    if (years.size > 1) {
+                        Spacer(Modifier.width(6.dp))
+                        YearButton("Все годы", allYears, false) { allYears = !allYears }
+                    }
+                    Spacer(Modifier.weight(1f))
                     IconButton(onClick = { search = !search; if (!search) query = "" }) {
                         Icon(if (search) Icons.Outlined.Close else Icons.Outlined.Search, "Поиск по предметам", tint = ink)
                     }
@@ -145,6 +167,20 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
         items(filtered, key = { it.first().key.subject }) { days ->
             val key = days.first().key.subject
             SubjectGrades(days, expanded == key) { expanded = if (expanded == key) null else key }
+        }
+    }
+}
+
+@Composable
+private fun YearButton(text: String, selected: Boolean, menu: Boolean, click: () -> Unit) {
+    val tint = if (selected) headerInk else ink
+    val style = if (selected) Modifier.background(selectionBrush) else Modifier.border(1.dp, rule, CircleShape)
+    Row(Modifier.clip(CircleShape).then(style).selectable(selected, role = Role.Button, onClick = click)
+        .heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = tint)
+        if (menu) {
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Outlined.KeyboardArrowDown, "Выбор учебного года", Modifier.size(18.dp), tint = tint)
         }
     }
 }

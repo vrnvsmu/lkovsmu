@@ -230,20 +230,15 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
                     val filtered = selectedType != "Все" || query.isNotBlank()
                     val single = mode == "Месяц" && monthDay
                     Box(Modifier.padding(horizontal = 14.dp)) {
-                        InfoRow(when {
+                        val message = when {
                             filtered -> "По этим фильтрам занятий нет"
                             single -> date.label("d MMMM") + " · занятий нет"
                             else -> "Занятий нет"
-                        }, when {
-                            single -> "Весь месяц"
-                            mode == "День" -> "Смотреть неделю"
-                            else -> "Следующий период"
-                        }, Icons.Outlined.DateRange) {
-                            when {
-                                single -> monthDay = false
-                                mode == "День" -> setMode("Неделя")
-                                else -> move(1)
-                            }
+                        }
+                        if (single) InfoRow(message, icon = Icons.Outlined.DateRange)
+                        else InfoRow(message, if (mode == "День") "Смотреть неделю" else "Следующий период",
+                            Icons.Outlined.DateRange) {
+                            if (mode == "День") setMode("Неделя") else move(1)
                         }
                     }
                 }

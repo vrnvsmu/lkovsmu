@@ -215,4 +215,26 @@ class NavigationTest {
         ui.onNodeWithText("Убрать фильтры").assertDoesNotExist()
         ui.onNodeWithContentDescription("Настройки расписания").assertDoesNotExist()
     }
+
+    @Test fun gradeHistoryFromMultipleYearsSurvivesBookNavigation() {
+        val now = java.time.YearMonth.now(ZoneId.of("Europe/Moscow"))
+        ui.setContent { VrngmuLkoTheme {
+            ProgressScreen(2, { month, _ ->
+                if (month == now || month == now.minusYears(1)) {
+                    val key = ru.vrngmu.lko.data.parser.JournalKey(month.atDay(1), "хирургия")
+                    listOf(JournalDay(key, "Хирургия", listOf("5", "4")))
+                } else emptyList()
+            }) { Text("Книжка") }
+        } }
+        ui.onAllNodesWithText("5", useUnmergedTree = true).assertCountEquals(1)
+        ui.onNodeWithText("Все годы").performClick()
+        ui.onAllNodesWithText("5", useUnmergedTree = true).assertCountEquals(2)
+        ui.onNodeWithText("Хирургия").performClick()
+        ui.onNodeWithContentDescription("Свернуть").assertExists()
+        tab("Зачётка").performClick()
+        ui.onNodeWithText("Книжка").assertIsDisplayed()
+        tab("Журнал").performClick()
+        ui.onNodeWithContentDescription("Свернуть").assertExists()
+        ui.onAllNodesWithText("5", useUnmergedTree = true).assertCountEquals(2)
+    }
 }

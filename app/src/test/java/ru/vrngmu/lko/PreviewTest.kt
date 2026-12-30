@@ -99,7 +99,18 @@ class PreviewTest {
                             JournalDay(JournalKey(date.minusDays((i * 3 + index).toLong()), name.lowercase()), name, marks)
                         }
                     }
-                }) { GradesScreen(emptyList(), true) }
+                }) {
+                    fun grade(subject: String, value: String) = ru.vrngmu.lko.data.model.Grade(
+                        disciplineName = subject, gradeValue = value, type = "Экзамен", date = "22.06.2026",
+                        hours = "108", credits = "3", teacher = "Иванова А. В."
+                    )
+                    GradesScreen(listOf(
+                        ru.vrngmu.lko.data.model.SemesterGrades(semesterNum = 4, courseNum = 2,
+                            grades = listOf(grade("Биохимия", "Отлично"), grade("Нормальная физиология", "Хорошо"))),
+                        ru.vrngmu.lko.data.model.SemesterGrades(semesterNum = 3, courseNum = 2,
+                            grades = listOf(grade("Анатомия", "Отлично").copy(date = "23.01.2026")))
+                    ), true, {})
+                }
                 else DashboardScreen(null, emptyList(), emptyList(), {}, {}, {}, {})
             }
             if (show.value) Box(Modifier.fillMaxSize().background(Color(0xB2293036)), contentAlignment = Alignment.BottomCenter) {
@@ -128,7 +139,11 @@ class PreviewTest {
         ui.onNodeWithContentDescription("Свернуть").assertExists()
         capture("expanded")
         ui.onNodeWithText("Зачётка").performClick()
-        ui.onNodeWithText("Оценок пока нет").assertIsDisplayed()
+        ui.onNodeWithText("Биохимия").assertIsDisplayed()
+        capture("book")
+        ui.onNode(hasText("3 семестр") and hasClickAction()).performClick()
+        ui.onNodeWithText("Биохимия").assertDoesNotExist()
+        ui.onNodeWithText("Анатомия").assertIsDisplayed()
         ui.onNodeWithText("Журнал").performClick()
         ui.onNodeWithContentDescription("Тёмная").performClick()
         capture("gradesDark")

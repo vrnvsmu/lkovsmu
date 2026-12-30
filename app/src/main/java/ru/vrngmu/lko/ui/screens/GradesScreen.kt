@@ -4,7 +4,10 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -14,7 +17,7 @@ import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
 
 @Composable
-fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false) {
+fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false, refresh: (() -> Unit)? = null) {
     val numbers = semesterGrades.map { it.semesterNum }.distinct().sortedDescending()
     var semester by rememberSaveable { mutableStateOf(if (showAll) null else numbers.firstOrNull()) }
     val selected = semesterGrades.filter { semester == null || it.semesterNum == semester }
@@ -24,8 +27,15 @@ fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
         if (!showAll) item { Heading("Зачётная книжка") }
         item {
-            Options(filters, semester?.let { "$it семестр" } ?: "Все") {
-                semester = it.substringBefore(" ").toIntOrNull()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Options(filters, semester?.let { "$it семестр" } ?: "Все") {
+                        semester = it.substringBefore(" ").toIntOrNull()
+                    }
+                }
+                if (refresh != null) IconButton(onClick = refresh) {
+                    Icon(Icons.Outlined.Refresh, "Обновить зачётку")
+                }
             }
         }
         if (selected.all { it.grades.isEmpty() }) item { InfoRow("Оценок пока нет") }

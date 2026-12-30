@@ -136,4 +136,19 @@ class ContinuityTest {
         assertEquals(17, periods.distinct().size)
         assertEquals(YearMonth.of(2026, 8), ru.vrngmu.lko.ui.screens.journalPeriods(now, 2025, 2025).first())
     }
+
+    @Test fun teachersKeepEveryNameAcrossPortalFormats() {
+        val raw = """[
+          {"discipline":"А","teachers":{"fio":"Лебедева Анна Андреевна"}},
+          {"discipline":"Б","teachers":[{"last_name":"Иванова-Воскресенская","first_name":"Екатерина",
+                "middle_name":"Александровна","department":"Кафедра"}, "Петров П. П."]},
+          {"discipline":"В","teachers":{"1":{"fio":"Смирнова К. А."},"2":"Петров П. П."}},
+          {"discipline":"Г","teachers":"Петров П. П."}
+        ]"""
+        val entries = ru.vrngmu.lko.data.parser.LkoParser.parseScheduleEvents(com.google.gson.JsonParser.parseString(raw))
+        assertEquals(listOf("Лебедева Анна Андреевна",
+            "Иванова-Воскресенская Екатерина Александровна, Петров П. П.",
+            "Смирнова К. А., Петров П. П.", "Петров П. П."), entries.map { it.teacher })
+        assertEquals("Кафедра", entries[1].department)
+    }
 }

@@ -108,6 +108,10 @@ fun LoginScreen(
                             }
                             Spacer(Modifier.height(12.dp))
                         }
+                        if (ready?.http == true) {
+                            Note("Портал доступен по HTTP. Соединение не защищено.")
+                            Spacer(Modifier.height(12.dp))
+                        }
                         if (message != null) {
                             Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(12.dp))
