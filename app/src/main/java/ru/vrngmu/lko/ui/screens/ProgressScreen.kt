@@ -196,10 +196,12 @@ private fun YearButton(text: String, selected: Boolean, menu: Boolean, click: ()
 private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
                           open: (JournalDay, Int) -> Unit, toggle: () -> Unit) {
     val total = days.sumOf { it.values.size }
-    Glass(Modifier.fillMaxWidth().semantics { stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" },
-        onClick = toggle) {
-        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    Glass(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)
+                .semantics { stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" }
+                .heightIn(min = 52.dp).padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 13.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 Text(days.first().title, Modifier.weight(1f), fontSize = 18.sp, lineHeight = 23.sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
                 Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
@@ -207,8 +209,9 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
             }
             if (expanded) {
                 days.forEach { day ->
-                    Divider(color = rule)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Divider(Modifier.padding(horizontal = 17.dp), color = rule)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 17.dp).padding(top = 12.dp,
+                        bottom = if (day == days.last()) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(day.key.date.format(dateFormat), Modifier.weight(1f), color = muted,
                             style = MaterialTheme.typography.bodyMedium)
                         FlowRow(Modifier.widthIn(max = 165.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -218,7 +221,7 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
                     }
                 }
             } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp),
+                FlowRow(Modifier.padding(horizontal = 17.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     var shown = 0
                     for (day in days) {
@@ -228,7 +231,8 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
                             shown++
                         }
                     }
-                    if (total > 6) GradeBadge("+${total - 6}")
+                    if (total > 6) GradeBadge("+${total - 6}", Modifier.clip(RoundedCornerShape(11.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Все оценки с датами", onClick = toggle))
                 }
             }
         }
