@@ -43,7 +43,7 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     val pages = rememberSaveableStateHolder()
     val open: (String) -> Unit = remember { { page -> route = page } }
     BackHandler(enabled = route != "schedule") {
-        open(if (route == "dashboard") "schedule" else "dashboard")
+        open(if (route == "dashboard" || route == "progress") "schedule" else "dashboard")
     }
     var inbox by remember { mutableStateOf(false) }
     LaunchedEffect(showInbox) {
@@ -51,7 +51,8 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     }
     val schedule = route == "schedule"
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        val root = schedule || route == "dashboard"
+        val progress = route == "progress"
+        val root = schedule || progress || route == "dashboard"
         Row(Modifier.fillMaxWidth().background(headerInk).padding(start = 18.dp, end = 12.dp)
             .heightIn(min = if (root) 78.dp else 58.dp), verticalAlignment = Alignment.CenterVertically) {
             if (root) {
@@ -84,8 +85,8 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
                 }
             }
         }
-        if (route == "dashboard") {
-            Text("Личный кабинет", Modifier.fillMaxWidth().background(headerInk)
+        if (route == "dashboard" || progress) {
+            Text(if (progress) "Успеваемость" else "Личный кабинет", Modifier.fillMaxWidth().background(headerInk)
                 .padding(start = 20.dp, top = 12.dp, bottom = 21.dp), color = Color.White,
                 fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-.8).sp, fontWeight = FontWeight.Medium)
         }
@@ -96,11 +97,11 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
             }
         }
         Divider(color = rule, thickness = .5.dp)
-        LensBar(listOf("Расписание", "Личный кабинет"), if (schedule) 0 else 1,
+        LensBar(listOf("Расписание", "Успеваемость", "Личный кабинет"), if (schedule) 0 else if (progress) 1 else 2,
             Modifier.fillMaxWidth(),
-            listOf(Icons.Outlined.DateRange, Icons.Outlined.Person)) {
+            listOf(Icons.Outlined.DateRange, Icons.Outlined.Star, Icons.Outlined.Person)) {
             if (schedule && it == 0) today.tryEmit(Unit)
-            else open(if (it == 0) "schedule" else "dashboard")
+            else open(listOf("schedule", "progress", "dashboard")[it])
         }
     }
     if (inbox) Detail("Уведомления", { inbox = false }) {

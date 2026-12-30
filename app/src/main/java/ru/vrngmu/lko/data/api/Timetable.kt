@@ -7,6 +7,18 @@ import ru.vrngmu.lko.data.parser.*
 
 data class PageKey(val teacher: Boolean, val id: String, val month: YearMonth)
 
+internal data class JournalDay(val key: JournalKey, val title: String, val values: List<String>)
+
+internal fun journalDays(period: YearMonth, rows: Map<JournalKey, List<String>>,
+                         subjects: Map<JournalKey, com.google.gson.JsonObject>): List<JournalDay> =
+    rows.mapNotNull { (key, marks) ->
+        if (YearMonth.from(key.date) != period) return@mapNotNull null
+        val values = marks.flatMap { it.split(", ") }.filter { it.isNotBlank() }
+        if (values.isEmpty()) return@mapNotNull null
+        val name = subjects[key]?.get("title")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+        JournalDay(key, name.ifBlank { key.subject.replaceFirstChar { it.uppercase() }.ifBlank { "Без названия" } }, values)
+    }
+
 class Timetable(private val client: LkoNetworkClient, private val scope: CoroutineScope? = null) {
     private val states = mutableMapOf<PageKey, LivewireComponentState>()
     private val warming = mutableMapOf<PageKey, Deferred<List<ScheduleEntry>?>>()
@@ -39,6 +51,12 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
 
     // All mutable state belongs to this login and is accessed on the main dispatcher.
     private val cache = linkedMapOf<PageKey, List<ScheduleEntry>>()
+    // Let a week crossing a month boundary show counts as soon as prefetch completes.
+    // Peeking does not navigate the active Livewire component or initiate another request.
+    private val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    internal val cacheRevision: kotlinx.coroutines.flow.StateFlow<Long> = changes
+    internal fun cached(target: DirectoryItem, period: YearMonth): List<ScheduleEntry> =
+        cache[PageKey(target.teacher, target.id, period)].orEmpty()
     private val searchStates = mutableMapOf<Boolean, LivewireComponentState>()
     private var prepared: LivewireComponentState? = null
     private var current: LivewireComponentState? = null
@@ -137,6 +155,7 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
             cache.remove(oldest)
             states.remove(oldest)
         }
+        changes.value++
         return entries
     }
 
@@ -158,6 +177,35 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
     }
 
     private val journals = linkedMapOf<YearMonth, Pair<Long, Map<JournalKey, List<String>>>>()
+
+    // Retain just the marks for previous years. Fetching history must not evict the
+    // full journal entries used by the schedule to resolve individual lesson topics.
+    private val history = linkedMapOf<YearMonth, Pair<Long, List<JournalDay>>>()
+
+    private fun saveHistory(period: YearMonth, days: List<JournalDay>): List<JournalDay> {
+        history.remove(period)
+        history[period] = System.nanoTime() to days
+        if (history.size > 120) history.remove(history.keys.first())
+        return days
+    }
+
+    internal suspend fun gradeMonth(period: YearMonth, refresh: Boolean): List<JournalDay> {
+        if (!refresh) {
+            val now = System.nanoTime()
+            val active = journals[period]
+            val saved = history[period]
+            if (active != null && (saved == null || active.first > saved.first) && now - active.first < 60_000_000_000L)
+                return saveHistory(period, journalDays(period, active.second, subjects))
+            val recent = period >= YearMonth.now(java.time.ZoneId.of("Europe/Moscow")).minusMonths(1)
+            val lifetime = if (recent) 60_000_000_000L else 3_600_000_000_000L
+            if (saved != null && now - saved.first < lifetime) return saved.second
+        }
+        val days = withContext(Dispatchers.IO) {
+            val names = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
+            journalDays(period, journalRows(client.journal(period), names), names)
+        }
+        return saveHistory(period, days)
+    }
 
     suspend fun marks(period: YearMonth, refresh: Boolean): Map<JournalKey, List<String>> {
         val cached = journals[period]

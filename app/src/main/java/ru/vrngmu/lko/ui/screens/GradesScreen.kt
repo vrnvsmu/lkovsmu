@@ -14,24 +14,31 @@ import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
 
 @Composable
-fun GradesScreen(semesterGrades: List<SemesterGrades>) {
+fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false) {
     val numbers = semesterGrades.map { it.semesterNum }.distinct().sortedDescending()
-    var semester by rememberSaveable { mutableStateOf(numbers.firstOrNull()) }
-    val selected = semesterGrades.firstOrNull { it.semesterNum == semester }
+    var semester by rememberSaveable { mutableStateOf(if (showAll) null else numbers.firstOrNull()) }
+    val selected = semesterGrades.filter { semester == null || it.semesterNum == semester }
+        .sortedByDescending { it.semesterNum }
+    val filters = listOf("Все") + numbers.map { "$it семестр" }
     var detail by remember { mutableStateOf<Grade?>(null) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
-        item { Heading("Зачётная книжка", selected?.courseNum?.takeIf { it > 0 }?.let { "$it курс" }.orEmpty()) }
+        if (!showAll) item { Heading("Зачётная книжка") }
         item {
-            Options(numbers.map { "$it семестр" }, "$semester семестр") { semester = it.substringBefore(" ").toInt() }
+            Options(filters, semester?.let { "$it семестр" } ?: "Все") {
+                semester = it.substringBefore(" ").toIntOrNull()
+            }
         }
-        if (selected == null || selected.grades.isEmpty()) item { InfoRow("Оценок пока нет") }
-        else items(selected.grades) { g ->
-            Glass(Modifier.fillMaxWidth(), onClick = { detail = g }) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(g.disciplineName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp, letterSpacing = (-.3).sp)
-                    Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
-                    Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(honey, CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 4.dp), color = tagInk, fontWeight = FontWeight.Medium)
+        if (selected.all { it.grades.isEmpty() }) item { InfoRow("Оценок пока нет") }
+        for (term in selected) {
+            item { Title("${term.semesterNum} семестр" + if (term.courseNum > 0) "  ·  ${term.courseNum} курс" else "") }
+            items(term.grades) { g ->
+                Glass(Modifier.fillMaxWidth(), onClick = { detail = g }) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(g.disciplineName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp, letterSpacing = (-.3).sp)
+                        Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
+                        Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(honey, CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 4.dp), color = tagInk, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }

@@ -376,34 +376,26 @@ object LkoParser {
                     val teachersList = mutableListOf<String>()
                     val departmentsList = mutableListOf<String>()
                     val teachersEl = lesson.get("teachers")
-                    if (teachersEl != null) {
-                        if (teachersEl.isJsonObject) {
-                            for ((_, tVal) in teachersEl.asJsonObject.entrySet()) {
-                                if (tVal.isJsonObject) {
-                                    val tObj = tVal.asJsonObject
-                                    val fio = tObj.get("fio")?.takeIf { it.isJsonPrimitive }?.asString?.trim() ?: ""
-                                    val dept = tObj.get("department")?.takeIf { it.isJsonPrimitive }?.asString?.trim() ?: ""
-                                    if (fio.isNotEmpty()) teachersList.add(fio)
-                                    if (dept.isNotEmpty()) departmentsList.add(dept)
-                                } else if (tVal.isJsonPrimitive) {
-                                    val str = tVal.asString.trim()
-                                    if (str.isNotEmpty()) teachersList.add(str)
-                                }
+                    fun addTeacher(value: JsonElement) {
+                        if (value.isJsonObject) {
+                            val obj = value.asJsonObject
+                            fun field(key: String) = obj.get(key)?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+                            val fio = field("fio").ifBlank {
+                                listOf("last_name", "first_name", "middle_name")
+                                    .map { field(it) }.filter { it.isNotBlank() }.joinToString(" ")
                             }
-                        } else if (teachersEl.isJsonArray) {
-                            for (tItem in teachersEl.asJsonArray) {
-                                if (tItem.isJsonObject) {
-                                    val tObj = tItem.asJsonObject
-                                    val fio = tObj.get("fio")?.takeIf { it.isJsonPrimitive }?.asString?.trim() ?: ""
-                                    val dept = tObj.get("department")?.takeIf { it.isJsonPrimitive }?.asString?.trim() ?: ""
-                                    if (fio.isNotEmpty()) teachersList.add(fio)
-                                    if (dept.isNotEmpty()) departmentsList.add(dept)
-                                } else if (tItem.isJsonPrimitive) {
-                                    val str = tItem.asString.trim()
-                                    if (str.isNotEmpty()) teachersList.add(str)
-                                }
-                            }
+                            if (fio.isNotBlank()) teachersList.add(fio)
+                            field("department").takeIf { it.isNotBlank() }?.let { departmentsList.add(it) }
+                        } else if (value.isJsonPrimitive) {
+                            value.asString.trim().takeIf { it.isNotEmpty() }?.let { teachersList.add(it) }
                         }
+                    }
+                    if (teachersEl != null) when {
+                        teachersEl.isJsonArray -> teachersEl.asJsonArray.forEach { addTeacher(it) }
+                        teachersEl.isJsonObject && !teachersEl.asJsonObject.has("fio") &&
+                            !teachersEl.asJsonObject.has("last_name") ->
+                            teachersEl.asJsonObject.entrySet().forEach { addTeacher(it.value) }
+                        else -> addTeacher(teachersEl)
                     }
 
                     val teacher = teachersList.distinct().joinToString(", ")

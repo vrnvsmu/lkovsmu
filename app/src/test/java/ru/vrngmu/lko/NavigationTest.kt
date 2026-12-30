@@ -76,14 +76,14 @@ class NavigationTest {
             }
         }
         ui.onNodeWithContentDescription("Вперёд").performClick()
-        tab("Неделя").performClick()
+        tab("7д").performClick()
         tab("Личный кабинет").performClick()
         ui.onNodeWithText("Профиль").assertIsDisplayed()
         tab("Расписание").performClick()
-        tab("Неделя").assertIsSelected()
+        tab("7д").assertIsSelected()
         ui.onNodeWithText(today.plusDays(1).dayOfMonth.toString()).assertIsSelected()
         tab("Расписание").performTouchInput { click() }
-        tab("День").assertIsSelected()
+        tab("1д").assertIsSelected()
         ui.onNodeWithText(today.dayOfMonth.toString()).assertIsSelected()
     }
 
@@ -101,7 +101,8 @@ class NavigationTest {
         ui.onNodeWithText("Войти").assertIsNotEnabled()
         ui.onNodeWithText("E-mail или логин").performTextInput("student")
         ui.onNodeWithText("Пароль").performTextInput("sample")
-        ui.onNodeWithText("Запомнить меня").assertIsOff().performClick()
+        ui.onNodeWithText("Запомнить меня").assertIsOn()
+        ui.onNodeWithText("Уведомления об оценках").assertIsOff().performClick()
         ui.onNodeWithText("Сайт без шифрования", substring = true).assertDoesNotExist()
         ui.onNodeWithText("Войти").assertIsEnabled().performClick()
         org.junit.Assert.assertEquals(listOf("student", "sample", true, true), submitted)
@@ -117,6 +118,8 @@ class NavigationTest {
             }
         }
         ui.onNodeWithText("E-mail или логин").performTextInput("student")
+        ui.onNodeWithText("Запомнить меня").assertIsOn().performClick()
+        ui.onNodeWithText("Уведомления об оценках").assertDoesNotExist()
         ui.onNodeWithText("E-mail или логин").performImeAction()
         ui.onNodeWithText("Пароль").assertIsFocused().performTextInput("test")
         ui.onNodeWithText("Войти").assertIsEnabled()
@@ -144,6 +147,7 @@ class NavigationTest {
                     when (route) {
                         "dashboard" -> DashboardScreen(null, emptyList(), emptyList(),
                             { open("grades") }, {}, {}, {})
+                        "progress" -> Text("Мои оценки")
                         "grades" -> GradesScreen(emptyList())
                         else -> Text("Календарь")
                     }
@@ -151,6 +155,8 @@ class NavigationTest {
             }
         }
         ui.onNodeWithText("Календарь").assertIsDisplayed()
+        tab("Успеваемость").performClick().assertIsSelected()
+        ui.onNodeWithText("Мои оценки").assertIsDisplayed()
         tab("Личный кабинет").performTouchInput { click() }
         ui.onNodeWithText("Зачётная книжка").assertIsDisplayed().performClick()
         ui.onNodeWithText("Оценок пока нет").assertIsDisplayed()
@@ -160,5 +166,53 @@ class NavigationTest {
         ui.onNodeWithText("Календарь").assertIsDisplayed()
         tab("Личный кабинет").performClick().assertIsSelected()
         ui.onNodeWithText("Услуги").assertIsDisplayed()
+    }
+
+    @Test fun loginPersistsByDefaultWithoutEnablingAlerts() {
+        var saved = false
+        ui.setContent { VrngmuLkoTheme {
+            LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), {}, {}, {}, {}) { _, _, keep, alerts ->
+                saved = keep && !alerts
+            }
+        } }
+        ui.onNodeWithText("E-mail или логин").performTextInput("student")
+        ui.onNodeWithText("Пароль").performTextInput("sample")
+        ui.onNodeWithText("Войти").performClick()
+        ui.runOnIdle { org.junit.Assert.assertTrue(saved) }
+    }
+
+    @Test fun onlyDatesOfThisMonthAreSelectable() {
+        val date = androidx.compose.runtime.mutableStateOf(LocalDate.of(2026, 2, 1))
+        ui.setContent { VrngmuLkoTheme {
+            CalendarGrid(date.value, date.value, true, emptySet(), emptySet()) { date.value = it }
+        } }
+        for (start in listOf(LocalDate.of(2026, 2, 1), LocalDate.of(2028, 2, 1),
+                             LocalDate.of(2026, 4, 1), LocalDate.of(2026, 8, 1))) {
+            ui.runOnIdle { date.value = start }
+            ui.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertCountEquals(start.lengthOfMonth())
+            ui.onNodeWithText(start.lengthOfMonth().toString()).performClick().assertIsSelected()
+            ui.runOnIdle { org.junit.Assert.assertEquals(start.withDayOfMonth(start.lengthOfMonth()), date.value) }
+        }
+    }
+
+    @Test fun monthStaysOpenAndRemembersDayWhenSwitchingTabs() {
+        val table = Timetable(LkoNetworkClient())
+        ui.setContent { VrngmuLkoTheme {
+            Cabinet(emptyList(), {}) { route, _ ->
+                if (route == "schedule") ScheduleScreen(table, "", {}) else Text("Оценки")
+            }
+        } }
+        tab("30д").performClick()
+        ui.onNodeWithText("12").performClick().assertIsSelected()
+        tab("30д").assertIsSelected()
+        tab("Успеваемость").performClick()
+        tab("Расписание").performClick()
+        tab("30д").assertIsSelected()
+        ui.onNodeWithText("12").assertIsSelected()
+        ui.onNodeWithText("28").performClick().assertIsSelected()
+        ui.onNodeWithText("Весь месяц").performClick()
+        ui.onNodeWithText("Убрать фильтры").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Настройки расписания").assertDoesNotExist()
     }
 }

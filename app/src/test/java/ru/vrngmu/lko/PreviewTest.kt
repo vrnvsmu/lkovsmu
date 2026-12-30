@@ -68,7 +68,7 @@ class PreviewTest {
                     addProperty("endTime", listOf("10:05","11:55","14:35")[i])
                     addProperty("classroom", listOf("Ауд. 205","Лекционный зал","Корпус 2, ауд. 14")[i])
                     addProperty("groupType", if (i == 1) "Лекция" else "Практическое занятие")
-                    add("teachers", JsonArray().apply { add(listOf("Иванова А. В.","Петров И. Б.","Смирнова Е. А.")[i]) })
+                    add("teachers", JsonArray().apply { add(listOf("Иванова-Воскресенская Екатерина Александровна","Петров И. Б.","Смирнова Е. А.")[i]) })
                 })
                 if ((d == date || d < date && day % 3 != 1) && i == 0) {
                     grades[JournalKey(d,subject.lowercase())] = listOf("5")
@@ -87,6 +87,19 @@ class PreviewTest {
         ui.setContent { VrngmuLkoTheme {
             Cabinet(emptyList(), {}, studentName = "Анна Морозова", studentGroup = "301") { page, _ ->
                 if (page == "schedule") ScheduleScreen(table, group, {})
+                else if (page == "progress") ProgressScreen(3, { p, _ ->
+                    if (p != month) emptyList() else listOf(
+                        "Патологическая анатомия" to listOf("5","4","5","5","3","4","5","5"),
+                        "Фармакология" to listOf("4","5","4","5"),
+                        "Общая хирургия" to listOf("5","5","4","4","5","5"),
+                        "Патологическая физиология" to listOf("5","4","3","5"),
+                        "Лучевая диагностика" to listOf("4","5","5")
+                    ).flatMapIndexed { index, (name, values) ->
+                        values.chunked(2).mapIndexed { i, marks ->
+                            JournalDay(JournalKey(date.minusDays((i * 3 + index).toLong()), name.lowercase()), name, marks)
+                        }
+                    }
+                }) { GradesScreen(emptyList(), true) }
                 else DashboardScreen(null, emptyList(), emptyList(), {}, {}, {}, {})
             }
             if (show.value) Box(Modifier.fillMaxSize().background(Color(0xB2293036)), contentAlignment = Alignment.BottomCenter) {
@@ -98,14 +111,28 @@ class PreviewTest {
         } }
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
         capture("day")
-        ui.onNodeWithText("Месяц").performClick()
+        ui.onNodeWithText("30д").performClick()
+        ui.onNodeWithText(date.dayOfMonth.toString()).performClick()
+        ui.onNodeWithText("30д").assertIsSelected()
         capture("month")
-        ui.onNodeWithText("День").performClick()
+        ui.onNodeWithText("1д").performClick()
         ui.onNodeWithContentDescription("Светлая").performClick()
         capture("light")
         ui.runOnIdle { show.value = true }
         capture("details")
         ui.runOnIdle { show.value = false }
+        ui.onNodeWithText("Успеваемость").performClick()
+        ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
+        capture("grades")
+        ui.onNodeWithText("Патологическая анатомия").performClick()
+        ui.onNodeWithContentDescription("Свернуть").assertExists()
+        capture("expanded")
+        ui.onNodeWithText("Зачётка").performClick()
+        ui.onNodeWithText("Оценок пока нет").assertIsDisplayed()
+        ui.onNodeWithText("Журнал").performClick()
+        ui.onNodeWithContentDescription("Тёмная").performClick()
+        capture("gradesDark")
+        ui.onNodeWithContentDescription("Светлая").performClick()
         ui.onNode(hasText("Личный кабинет") and SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.Role,
             androidx.compose.ui.semantics.Role.Tab)).performClick()
@@ -119,8 +146,8 @@ class PreviewTest {
         ui.onNodeWithText("Фармакология").performClick()
         ui.onNodeWithContentDescription("Закрыть").assertExists()
         ui.onNodeWithContentDescription("Закрыть").performClick()
-        ui.onNodeWithContentDescription("Настройки расписания").performClick()
-        ui.onNodeWithText("Свернуть в стопку").performClick()
+        ui.onNodeWithContentDescription("Свернуть в стопку").performClick()
+        capture("stack")
         ui.onNodeWithContentDescription("Показать Фармакология", substring = true).performClick()
         ui.onNodeWithText("Фармакология").assertIsDisplayed()
         ui.onNodeWithText("Все занятия", substring = true).performClick()
