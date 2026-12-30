@@ -72,13 +72,21 @@ fun Directory(store: Timetable, home: String, initial: Boolean, dismiss: () -> U
     }
 }
 
+internal fun gradeTint(value: String): Color? = when (value.trim()) {
+    "5", "10" -> mint
+    "4", "8" -> Color(0xFFBADCF2)
+    "3", "6" -> honey
+    "2", "1" -> Color(0xFFFFB9AC)
+    else -> null
+}
+
 @Composable
-private fun ScoreBadge(value: String) {
-    Box(Modifier.defaultMinSize(minWidth = 34.dp, minHeight = 32.dp)
-        .background(scoreColor.copy(.12f), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center) {
-        Text(value, color = scoreColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    }
+internal fun GradeBadge(value: String, modifier: Modifier = Modifier) {
+    val fill = gradeTint(value)
+    Text(value, modifier.background(fill ?: MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+        .widthIn(min = 34.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 16.sp, lineHeight = 21.sp,
+        fontWeight = FontWeight.SemiBold, color = if (fill == null) ink else tagInk)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -86,12 +94,13 @@ private fun ScoreBadge(value: String) {
 private fun Mark(mark: ResultMark) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (mark.daily) Text("За день", Modifier.padding(vertical = 6.dp), color = muted)
-        mark.values.forEach { ScoreBadge(it) }
+        mark.values.forEach { GradeBadge(it) }
     }
 }
 
 @Composable
-internal fun ScoreList(mark: ResultMark, details: List<ScoreDetail>, start: String) {
+internal fun ScoreList(mark: ResultMark, details: List<ScoreDetail>, start: String,
+                       loading: Boolean = false, retry: (() -> Unit)? = null) {
     val exact = details.filter { it.start == start && it.start != "00:00" }
     val resolved = mark.daily && exact.isNotEmpty() && details.all { it.start.isNotBlank() && it.start != "00:00" }
     val items = when {
@@ -100,19 +109,27 @@ internal fun ScoreList(mark: ResultMark, details: List<ScoreDetail>, start: Stri
         else -> mark.values.map { ScoreDetail(it, "", "") }
     }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text(when {
-            mark.daily && !resolved -> "Оценки за день"
-            items.size == 1 -> "Оценка"
-            else -> "Оценки за занятие"
-        }, color = muted, style = MaterialTheme.typography.labelLarge)
+        if (mark.daily && !resolved) Note("Оценки за день")
+        Row(horizontalArrangement = gaps) {
+            Text("Оценка", Modifier.width(64.dp), color = muted, style = MaterialTheme.typography.labelLarge)
+            Text("Тема", Modifier.weight(1f), color = muted, style = MaterialTheme.typography.labelLarge)
+        }
         items.forEachIndexed { index, score ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gaps) {
-                ScoreBadge(score.value)
-                val label = score.topic.ifBlank {
-                    if (items.size > 1) "Запись № ${index + 1}" else ""
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gaps) {
+                Box(Modifier.width(64.dp)) { GradeBadge(score.value) }
+                Column(Modifier.weight(1f)) {
+                    when {
+                        loading -> CircularProgressIndicator(Modifier.size(20.dp)
+                            .semantics { contentDescription = "Загрузка темы" }, strokeWidth = 2.dp, color = accent)
+                        retry != null -> if (index == 0) {
+                            Note("Не удалось загрузить тему")
+                            TextButton(onClick = retry) { Text("Повторить") }
+                        }
+                        score.topic.isBlank() -> Note("Тема не указана")
+                        else -> Text(score.topic, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (mark.daily && !resolved && score.start.isNotBlank() && score.start != "00:00") Note(score.start)
                 }
-                if (label.isNotEmpty()) Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                if (mark.daily && !resolved && score.start.isNotBlank() && score.start != "00:00") Note(score.start)
             }
         }
     }
@@ -204,28 +221,16 @@ internal fun LessonDeck(rows: List<ScheduleEntry>, marks: Map<ScheduleEntry, Res
 private fun DeckMarks(mark: ResultMark) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (mark.daily) Text("За день", Modifier.padding(vertical = 4.dp), color = headerInk, fontSize = 13.sp)
-        mark.values.forEach {
-            Text(it, Modifier.background(Color.White.copy(.35f), RoundedCornerShape(9.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp), color = headerInk, fontWeight = FontWeight.SemiBold)
-        }
+        mark.values.forEach { GradeBadge(it) }
     }
 }
 
 @Composable
 private fun LessonTag(type: String, modifier: Modifier = Modifier) {
-    Text(type.ifBlank { "Занятие" }, modifier.background(honey, CircleShape)
+    val fill = if (type.trim().startsWith("лекц", ignoreCase = true)) Color(0xFFCDC4FA) else honey
+    Text(type.ifBlank { "Занятие" }, modifier.background(fill, CircleShape)
         .padding(horizontal = 11.dp, vertical = 5.dp), color = tagInk,
         style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun Initials(name: String, size: Dp = 28.dp) {
-    val initials = name.trim().split(" ").filter { it.isNotBlank() }
-        .take(2).joinToString("") { it.take(1) }.uppercase()
-    Box(Modifier.size(size).background(mint, CircleShape), contentAlignment = Alignment.Center) {
-        Text(initials, color = headerInk, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
-            lineHeight = 14.sp, maxLines = 1)
-    }
 }
 
 @Composable
@@ -246,8 +251,6 @@ fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> 
                 LessonTag(row.type)
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Initials(person, 26.dp)
-                    Spacer(Modifier.width(8.dp))
                     Text(person, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
             } else {
@@ -255,13 +258,8 @@ fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> 
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Box(Modifier.weight(1.15f, fill = false)) { LessonTag(row.type) }
                     if (person.isNotEmpty()) {
-                        Row(Modifier.weight(1f, fill = false).padding(start = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(person, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
-                                color = muted)
-                            Spacer(Modifier.width(6.dp))
-                            Initials(person, 26.dp)
-                        }
+                        Text(person, Modifier.weight(1f, fill = false).padding(start = 6.dp),
+                            style = MaterialTheme.typography.bodySmall, color = muted)
                     }
                 }
             }
@@ -273,15 +271,44 @@ fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LessonDetail(row: ScheduleEntry, mark: ResultMark?, store: Timetable, dismiss: () -> Unit) {
-    var details by remember(row, mark) { mutableStateOf(emptyList<ScoreDetail>()) }
-    LaunchedEffect(row, mark) {
+    LessonSheet(row, mark, dismiss) {
+        row to if (mark == null) emptyList() else store.details(row)
+    }
+}
+
+@Composable
+internal fun JournalLessonDetail(day: JournalDay, index: Int,
+                                load: suspend (JournalDay, Int) -> GradeLesson, dismiss: () -> Unit) {
+    val fallback = remember(day, index) {
+        ScheduleEntry(date = day.key.date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")),
+            dayOfWeek = "", time = "", type = "Журнал", discipline = day.title, address = "",
+            room = "", teacher = "", department = "", group = "")
+    }
+    val mark = ResultMark(listOf(day.values[index]), false)
+    LessonSheet(fallback, mark, dismiss) {
+        val info = load(day, index)
+        val start = info.score.start.takeUnless { it == "00:00" }.orEmpty()
+        val lesson = info.lesson ?: fallback.copy(time = start)
+        lesson to listOf(info.score)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LessonSheet(initial: ScheduleEntry, mark: ResultMark?, dismiss: () -> Unit,
+                        load: suspend () -> Pair<ScheduleEntry, List<ScoreDetail>>) {
+    var attempt by remember(initial, mark) { mutableStateOf(0) }
+    var data by remember(initial, mark) { mutableStateOf(initial to emptyList<ScoreDetail>()) }
+    var loading by remember(initial, mark, attempt) { mutableStateOf(mark != null) }
+    var failed by remember(initial, mark, attempt) { mutableStateOf(false) }
+    LaunchedEffect(initial, mark, attempt) {
         if (mark != null) {
-            try { details = store.details(row) }
+            try { data = load() }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* Monthly scores are still available. */ }
+            catch (_: Exception) { failed = true }
+            finally { loading = false }
         }
     }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -290,13 +317,14 @@ fun LessonDetail(row: ScheduleEntry, mark: ResultMark?, store: Timetable, dismis
         containerColor = panel, contentColor = ink, dragHandle = null, tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         scrimColor = Color(0xB2293036), windowInsets = WindowInsets.statusBars) {
-        LessonPanel(row, mark, details) { scope.launch { state.hide(); dismiss() } }
+        val retry: (() -> Unit)? = if (failed) ({ attempt++ }) else null
+        LessonPanel(data.first, mark, data.second, loading, retry) { scope.launch { state.hide(); dismiss() } }
     }
 }
 
 @Composable
-internal fun LessonPanel(row: ScheduleEntry, mark: ResultMark?, details: List<ScoreDetail>, dismiss: () -> Unit) {
-    var expanded by remember(row) { mutableStateOf(false) }
+internal fun LessonPanel(row: ScheduleEntry, mark: ResultMark?, details: List<ScoreDetail>,
+                         loading: Boolean = false, retry: (() -> Unit)? = null, dismiss: () -> Unit) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp).padding(top = 9.dp, bottom = 20.dp)) {
         Box(Modifier.align(Alignment.CenterHorizontally).size(39.dp, 4.dp).background(rule, CircleShape))
@@ -322,24 +350,11 @@ internal fun LessonPanel(row: ScheduleEntry, mark: ResultMark?, details: List<Sc
             }
         }
         if (row.teacher.isNotBlank()) PanelLine {
-            Initials(row.teacher, 34.dp)
+            Icon(Icons.Outlined.Person, "Преподаватель", Modifier.size(21.dp), tint = ink)
             Text(row.teacher, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text("ПРЕПОДАВАТЕЛЬ", fontSize = 9.sp, color = muted, letterSpacing = .3.sp)
         }
-        if (mark != null) PanelLine { ScoreList(mark, details, row.time.substringBefore(" - ")) }
-        val hasMore = row.group.isNotBlank()
-        AnimatedVisibility(visible = expanded && hasMore) {
-            PanelLine {
-                Icon(Icons.Outlined.AccountBox, null, Modifier.size(21.dp), tint = ink)
-                Text("Группа · " + row.group, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        Spacer(Modifier.height(13.dp))
-        Button(onClick = { if (hasMore && !expanded) expanded = true else dismiss() },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 55.dp), shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = if (night) mint else headerInk,
-                contentColor = if (night) headerInk else Color.White)) {
-            Text(if (hasMore && !expanded) "Подробнее" else "Готово", fontWeight = FontWeight.Medium)
+        if (mark != null) PanelLine {
+            ScoreList(mark, details, row.time.substringBefore(" - "), loading, retry)
         }
     }
 }

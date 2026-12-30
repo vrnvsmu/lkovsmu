@@ -10,6 +10,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.animation.core.*
+import kotlin.math.*
 
 internal val headerInk = Color(0xFF161617)
 internal val mint = Color(0xFF92C7B3)
@@ -53,10 +59,11 @@ fun VrngmuLkoTheme(content: @Composable () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("appearance", 0) }
     var mode by remember(prefs) { mutableStateOf(prefs.getString("theme", "system")?.takeIf { it == "light" || it == "dark" } ?: "system") }
+    val systemDark = isSystemInDarkTheme()
     val dim = when (mode) {
         "dark" -> true
         "light" -> false
-        else -> isSystemInDarkTheme()
+        else -> systemDark
     }
     val window = (context as? android.app.Activity)?.window
     SideEffect {
@@ -66,10 +73,60 @@ fun VrngmuLkoTheme(content: @Composable () -> Unit) {
             bars.isAppearanceLightNavigationBars = !dim
         }
     }
-    CompositionLocalProvider(LocalAppearance provides Appearance(mode) {
-        mode = it
-        prefs.edit().putString("theme", it).apply()
-    }) { AppColors(dim, content) }
+    val view = LocalView.current
+    var overlay by remember { mutableStateOf<ImageBitmap?>(null) }
+    val wave = remember(overlay) { Animatable(0f) }
+    LaunchedEffect(overlay) {
+        if (overlay != null) {
+            wave.animateTo(1f, tween(570, easing = FastOutSlowInEasing))
+            overlay = null
+        }
+    }
+    CompositionLocalProvider(LocalAppearance provides Appearance(mode) { next ->
+        val nextDark = next == "dark" || (next == "system" && systemDark)
+        if (nextDark != dim) overlay = captureTheme(view)
+        mode = next
+        prefs.edit().putString("theme", next).apply()
+    }) {
+        // Keep the live screen composed once so that state, focus and in-flight requests survive.
+        val old = overlay
+        Box(Modifier.fillMaxSize().then(if (old == null) Modifier else Modifier.drawWithContent {
+            drawContent()
+            val p = wave.value
+            val h = size.height
+            val w = size.width
+            val amplitude = min(w * .095f, 50.dp.toPx())
+            val y = (h + 2f * amplitude) * p - amplitude
+            val edge = Path().apply {
+                moveTo(0f, h)
+                for (i in 0..64) {
+                    val x = i / 64f
+                    lineTo(x * w, y + amplitude * sin((x * 1.08f - p * .72f) * 2f * PI.toFloat()))
+                }
+                lineTo(w, h)
+                close()
+            }
+            clipPath(edge) { drawImage(old, dstSize = IntSize(w.roundToInt(), h.roundToInt())) }
+        })) { AppColors(dim, content) }
+    }
+}
+
+// Temporary, in-memory frame only. Bound the allocation even on high resolution displays.
+private fun captureTheme(view: android.view.View): ImageBitmap? {
+    if (!view.isLaidOut || view.width == 0 || view.height == 0 ||
+        !android.animation.ValueAnimator.areAnimatorsEnabled()) return null
+    val scale = min(1f, 1900f / max(view.width, view.height))
+    return try {
+        val frame = android.graphics.Bitmap.createBitmap((view.width * scale).roundToInt(),
+            (view.height * scale).roundToInt(), android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(frame)
+        canvas.scale(scale, scale)
+        view.draw(canvas)
+        frame.asImageBitmap()
+    } catch (_: RuntimeException) {
+        // Hardware-only images cannot be rendered into a software canvas.
+        null
+    } catch (_: OutOfMemoryError) { null }
 }
 
 private data class Appearance(val mode: String, val select: (String) -> Unit)

@@ -113,7 +113,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
         }
         total
     }
+    var compactMode by rememberSaveable { mutableStateOf("День") }
     fun setMode(value: String) {
+        if (value == "Месяц" && mode != "Месяц") compactMode = mode
         monthDay = false
         mode = value
     }
@@ -154,10 +156,21 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
                     Row(Modifier.fillMaxWidth().background(headerInk, RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
                         .padding(start = 4.dp, end = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { move(-1) }) { Icon(Icons.Outlined.KeyboardArrowLeft, "Назад", tint = Color.White) }
-                        Box(Modifier.weight(1f).heightIn(min = 46.dp).clickable { setMode("Месяц") },
-                            contentAlignment = Alignment.Center) {
-                            Text(date.label("LLLL yyyy"), fontWeight = FontWeight.Medium, fontSize = 16.sp,
-                                color = Color.White, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        val full = mode == "Месяц"
+                        val action = if (full) "Свернуть календарь" else "Развернуть календарь"
+                        Row(Modifier.weight(1f).heightIn(min = 48.dp)
+                            .clickable(role = Role.Button, onClickLabel = action) {
+                                setMode(when {
+                                    !full -> "Месяц"
+                                    monthDay -> "День"
+                                    else -> compactMode
+                                })
+                            }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Text(date.label("LLLL yyyy"), Modifier.weight(1f, fill = false),
+                                fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White,
+                                lineHeight = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Icon(if (full) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                                action, Modifier.size(19.dp), tint = mint)
                         }
                         IconButton(onClick = { move(1) }) { Icon(Icons.Outlined.KeyboardArrowRight, "Вперёд", tint = Color.White) }
                         ScheduleModes(mode) { setMode(it) }

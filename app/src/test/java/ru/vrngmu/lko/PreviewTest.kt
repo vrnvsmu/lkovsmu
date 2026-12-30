@@ -71,7 +71,7 @@ class PreviewTest {
                     add("teachers", JsonArray().apply { add(listOf("Иванова-Воскресенская Екатерина Александровна","Петров И. Б.","Смирнова Е. А.")[i]) })
                 })
                 if ((d == date || d < date && day % 3 != 1) && i == 0) {
-                    grades[JournalKey(d,subject.lowercase())] = listOf("5")
+                    grades[JournalKey(d,subject.lowercase())] = listOf("10", "8")
                 }
             }
         }
@@ -89,7 +89,7 @@ class PreviewTest {
                 if (page == "schedule") ScheduleScreen(table, group, {})
                 else if (page == "progress") ProgressScreen(3, { p, _ ->
                     if (p != month) emptyList() else listOf(
-                        "Патологическая анатомия" to listOf("5","4","5","5","3","4","5","5"),
+                        "Патологическая анатомия" to listOf("10","8","6","5","3","4","5","5"),
                         "Фармакология" to listOf("4","5","4","5"),
                         "Общая хирургия" to listOf("5","5","4","4","5","5"),
                         "Патологическая физиология" to listOf("5","4","3","5"),
@@ -99,6 +99,8 @@ class PreviewTest {
                             JournalDay(JournalKey(date.minusDays((i * 3 + index).toLong()), name.lowercase()), name, marks)
                         }
                     }
+                }, { day, i ->
+                    GradeLesson(ScoreDetail(day.values[i], "Воспаление", "08:30"), sample)
                 }) {
                     fun grade(subject: String, value: String) = ru.vrngmu.lko.data.model.Grade(
                         disciplineName = subject, gradeValue = value, type = "Экзамен", date = "22.06.2026",
@@ -116,7 +118,9 @@ class PreviewTest {
             if (show.value) Box(Modifier.fillMaxSize().background(Color(0xB2293036)), contentAlignment = Alignment.BottomCenter) {
                 Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,
                     RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))) {
-                    LessonPanel(sample, ResultMark(listOf("5"), false), emptyList()) {}
+                    LessonPanel(sample, ResultMark(listOf("10", "8"), false), listOf(
+                        ScoreDetail("10", "Острое воспаление. Экссудативные реакции", "08:30"),
+                        ScoreDetail("8", "Хроническое воспаление", "08:30"))) {}
                 }
             }
         } }
@@ -126,10 +130,17 @@ class PreviewTest {
         ui.onNodeWithText(date.dayOfMonth.toString()).performClick()
         ui.onNodeWithText("30д").assertIsSelected()
         capture("month")
-        ui.onNodeWithText("1д").performClick()
+        ui.onNodeWithContentDescription("Свернуть календарь").performClick()
+        ui.mainClock.autoAdvance = false
         ui.onNodeWithContentDescription("Светлая").performClick()
+        ui.mainClock.advanceTimeBy(235)
+        capture("wave")
+        ui.mainClock.autoAdvance = true
         capture("light")
         ui.runOnIdle { show.value = true }
+        ui.onNodeWithText("Подробнее").assertDoesNotExist()
+        ui.onNodeWithText("ПРЕПОДАВАТЕЛЬ").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Преподаватель").assertExists()
         capture("details")
         ui.runOnIdle { show.value = false }
         ui.onNodeWithText("Успеваемость").performClick()

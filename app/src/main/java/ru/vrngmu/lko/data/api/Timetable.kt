@@ -9,6 +9,21 @@ data class PageKey(val teacher: Boolean, val id: String, val month: YearMonth)
 
 internal data class JournalDay(val key: JournalKey, val title: String, val values: List<String>)
 
+internal data class GradeLesson(val score: ScoreDetail, val lesson: ScheduleEntry?)
+
+internal fun selectGrade(day: JournalDay, index: Int, scores: List<ScoreDetail>,
+                         entries: List<ScheduleEntry>): GradeLesson {
+    // The order of marks is the journal's event order, even for equal scores.
+    // Never choose a different occurrence by matching its numerical value alone.
+    val score = if (scores.map { it.value } == day.values) scores[index]
+        else ScoreDetail(day.values[index], "", "")
+    val lessons = entries.filter { it.journalKey() == day.key }
+    val start = score.start.takeUnless { it.isBlank() || it == "00:00" }
+    val row = if (start == null) lessons.singleOrNull()
+        else lessons.singleOrNull { it.time.substringBefore(" - ").trim().padStart(5, '0') == start }
+    return GradeLesson(score, row)
+}
+
 internal fun journalDays(period: YearMonth, rows: Map<JournalKey, List<String>>,
                          subjects: Map<JournalKey, com.google.gson.JsonObject>): List<JournalDay> =
     rows.mapNotNull { (key, marks) ->
@@ -162,12 +177,31 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
     private val subjects = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
     private val topics = mutableMapOf<JournalKey, List<ScoreDetail>>()
 
-    suspend fun details(row: ScheduleEntry): List<ScoreDetail> {
-        val key = row.journalKey() ?: return emptyList()
+    suspend fun details(row: ScheduleEntry): List<ScoreDetail> =
+        row.journalKey()?.let { detailsFor(it) }.orEmpty()
+
+    internal suspend fun gradeLesson(day: JournalDay, index: Int, group: String): GradeLesson {
+        val scores = detailsFor(day.key)
+        val rows = cache[PageKey(false, group, YearMonth.from(day.key.date))].orEmpty()
+        return selectGrade(day, index, scores, rows)
+    }
+
+    // Only keep the last opened historical month in full, separate from the schedule's cache.
+    private var archive = emptyMap<JournalKey, com.google.gson.JsonObject>()
+
+    private suspend fun detailsFor(key: JournalKey): List<ScoreDetail> {
         topics[key]?.let { return it }
-        val subject = subjects[key] ?: return emptyList()
+        val period = YearMonth.from(key.date)
+        val subject = subjects[key] ?: archive[key] ?: withContext(Dispatchers.IO) {
+            val names = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
+            journalRows(client.journal(period), names)
+            names.filterKeys { YearMonth.from(it.date) == period }
+        }.also { archive = it }[key] ?: return emptyList()
         val result = scoreDetails(subject, key.date, client.lessonDetails(subject, key.date))
-        if (subjects[key] === subject) topics[key] = result
+        if (result.any { it.topic.isNotBlank() } && (subjects[key] === subject || archive[key] === subject)) {
+            if (topics.size >= 256) topics.remove(topics.keys.first())
+            topics[key] = result
+        }
         return result
     }
 
@@ -204,6 +238,10 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
             val names = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
             journalDays(period, journalRows(client.journal(period), names), names)
         }
+        // Do not reuse stale lesson identifiers after an update in the journal.
+        clearMonth(period)
+        journals.remove(period)
+        if (archive.keys.any { YearMonth.from(it.date) == period }) archive = emptyMap()
         return saveHistory(period, days)
     }
 

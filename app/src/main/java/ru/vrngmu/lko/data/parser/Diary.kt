@@ -78,7 +78,7 @@ internal fun ScheduleEntry.journalKey() = localDate()?.let { key(it, discipline)
 
 internal fun scoreDetails(subject: JsonObject, date: LocalDate, details: JsonArray): List<ScoreDetail> {
     val topics = details.map { it.asJsonObject }.filter { it.text("start_date").take(10) == date.toString() }
-        .associateBy { it.text("id") }
+        .filter { it.text("id").isNotBlank() }.associateBy { it.text("id") }
     val events = subject.getAsJsonObject("items").getAsJsonArray(date.toString())
     return events.flatMap { event ->
         val item = event.asJsonObject
