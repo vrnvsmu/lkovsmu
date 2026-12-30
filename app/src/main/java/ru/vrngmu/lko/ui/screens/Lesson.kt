@@ -141,8 +141,7 @@ private fun LessonLabels(row: ScheduleEntry, teacher: Boolean, featured: Boolean
                 .padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Person, null, Modifier.size(15.dp), tint = tint)
                 Spacer(Modifier.width(4.dp))
-                Text(person, fontSize = 13.sp, lineHeight = 17.sp, color = tint,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(person, fontSize = 13.sp, lineHeight = 17.sp, color = tint)
             }
         }
     }
@@ -243,16 +242,26 @@ fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> 
             }
             Text(row.discipline, Modifier.padding(top = 8.dp, bottom = 15.dp),
                 fontSize = 18.sp, lineHeight = 23.sp, letterSpacing = (-.3).sp, fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Box(Modifier.weight(1.25f, fill = false)) { LessonTag(row.type) }
-                if (person.isNotEmpty()) {
-                    Row(Modifier.weight(1f, fill = false).padding(start = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                        Text(person, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
-                            color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.width(6.dp))
-                        Initials(person, 26.dp)
+            if (person.length > 19 || ',' in person) {
+                LessonTag(row.type)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Initials(person, 26.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(person, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = muted)
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Box(Modifier.weight(1.15f, fill = false)) { LessonTag(row.type) }
+                    if (person.isNotEmpty()) {
+                        Row(Modifier.weight(1f, fill = false).padding(start = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(person, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
+                                color = muted)
+                            Spacer(Modifier.width(6.dp))
+                            Initials(person, 26.dp)
+                        }
                     }
                 }
             }

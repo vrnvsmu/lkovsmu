@@ -40,7 +40,8 @@ fun LoginScreen(
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var keep by rememberSaveable { mutableStateOf(false) }
+    var keep by rememberSaveable { mutableStateOf(true) }
+    var alerts by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     LaunchedEffect(uiState) {
@@ -57,7 +58,7 @@ fun LoginScreen(
     fun submit() {
         if (!enabled) return
         focus.clearFocus()
-        onLoginClick(email.trim(), password, keep, keep)
+        onLoginClick(email.trim(), password, keep, keep && alerts)
         password = ""
     }
 
@@ -97,7 +98,18 @@ fun LoginScreen(
                             Text("Запомнить меня", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (keep) {
-                            Note("Пароль сохранится на устройстве в зашифрованном виде. Уведомления об оценках можно отключить в профиле.")
+                            Note("Пароль сохранится на этом устройстве в зашифрованном виде.")
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(alerts, role = Role.Checkbox, onValueChange = { alerts = it }),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(alerts, onCheckedChange = null)
+                                Spacer(Modifier.width(10.dp))
+                                Text("Уведомления об оценках", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        if (ready?.http == true) {
+                            Note("Портал доступен по HTTP. Соединение не защищено.")
                             Spacer(Modifier.height(12.dp))
                         }
                         if (message != null) {

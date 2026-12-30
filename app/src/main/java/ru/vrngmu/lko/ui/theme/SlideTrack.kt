@@ -27,7 +27,7 @@ import kotlin.math.*
 @Composable
 internal fun SlideTrack(
     count: Int, index: Int, modifier: Modifier, compact: Boolean = false,
-    select: (Int) -> Unit, cell: @Composable (Int, Boolean) -> Unit
+    select: (Int) -> Unit, valid: IntRange = 0 until count, cell: @Composable (Int, Boolean) -> Unit
 ) {
     val commit by rememberUpdatedState(select)
     val haptic = LocalHapticFeedback.current
@@ -43,7 +43,7 @@ internal fun SlideTrack(
     }
     val fill = selectionBrush
     val shape = RoundedCornerShape(50)
-    Box(modifier.selectableGroup().pointerInput(count) {
+    Box(modifier.selectableGroup().pointerInput(count, valid) {
         fun track(x: Float) {
             val next = (x * count / size.width - .5f).coerceIn(0f, count - 1f)
             if (next.roundToInt() != currentPreview) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -53,7 +53,7 @@ internal fun SlideTrack(
             onDragStart = { track(it.x) },
             onDragCancel = { drag = null },
             onDragEnd = {
-                val picked = drag?.roundToInt()
+                val picked = drag?.roundToInt()?.takeIf { it in valid }
                 drag = null
                 if (picked != null) commit(picked)
             }
@@ -69,7 +69,11 @@ internal fun SlideTrack(
         }
         Row(Modifier.fillMaxWidth()) {
             repeat(count) { i ->
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
+                if (i !in valid) {
+                    Spacer(Modifier.weight(1f))
+                    return@repeat
+                }
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(if (compact) shape else RoundedCornerShape(10.dp))
                     .selectable(preview == i, role = Role.RadioButton) { commit(i) },
                     contentAlignment = Alignment.Center) { cell(i, preview == i) }
             }

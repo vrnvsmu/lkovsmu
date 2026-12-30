@@ -18,10 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.*
 import ru.vrngmu.lko.data.model.*
 import ru.vrngmu.lko.ui.theme.*
@@ -36,6 +34,7 @@ import ru.vrngmu.lko.data.parser.*
 private val ru = Locale("ru")
 private fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern, ru)).replaceFirstChar { it.uppercase() }
 private val modes = listOf("День", "Неделя", "Месяц")
+private val modeLabels = listOf("1д", "7д", "30д")
 
 @Composable
 fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
@@ -49,8 +48,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
     val target = DirectoryItem(id, title, teacher = teacher)
     var picker by remember { mutableStateOf(false) }
     var stacked by rememberSaveable { mutableStateOf(false) }
-    var tools by remember { mutableStateOf(false) }
-    var filters by rememberSaveable { mutableStateOf(false) }
+    var monthDay by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("Все") }
     var refresh by remember { mutableStateOf(0) }
@@ -97,13 +95,30 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
         finally { loading = false; checkingMarks = false }
     }
     val types = remember(entries) { listOf("Все") + entries.map { it.type }.filter(String::isNotBlank).distinct() }
-    val days = remember(entries, query, type, filters, periods) {
+    val selectedType = type.takeIf { it in types } ?: "Все"
+    val days = remember(entries, query, selectedType, periods) {
         periods.flatMap { period ->
-            scheduleDays(entries, "", period, if (filters && type in types) type else "Все",
-                if (filters) query else "").values.flatten()
+            scheduleDays(entries, "", period, selectedType, query).values.flatten()
         }.groupBy { it.localDate() }
     }
+    val revision by store.cacheRevision.collectAsState()
+    val counts = remember(days, revision, target, mode, monday, month, selectedType, query) {
+        val total = days.mapValues { it.value.size }.toMutableMap()
+        if (mode == "День") {
+            val other = listOf(YearMonth.from(monday), YearMonth.from(monday.plusDays(6))).firstOrNull { it != month }
+            if (other != null) {
+                val adjacent = scheduleDays(store.cached(target, other), "", other, selectedType, query)
+                total.putAll(adjacent.values.flatten().groupingBy { it.localDate() }.eachCount())
+            }
+        }
+        total
+    }
+    fun setMode(value: String) {
+        monthDay = false
+        mode = value
+    }
     fun move(step: Long) {
+        monthDay = false
         epoch = when (mode) {
             "День" -> date.plusDays(step)
             "Неделя" -> date.plusWeeks(step)
@@ -115,7 +130,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
     LaunchedEffect(todayRequests) {
         todayRequests.collect {
             epoch = LocalDate.now(ZoneId.of("Europe/Moscow")).toEpochDay()
-            mode = "День"
+            setMode("День")
             list.scrollToItem(0)
         }
     }
@@ -131,58 +146,69 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
     LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
     // Dispose the previous lazy layout when switching between month, list and deck.
     // The scroll state lives outside this group and is still restored across tab changes.
-    key(mode, stacked) {
+    key(mode, stacked, monthDay) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item {
                 Column {
-                    Row(Modifier.fillMaxWidth().background(headerInk, RoundedCornerShape(bottomStart = 9.dp, bottomEnd = 9.dp))
-                        .padding(start = 19.dp, end = 5.dp, top = 7.dp, bottom = 13.dp),
+                    Row(Modifier.fillMaxWidth().background(headerInk, RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+                        .padding(start = 4.dp, end = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { move(-1) }) { Icon(Icons.Outlined.KeyboardArrowLeft, "Назад", tint = Color.White) }
+                        Box(Modifier.weight(1f).heightIn(min = 46.dp).clickable { setMode("Месяц") },
+                            contentAlignment = Alignment.Center) {
+                            Text(date.label("LLLL yyyy"), fontWeight = FontWeight.Medium, fontSize = 16.sp,
+                                color = Color.White, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                        IconButton(onClick = { move(1) }) { Icon(Icons.Outlined.KeyboardArrowRight, "Вперёд", tint = Color.White) }
+                        ScheduleModes(mode) { setMode(it) }
+                    }
+                    if (!own && title.isNotBlank()) {
+                        Row(Modifier.fillMaxWidth().clickable { picker = true }.padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                            Icon(Icons.Outlined.KeyboardArrowDown, null, tint = muted)
+                        }
+                    }
+                    Box(swipe.fillMaxWidth().padding(horizontal = 11.dp).padding(top = 11.dp)) {
+                        val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
+                        CalendarGrid(date, today, mode == "Месяц", counts.keys, graded, counts) { picked ->
+                            epoch = picked.toEpochDay()
+                            if (mode == "Месяц") monthDay = true else setMode("День")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clickable { picker = true }.padding(vertical = 5.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Расписание", Modifier.weight(1f, fill = false), color = Color.White,
-                                    fontSize = 27.sp, lineHeight = 32.sp, letterSpacing = (-.9).sp,
-                                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Icon(Icons.Outlined.KeyboardArrowDown, "Выбрать расписание",
-                                    Modifier.size(19.dp), tint = Color.LightGray)
+                        Box(Modifier.weight(1f)) {
+                            Field(query, "Поиск по расписанию", { query = it })
+                        }
+                        IconButton(onClick = { picker = true }) {
+                            Icon(Icons.Outlined.AccountBox, "Группа или преподаватель", tint = if (own) muted else accent)
+                        }
+                        IconButton(onClick = { force = true; refresh++ }) {
+                            Icon(Icons.Outlined.Refresh, "Обновить", tint = muted)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Options(types, selectedType) { type = it } }
+                        if (mode == "День") {
+                            IconButton(onClick = { stacked = !stacked }) {
+                                if (stacked) Icon(Icons.Outlined.List, "Показать списком", tint = accent)
+                                else Icon(Icons.Outlined.DateRange, "Свернуть в стопку", tint = muted)
                             }
-                            if (!own && title.isNotBlank()) Text(title, color = honey, fontSize = 12.sp,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        ScheduleModes(mode) { mode = it }
-                        IconButton(onClick = { tools = true }) {
-                            Icon(Icons.Outlined.MoreVert, "Настройки расписания", tint = if (filters || stacked) mint else Color.White)
-                        }
+                        } else Spacer(Modifier.width(8.dp))
                     }
                     if (mode != "День" || date != today) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(date.label("LLLL yyyy"), Modifier.weight(1f).clickable { mode = "Месяц" },
-                                fontWeight = FontWeight.Medium)
-                            TextButton(onClick = { epoch = today.toEpochDay(); mode = "День" }) { Text("Сегодня") }
-                        }
-                    } else Spacer(Modifier.height(15.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(24.dp).height(66.dp).clickable { move(-1) }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.KeyboardArrowLeft, "Назад", Modifier.size(18.dp), tint = muted)
-                        }
-                        Box(swipe.weight(1f)) {
-                            val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
-                            CalendarGrid(date, today, mode == "Месяц", days.keys, graded,
-                                counts = days.mapValues { it.value.size }) {
-                                epoch = it.toEpochDay()
-                                mode = "День"
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (mode == "Месяц" && monthDay) {
+                                TextButton(onClick = { monthDay = false }) { Text("Весь месяц") }
                             }
-                        }
-                        Box(Modifier.width(24.dp).height(66.dp).clickable { move(1) }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.KeyboardArrowRight, "Вперёд", Modifier.size(18.dp), tint = muted)
-                        }
-                    }
-                    AnimatedVisibility(visible = filters) {
-                        Column(Modifier.padding(horizontal = 15.dp, vertical = 10.dp), verticalArrangement = gaps) {
-                            Field(query, "Предмет, аудитория, группа", { query = it })
-                            Options(types, if (type in types) type else "Все") { type = it }
-                            TextButton(onClick = { filters = false; type = "Все"; query = "" }) { Text("Убрать фильтры") }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = {
+                                epoch = today.toEpochDay()
+                                if (mode == "Месяц") monthDay = true else setMode("День")
+                            }) { Text("Сегодня") }
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(2.dp)) {
@@ -198,12 +224,22 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
                 val dates = when (mode) {
                     "День" -> listOf(date)
                     "Неделя" -> (0L..6L).map { monday.plusDays(it) }
-                    else -> (1..month.lengthOfMonth()).map { month.atDay(it) }
+                    else -> if (monthDay) listOf(date) else (1..month.lengthOfMonth()).map { month.atDay(it) }
                 }.filter { !days[it].isNullOrEmpty() }
                 if (dates.isEmpty()) item {
-                    InfoRow(if (filters) "По этим фильтрам занятий нет" else "Занятий нет",
-                        if (mode == "День") "Смотреть неделю" else "Следующий период", Icons.Outlined.DateRange) {
-                        if (mode == "День") mode = "Неделя" else move(1)
+                    val filtered = selectedType != "Все" || query.isNotBlank()
+                    val single = mode == "Месяц" && monthDay
+                    Box(Modifier.padding(horizontal = 14.dp)) {
+                        val message = when {
+                            filtered -> "По этим фильтрам занятий нет"
+                            single -> date.label("d MMMM") + " · занятий нет"
+                            else -> "Занятий нет"
+                        }
+                        if (single) InfoRow(message, icon = Icons.Outlined.DateRange)
+                        else InfoRow(message, if (mode == "День") "Смотреть неделю" else "Следующий период",
+                            Icons.Outlined.DateRange) {
+                            if (mode == "День") setMode("Неделя") else move(1)
+                        }
                     }
                 }
                 dates.forEach { day ->
@@ -215,7 +251,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
                     if (mode == "День" && stacked) {
                         item {
                             Box(swipe.fillMaxWidth().padding(horizontal = 15.dp)) {
-                                key(day, target, type, query, filters) {
+                                key(day, target, type, query) {
                                     LessonDeck(lessons, marks, teacher) { detail = it }
                                 }
                             }
@@ -239,32 +275,11 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
             }
         }
     }
-    if (tools) Detail("Расписание", { tools = false }) {
-        InfoRow(title.ifBlank { "Выбрать расписание" }, "Группа или преподаватель", Icons.Outlined.Search) {
-            tools = false
-            picker = true
-        }
-        InfoRow("Фильтры", if (filters) "Скрыть" else "Предмет, аудитория или тип занятия", Icons.Outlined.List) {
-            tools = false
-            filters = !filters
-        }
-        InfoRow("Обновить", "Расписание и оценки", Icons.Outlined.Refresh) {
-            tools = false
-            force = true
-            refresh++
-        }
-        InfoRow(if (stacked) "Показать списком" else "Свернуть в стопку",
-            "Занятия за выбранный день", Icons.Outlined.DateRange) {
-            tools = false
-            mode = "День"
-            stacked = !stacked
-        }
-    }
     if (picker) Directory(store, home, teacher, { picker = false }, logout) {
         id = it.id
         title = it.title
         teacher = it.teacher
-        filters = false
+        monthDay = false
         type = "Все"
         query = ""
         picker = false
@@ -276,49 +291,49 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit) {
 internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy: Set<LocalDate?>,
                          graded: Set<LocalDate?>, counts: Map<LocalDate?, Int> = emptyMap(),
                          choose: (LocalDate) -> Unit) {
-    val start = (if (full) date.withDayOfMonth(1) else date).with(DayOfWeek.MONDAY)
-    val weeks = if (full) (date.lengthOfMonth() + date.withDayOfMonth(1).dayOfWeek.value + 5) / 7 else 1
+    val month = YearMonth.from(date)
+    val start = (if (full) month.atDay(1) else date).with(DayOfWeek.MONDAY)
+    val offset = if (full) month.atDay(1).dayOfWeek.value - 1 else 0
+    val length = if (full) month.lengthOfMonth() else 7
+    val weeks = (offset + length + 6) / 7
     Column(Modifier.fillMaxWidth().animateContentSize(spring(.88f, 420f))) {
+        Row(Modifier.padding(bottom = 3.dp)) {
+            listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС").forEach { label ->
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(label, color = muted, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
         repeat(weeks) { week ->
             val first = start.plusDays(week * 7L)
             val index = (date.toEpochDay() - first.toEpochDay()).toInt().takeIf { it in 0..6 } ?: -1
+            val valid = maxOf(0, offset - week * 7) until minOf(7, offset + length - week * 7)
             key(first) {
-                SlideTrack(7, index, Modifier.fillMaxWidth(), select = { choose(first.plusDays(it.toLong())) }) { i, selected ->
+                SlideTrack(7, index, Modifier.fillMaxWidth(), valid = valid,
+                    select = { choose(first.plusDays(it.toLong())) }) { i, selected ->
                     val d = first.plusDays(i.toLong())
-                    val outside = full && d.month != date.month
                     val marked = d in graded
                     val count = counts[d] ?: if (d in busy) 1 else 0
-                    val color = if (outside) muted.copy(.65f) else ink
-                    val tile = if (night) Color(0xFF1E2024) else Color(0xFFEEF0F4)
-                    Column(Modifier.fillMaxWidth().padding(2.dp).background(tile, RoundedCornerShape(10.dp))
+                    val tile = if (night) Color(0xFF1E2024) else Color(0xFFEBEEF3)
+                    val shape = RoundedCornerShape(12.dp)
+                    Box(Modifier.fillMaxWidth().padding(2.dp).heightIn(min = if (full) 44.dp else 51.dp)
+                        .background(if (selected) mint else tile, shape)
+                        .then(if (!selected && d == today) Modifier.border(1.dp, accent, shape) else Modifier)
                         .semantics {
-                            stateDescription = d.label("d MMMM") + (if (count > 0) ", занятий: $count" else "") +
+                            stateDescription = d.label("d MMMM") + ", занятий: $count" +
                                 (if (marked) ", есть оценка" else "")
-                        }.padding(top = 5.dp, bottom = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Box(Modifier.padding(top = 3.dp).size(34.dp)
-                                .background(if (selected) panel else Color.Transparent, CircleShape),
-                                contentAlignment = Alignment.Center) {
-                                Text(d.dayOfMonth.toString(), color = color, fontSize = 16.sp,
-                                    fontWeight = if (selected || d == today) FontWeight.Bold else FontWeight.Medium)
-                            }
-                            if (selected && count > 0) {
-                                Box(Modifier.align(Alignment.TopEnd).clearAndSetSemantics {}
-                                    .defaultMinSize(16.dp, 16.dp).background(mint, CircleShape),
-                                    contentAlignment = Alignment.Center) {
-                                    Text(count.toString(), color = headerInk, fontSize = 10.sp, lineHeight = 12.sp,
-                                        fontWeight = FontWeight.Bold)
-                                }
-                            } else if (count > 0 || marked) {
-                                Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(5.dp)
-                                    .background(if (marked) scoreColor else muted.copy(.45f), CircleShape))
-                            }
+                        }, contentAlignment = Alignment.Center) {
+                        Text(d.dayOfMonth.toString(), Modifier.padding(top = 6.dp, bottom = 3.dp),
+                            color = if (selected) headerInk else ink, fontSize = 16.sp, lineHeight = 20.sp,
+                            fontWeight = if (selected || d == today) FontWeight.Bold else FontWeight.Medium)
+                        if (count > 0) {
+                            Text(count.toString(), Modifier.align(Alignment.TopEnd).clearAndSetSemantics {}
+                                .padding(end = 4.dp, top = 1.dp),
+                                color = if (selected) Color(0xFF204637) else accent, fontSize = 10.sp,
+                                lineHeight = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Text(d.label("EEE").trimEnd('.').uppercase(ru), color = color, fontSize = 10.sp,
-                            lineHeight = 14.sp, fontWeight = FontWeight.Medium)
-                        Box(Modifier.padding(top = 3.dp).size(10.dp, 2.dp)
-                            .background(if (marked) scoreColor else Color.Transparent, CircleShape))
+                        if (marked) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                            .size(12.dp, 2.dp).background(if (selected) headerInk else scoreColor, CircleShape))
                     }
                 }
             }
@@ -341,22 +356,13 @@ private fun ScheduleModes(mode: String, onMode: (String) -> Unit) {
         modes.forEachIndexed { i, label ->
             val selected = (drag ?: index) == i
             val tint = if (selected) headerInk else Color(0xFFD4D5D8)
-            Box(Modifier.size(35.dp).clip(CircleShape)
+            Box(Modifier.widthIn(min = 43.dp).heightIn(min = 39.dp).clip(CircleShape)
                 .background(if (selected) Color.White else Color.Transparent)
                 .selectable(selected, role = Role.Tab) { onMode(label) }
-                .semantics { text = AnnotatedString(label) }, contentAlignment = Alignment.Center) {
-                when (i) {
-                    0 -> Icon(Icons.Outlined.List, null, Modifier.size(20.dp), tint = tint)
-                    1 -> Canvas(Modifier.size(17.dp)) {
-                        val w = size.width
-                        repeat(3) { k ->
-                            drawRoundRect(tint, androidx.compose.ui.geometry.Offset(k * w * .37f, w * .09f),
-                                androidx.compose.ui.geometry.Size(w * .24f, w * .82f),
-                                androidx.compose.ui.geometry.CornerRadius(w * .07f))
-                        }
-                    }
-                    else -> Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp), tint = tint)
-                }
+                .semantics { contentDescription = label }.padding(horizontal = 6.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center) {
+                Text(modeLabels[i], color = tint, fontSize = 14.sp, lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold)
             }
         }
     }
