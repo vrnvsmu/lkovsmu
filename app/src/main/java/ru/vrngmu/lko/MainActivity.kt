@@ -125,7 +125,10 @@ class MainActivity : ComponentActivity() {
                         }
 
                         "progress" -> {
-                            ProgressScreen(userProfile?.course ?: 0, viewModel.timetable::gradeMonth) {
+                            ProgressScreen(userProfile?.course ?: 0, viewModel.timetable::gradeMonth,
+                                loadLesson = { day, index ->
+                                    viewModel.timetable.gradeLesson(day, index, userProfile?.group.orEmpty())
+                                }) {
                                 LaunchedEffect(Unit) { viewModel.loadSection("grades") }
                                 SectionContent(sections["grades"], "Зачётная книжка", { viewModel.loadSection("grades", true) }) {
                                     GradesScreen(semesterGrades, showAll = true) { viewModel.loadSection("grades", true) }

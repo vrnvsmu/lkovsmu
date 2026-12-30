@@ -101,4 +101,23 @@ class TimetableTest {
         val scores = scoreDetails(subjects.values.single(), rows.keys.single().date, details)
         assertEquals(listOf("5" to "Итоговое занятие","10" to "Тема 13"), scores.map { it.value to it.topic })
     }
+
+    @Test fun gradeEquivalentsHaveIdenticalColors() {
+        val colors = listOf("3", "4", "5").map { ru.vrngmu.lko.ui.screens.gradeTint(it) }
+        assertEquals(3, colors.filterNotNull().distinct().size)
+        assertEquals(colors, listOf("6", "8", "10").map { ru.vrngmu.lko.ui.screens.gradeTint(it) })
+        assertNull(ru.vrngmu.lko.ui.screens.gradeTint("+6"))
+    }
+
+    @Test fun repeatedScoresUseTheirOwnTimeAndSubject() {
+        val row = LkoParser.parseScheduleEvents(JsonParser.parseString("[$event]")).single()
+        val day = JournalDay(row.journalKey()!!, row.discipline, listOf("10", "10"))
+        val scores = listOf(ScoreDetail("10", "Первая тема", "08:30"), ScoreDetail("10", "Вторая тема", "10:20"))
+        val rows = listOf(row.copy(time = "10:20 - 11:55"), row.copy(time = "08:30 - 10:05"))
+        val pick = selectGrade(day, 1, scores, rows)
+        assertEquals("Вторая тема", pick.score.topic)
+        assertEquals(rows[0], pick.lesson)
+        assertNull(selectGrade(day, 0, emptyList(), rows).lesson)
+        assertEquals("", selectGrade(day, 0, scores.drop(1), rows).score.topic)
+    }
 }

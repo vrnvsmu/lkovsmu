@@ -224,7 +224,7 @@ class NavigationTest {
                     val key = ru.vrngmu.lko.data.parser.JournalKey(month.atDay(1), "хирургия")
                     listOf(JournalDay(key, "Хирургия", listOf("5", "4")))
                 } else emptyList()
-            }) { Text("Книжка") }
+            }, { _, _ -> error("No grade selected") }) { Text("Книжка") }
         } }
         ui.onAllNodesWithText("5", useUnmergedTree = true).assertCountEquals(1)
         ui.onNodeWithText("Все годы").performClick()
@@ -236,5 +236,50 @@ class NavigationTest {
         tab("Журнал").performClick()
         ui.onNodeWithContentDescription("Свернуть").assertExists()
         ui.onAllNodesWithText("5", useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    @Test fun calendarChevronRestoresWeekOrChosenDay() {
+        val table = Timetable(LkoNetworkClient())
+        ui.setContent { VrngmuLkoTheme { ScheduleScreen(table, "", {}) } }
+        tab("7д").performClick()
+        ui.onNodeWithContentDescription("Развернуть календарь").performClick()
+        tab("30д").assertIsSelected()
+        ui.onNodeWithContentDescription("Свернуть календарь").performClick()
+        tab("7д").assertIsSelected()
+        ui.onNodeWithContentDescription("Развернуть календарь").performClick()
+        ui.onNodeWithText("17").performClick()
+        tab("30д").assertIsSelected()
+        ui.onNodeWithContentDescription("Свернуть календарь").performClick()
+        tab("1д").assertIsSelected()
+        ui.onNodeWithText("17").assertIsSelected()
+    }
+
+    @Test fun journalOpensTheTappedGradeAndHandlesRetry() {
+        val now = java.time.YearMonth.now(ZoneId.of("Europe/Moscow"))
+        val key = ru.vrngmu.lko.data.parser.JournalKey(now.atDay(1), "хирургия")
+        val day = JournalDay(key, "Хирургия", listOf("8", "8"))
+        var requests = 0
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        ui.setContent { VrngmuLkoTheme {
+            ProgressScreen(1, { p, _ -> if (p == now) listOf(day) else emptyList() },
+                { item, i ->
+                    gate.await()
+                    if (++requests == 1) throw java.io.IOException()
+                    GradeLesson(ru.vrngmu.lko.data.parser.ScoreDetail(item.values[i], "Тема " + (i + 1), "12:15"), null)
+                }) { Text("Книжка") }
+        } }
+        ui.onNodeWithContentDescription("запись 2", substring = true).performClick()
+        ui.onNodeWithText("Оценка").assertExists()
+        ui.onNodeWithText("Тема").assertExists()
+        ui.onNodeWithContentDescription("Загрузка темы").assertExists()
+        ui.runOnIdle { gate.complete(Unit) }
+        ui.onNodeWithText("Повторить").performClick()
+        ui.onNodeWithText("Тема 2").assertExists()
+        ui.onNodeWithContentDescription("Загрузка темы").assertDoesNotExist()
+        ui.onNodeWithText("Подробнее").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Закрыть").performClick()
+        ui.onNodeWithText("Хирургия").performClick()
+        ui.onNodeWithContentDescription("запись 1", substring = true).performClick()
+        ui.onNodeWithText("Тема 1").assertExists()
     }
 }

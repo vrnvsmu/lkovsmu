@@ -25,6 +25,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import ru.vrngmu.lko.data.api.JournalDay
+import ru.vrngmu.lko.data.api.GradeLesson
 import ru.vrngmu.lko.data.api.SessionExpired
 import ru.vrngmu.lko.ui.theme.*
 
@@ -40,22 +41,28 @@ internal fun journalPeriods(now: YearMonth, startYear: Int, throughYear: Int): L
 
 @Composable
 internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> List<JournalDay>,
+                            loadLesson: suspend (JournalDay, Int) -> GradeLesson,
                             book: @Composable () -> Unit) {
     var page by rememberSaveable { mutableStateOf(0) }
     val pages = rememberSaveableStateHolder()
+    var picked by remember { mutableStateOf<Pair<JournalDay, Int>?>(null) }
+    picked?.let { (day, index) ->
+        JournalLessonDetail(day, index, loadLesson) { picked = null }
+    }
     Column(Modifier.fillMaxSize()) {
         LensBar(listOf("Журнал", "Зачётка"), page,
             Modifier.padding(start = 15.dp, end = 15.dp, top = 14.dp)) { page = it }
         Box(Modifier.weight(1f)) {
             pages.SaveableStateProvider(page) {
-                if (page == 0) StudentJournal(course, load) else book()
+                if (page == 0) StudentJournal(course, load, { day, index -> picked = day to index }) else book()
             }
         }
     }
 }
 
 @Composable
-private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> List<JournalDay>) {
+private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> List<JournalDay>,
+                           open: (JournalDay, Int) -> Unit) {
     val now = YearMonth.now(ZoneId.of("Europe/Moscow"))
     val current = academicYear(now)
     val first = current - (course.takeIf { it in 1..10 } ?: 6) + 1
@@ -166,7 +173,7 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
         }
         items(filtered, key = { it.first().key.subject }) { days ->
             val key = days.first().key.subject
-            SubjectGrades(days, expanded == key) { expanded = if (expanded == key) null else key }
+            SubjectGrades(days, expanded == key, open) { expanded = if (expanded == key) null else key }
         }
     }
 }
@@ -186,12 +193,15 @@ private fun YearButton(text: String, selected: Boolean, menu: Boolean, click: ()
 }
 
 @Composable
-private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean, toggle: () -> Unit) {
-    val all = days.flatMap { it.values }
-    Glass(Modifier.fillMaxWidth().semantics { stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" },
-        onClick = toggle) {
-        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
+                          open: (JournalDay, Int) -> Unit, toggle: () -> Unit) {
+    val total = days.sumOf { it.values.size }
+    Glass(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)
+                .semantics { stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" }
+                .heightIn(min = 52.dp).padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 13.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 Text(days.first().title, Modifier.weight(1f), fontSize = 18.sp, lineHeight = 23.sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
                 Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
@@ -199,21 +209,30 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean, toggle: () 
             }
             if (expanded) {
                 days.forEach { day ->
-                    Divider(color = rule)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Divider(Modifier.padding(horizontal = 17.dp), color = rule)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 17.dp).padding(top = 12.dp,
+                        bottom = if (day == days.last()) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(day.key.date.format(dateFormat), Modifier.weight(1f), color = muted,
                             style = MaterialTheme.typography.bodyMedium)
                         FlowRow(Modifier.widthIn(max = 165.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            day.values.forEach { GradeBadge(it) }
+                            day.values.indices.forEach { index -> JournalBadge(day, index, open) }
                         }
                     }
                 }
             } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp),
+                FlowRow(Modifier.padding(horizontal = 17.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    all.take(6).forEach { GradeBadge(it) }
-                    if (all.size > 6) GradeBadge("+${all.size - 6}")
+                    var shown = 0
+                    for (day in days) {
+                        if (shown >= 6) break
+                        for (index in 0 until minOf(day.values.size, 6 - shown)) {
+                            JournalBadge(day, index, open)
+                            shown++
+                        }
+                    }
+                    if (total > 6) GradeBadge("+${total - 6}", Modifier.clip(RoundedCornerShape(11.dp))
+                        .clickable(role = Role.Button, onClickLabel = "Все оценки с датами", onClick = toggle))
                 }
             }
         }
@@ -221,16 +240,10 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean, toggle: () 
 }
 
 @Composable
-private fun GradeBadge(value: String) {
-    val fill = when (value) {
-        "5" -> mint
-        "4" -> Color(0xFFBADCF2)
-        "3" -> honey
-        "2", "1" -> Color(0xFFFFB9AC)
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-    Text(value, Modifier.background(fill, RoundedCornerShape(11.dp)).widthIn(min = 34.dp)
-        .padding(horizontal = 8.dp, vertical = 6.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 16.sp, lineHeight = 21.sp,
-        fontWeight = FontWeight.SemiBold, color = if (fill == MaterialTheme.colorScheme.surfaceVariant) ink else tagInk)
+private fun JournalBadge(day: JournalDay, index: Int, open: (JournalDay, Int) -> Unit) {
+    val label = "Оценка " + day.values[index] + ", " + day.title + ", " +
+        day.key.date.format(dateFormat) + ", запись " + (index + 1)
+    GradeBadge(day.values[index], Modifier.clip(RoundedCornerShape(11.dp))
+        .clickable(role = Role.Button, onClickLabel = "Открыть занятие") { open(day, index) }
+        .semantics { contentDescription = label })
 }

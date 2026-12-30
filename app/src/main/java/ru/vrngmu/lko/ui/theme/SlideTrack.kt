@@ -15,9 +15,9 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
@@ -29,12 +29,18 @@ internal fun SlideTrack(
     count: Int, index: Int, modifier: Modifier, compact: Boolean = false,
     select: (Int) -> Unit, valid: IntRange = 0 until count, cell: @Composable (Int, Boolean) -> Unit
 ) {
-    val commit by rememberUpdatedState(select)
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    // One tick on commit, never on a cancelled swipe, a blank cell or a redraw.
+    val commit by rememberUpdatedState<(Int) -> Unit>({ picked ->
+        if (picked in valid) {
+            if (picked != index) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            select(picked)
+        }
+    })
     var drag by remember { mutableStateOf<Float?>(null) }
+    val currentIndex by rememberUpdatedState(index)
     val thumb = remember { Animatable(index.coerceAtLeast(0).toFloat()) }
     val preview by remember(index) { derivedStateOf { drag?.roundToInt() ?: index } }
-    val currentPreview by rememberUpdatedState(preview)
     LaunchedEffect(index, drag) {
         if (!compact) return@LaunchedEffect
         val x = drag
@@ -46,7 +52,6 @@ internal fun SlideTrack(
     Box(modifier.selectableGroup().pointerInput(count, valid) {
         fun track(x: Float) {
             val next = (x * count / size.width - .5f).coerceIn(0f, count - 1f)
-            if (next.roundToInt() != currentPreview) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             drag = next
         }
         detectHorizontalDragGestures(
@@ -55,7 +60,7 @@ internal fun SlideTrack(
             onDragEnd = {
                 val picked = drag?.roundToInt()?.takeIf { it in valid }
                 drag = null
-                if (picked != null) commit(picked)
+                if (picked != null && (!compact || picked != currentIndex)) commit(picked)
             }
         ) { change, _ -> change.consume(); track(change.position.x) }
     }) {
