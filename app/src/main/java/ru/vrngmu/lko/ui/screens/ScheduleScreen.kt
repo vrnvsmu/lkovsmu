@@ -178,8 +178,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         ) { change, dx -> change.consume(); distance += dx }
     }
     LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
-    // Keep the calendar mounted when changing its range or choosing a date.
-    key(tasks.map { it.id }) {
+    // Keep the calendar mounted across mode changes. Drop recycled lesson slots when
+    // the date changes so an old active card cannot survive on another day.
+    key(epoch, tasks.map { it.id }) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item(key = "calendar") {
@@ -352,7 +353,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                             val gap = (row.begin() ?: 0) - (lessons[index - 1].finish() ?: 1440)
                             if (gap >= 30) item { GapLine(gap) }
                         }
-                        item(key = "lesson:$day:$index") {
+                        item {
                             Box(swipe.fillMaxWidth().padding(horizontal = 16.dp).animateContentSize(tween(250))) {
                                 if (index == active) {
                                     FeaturedLesson(row, marks[row], teacher,

@@ -2,6 +2,8 @@ package ru.vrngmu.lko.ui.screens
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -146,11 +148,13 @@ internal fun TaskEditor(task: StudyTask, plan: StudyPlan, onClose: () -> Unit, o
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (period in listOf(15, 30, 45, 60)) {
                                 val active = period == duration
-                                Box(Modifier.weight(1f).clip(CircleShape).background(if (active) actionInk else tile)
+                                val fill by animateColorAsState(if (active) actionInk else tile, tween(190), label = "duration")
+                                val textColor by animateColorAsState(if (active) inverseInk else ink, tween(190), label = "durationText")
+                                Box(Modifier.weight(1f).clip(CircleShape).background(fill)
                                     .clickable { duration = period }.heightIn(min = 42.dp)
                                     .padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                                     Text(minutesLabel(period), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        color = if (active) inverseInk else ink)
+                                        color = textColor)
                                 }
                             }
                         }

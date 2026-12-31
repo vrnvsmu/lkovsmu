@@ -135,85 +135,89 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
     }
     val filtered = subjects.filter { it.first().title.contains(query.trim(), ignoreCase = true) }
     val loading = done < periods.size
-    val list = rememberLazyListState()
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = pageInsets, verticalArrangement = gaps) {
-        item {
-            Column {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    var showYears by remember { mutableStateOf(false) }
-                    Box {
-                        YearButton("${selectedYear}/${(selectedYear + 1).toString().takeLast(2)}", !allYears, years.size > 1) {
-                            if (years.size > 1) showYears = true
+    Column(Modifier.fillMaxSize().padding(horizontal = 17.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                var showYears by remember { mutableStateOf(false) }
+                Box {
+                    YearButton("${selectedYear}/${(selectedYear + 1).toString().takeLast(2)}", !allYears, years.size > 1) {
+                        if (years.size > 1) showYears = true
+                    }
+                    DropdownMenu(expanded = showYears, onDismissRequest = { showYears = false }) {
+                        years.forEach { start ->
+                            DropdownMenuItem(text = { Text("$start/${start + 1}") }, onClick = {
+                                showYears = false
+                                if (selectedYear != start) half = 0
+                                selectedYear = start
+                                allYears = false
+                            })
                         }
-                        DropdownMenu(expanded = showYears, onDismissRequest = { showYears = false }) {
-                            years.forEach { start ->
-                                DropdownMenuItem(text = { Text("$start/${start + 1}") }, onClick = {
-                                    showYears = false
-                                    if (selectedYear != start) half = 0
-                                    selectedYear = start
+                    }
+                }
+                Box {
+                    var showTerms by remember { mutableStateOf(false) }
+                    YearButton(termName(half), half > 0, true, "Выбор семестра") { showTerms = true }
+                    DropdownMenu(expanded = showTerms, onDismissRequest = { showTerms = false }) {
+                        for (n in 0..2) {
+                            DropdownMenuItem(text = { Text(if (n == 0) "Оба семестра" else termName(n)) },
+                                onClick = {
+                                    showTerms = false
                                     allYears = false
+                                    half = n
                                 })
-                            }
                         }
                     }
-                    Box {
-                        var showTerms by remember { mutableStateOf(false) }
-                        YearButton(termName(half), half > 0, true, "Выбор семестра") { showTerms = true }
-                        DropdownMenu(expanded = showTerms, onDismissRequest = { showTerms = false }) {
-                            for (n in 0..2) {
-                                DropdownMenuItem(text = { Text(if (n == 0) "Оба семестра" else termName(n)) },
-                                    onClick = {
-                                        showTerms = false
-                                        allYears = false
-                                        half = n
-                                    })
-                            }
-                        }
-                    }
-                    if (years.size > 1) YearButton("Все годы", allYears, false) {
-                        allYears = !allYears
-                        half = 0
-                    }
                 }
-                AnimatedVisibility(search) {
-                    Box(Modifier.padding(top = 8.dp)) { Field(query, "Название предмета", { query = it }) }
+                if (years.size > 1) YearButton("Все годы", allYears, false) {
+                    allYears = !allYears
+                    half = 0
                 }
-                Spacer(Modifier.height(4.dp))
-                val total = filtered.sumOf { group -> group.sumOf { it.values.size } }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Оценки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(8.dp))
-                    Text(total.toString(), Modifier.background(accent.copy(.12f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 3.dp), color = accent,
-                        style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.width(10.dp))
-                    Note("Предметов  ${filtered.size}")
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { search = !search; if (!search) query = "" }) {
-                        Icon(if (search) Icons.Outlined.Close else Icons.Outlined.Search, "Поиск по предметам", tint = ink)
-                    }
-                    IconButton(enabled = !loading, onClick = { request++ }) {
-                        Icon(Icons.Outlined.Refresh, "Обновить оценки", tint = if (loading) muted else ink)
-                    }
-                }
-                if (loading) LinearProgressIndicator((done.toFloat() / periods.size).coerceIn(0f, 1f),
-                    Modifier.fillMaxWidth().padding(top = 4.dp).semantics {
-                        stateDescription = "Загружено месяцев $done из ${periods.size}"
-                    })
             }
+            AnimatedVisibility(search) {
+                Box(Modifier.padding(top = 8.dp)) { Field(query, "Название предмета", { query = it }) }
+            }
+            Spacer(Modifier.height(4.dp))
+            val total = filtered.sumOf { group -> group.sumOf { it.values.size } }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Оценки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Text(total.toString(), Modifier.background(accent.copy(.12f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 3.dp), color = accent,
+                    style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(10.dp))
+                Note("Предметов  ${filtered.size}")
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { search = !search; if (!search) query = "" }) {
+                    Icon(if (search) Icons.Outlined.Close else Icons.Outlined.Search, "Поиск по предметам", tint = ink)
+                }
+                IconButton(enabled = !loading, onClick = { request++ }) {
+                    Icon(Icons.Outlined.Refresh, "Обновить оценки", tint = if (loading) muted else ink)
+                }
+            }
+            if (loading) LinearProgressIndicator((done.toFloat() / periods.size).coerceIn(0f, 1f),
+                Modifier.fillMaxWidth().padding(top = 4.dp).semantics {
+                    stateDescription = "Загружено месяцев $done из ${periods.size}"
+                })
         }
-        if (failed.isNotEmpty()) item {
-            val label = failed.take(3).joinToString(", ") { it.format(monthFormat) } +
-                if (failed.size > 3) " и ещё ${failed.size - 3}" else ""
-            InfoRow("Не удалось обновить $label", "Повторить", Icons.Outlined.Refresh) { request++ }
-        }
-        if (!loading && filtered.isEmpty() && failed.isEmpty()) item {
-            InfoRow(if (query.isBlank()) "За этот период оценок нет" else "Предмет не найден")
-        }
-        items(filtered, key = { it.first().key.subject }) { days ->
-            val key = days.first().key.subject
-            SubjectGrades(days, expanded == key, open) { expanded = if (expanded == key) null else key }
+        // Keep controls mounted and animate them independently of the period's list.
+        key(periods) {
+            val list = rememberLazyListState()
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp),
+                verticalArrangement = gaps) {
+                if (failed.isNotEmpty()) item {
+                    val label = failed.take(3).joinToString(", ") { it.format(monthFormat) } +
+                        if (failed.size > 3) " и ещё ${failed.size - 3}" else ""
+                    InfoRow("Не удалось обновить $label", "Повторить", Icons.Outlined.Refresh) { request++ }
+                }
+                if (!loading && filtered.isEmpty() && failed.isEmpty()) item {
+                    InfoRow(if (query.isBlank()) "За этот период оценок нет" else "Предмет не найден")
+                }
+                items(filtered, key = { it.first().key.subject }) { days ->
+                    val key = days.first().key.subject
+                    SubjectGrades(days, expanded == key, open) { expanded = if (expanded == key) null else key }
+                }
+            }
         }
     }
 }

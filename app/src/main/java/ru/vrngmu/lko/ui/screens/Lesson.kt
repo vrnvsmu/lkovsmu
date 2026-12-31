@@ -306,36 +306,36 @@ internal fun LessonPanel(row: ScheduleEntry, mark: ResultMark?, details: List<Sc
             }
         }
     }) {
-            if (row.time.isNotBlank()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.time.substringBefore(" - "), fontSize = 39.sp, lineHeight = 44.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = (-1.35).sp)
-                    val end = row.time.substringAfter(" - ", "")
-                    if (end.isNotBlank()) Text(" до $end", Modifier.padding(top = 9.dp),
-                        fontSize = 17.sp, color = muted, fontWeight = FontWeight.SemiBold)
-                }
+        if (row.time.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(row.time.substringBefore(" - "), fontSize = 39.sp, lineHeight = 44.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = (-1.35).sp)
+                val end = row.time.substringAfter(" - ", "")
+                if (end.isNotBlank()) Text(" до $end", Modifier.padding(top = 9.dp),
+                    fontSize = 17.sp, color = muted, fontWeight = FontWeight.SemiBold)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LessonTag(row.type, Modifier.weight(1f, fill = false))
-                val duration = (row.finish() ?: 0) - (row.begin() ?: 0)
-                if (duration > 0 && row.begin() != null) {
-                    Spacer(Modifier.width(10.dp))
-                    Note(minutesLabel(duration))
-                }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LessonTag(row.type, Modifier.weight(1f, fill = false))
+            val duration = (row.finish() ?: 0) - (row.begin() ?: 0)
+            if (duration > 0 && row.begin() != null) {
+                Spacer(Modifier.width(10.dp))
+                Note(minutesLabel(duration))
             }
-            if (row.room.isNotBlank() || row.address.isNotBlank() || row.teacher.isNotBlank()) Divider(color = rule)
-            if (row.room.isNotBlank() || row.address.isNotBlank()) PanelLine {
-                Icon(Icons.Outlined.LocationOn, null, Modifier.size(21.dp), tint = muted)
-                Column(Modifier.weight(1f)) {
-                    if (row.room.isNotBlank()) Title(row.room)
-                    if (row.address != row.room) Note(row.address)
-                }
+        }
+        if (row.room.isNotBlank() || row.address.isNotBlank() || row.teacher.isNotBlank()) Divider(color = rule)
+        if (row.room.isNotBlank() || row.address.isNotBlank()) PanelLine {
+            Icon(Icons.Outlined.LocationOn, null, Modifier.size(21.dp), tint = muted)
+            Column(Modifier.weight(1f)) {
+                if (row.room.isNotBlank()) Title(row.room)
+                if (row.address != row.room) Note(row.address)
             }
-            if (row.teacher.isNotBlank()) PanelLine {
-                Icon(Icons.Outlined.Person, "Преподаватель", Modifier.size(21.dp), tint = muted)
-                Text(row.teacher, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            }
-            if (row.department.isNotBlank()) Note(row.department)
+        }
+        if (row.teacher.isNotBlank()) PanelLine {
+            Icon(Icons.Outlined.Person, "Преподаватель", Modifier.size(21.dp), tint = muted)
+            Text(row.teacher, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        }
+        if (row.department.isNotBlank()) Note(row.department)
     }
 }
 

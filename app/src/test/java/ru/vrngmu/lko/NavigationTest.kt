@@ -373,4 +373,43 @@ class NavigationTest {
         ui.onNodeWithText("Биохимия").assertDoesNotExist()
         ui.onNodeWithText("Физиология").assertExists()
     }
+
+    @Test fun bottomDragSelectsOneTabAndCanReturnWithoutMovingTheDock() {
+        ui.setContent { VrngmuLkoTheme {
+            Cabinet(emptyList(), {}) { route, _ -> Text(route) }
+        } }
+        fun slide(from: String, to: String) {
+            val a = tab(from).fetchSemanticsNode().boundsInRoot
+            val b = tab(to).fetchSemanticsNode().boundsInRoot
+            tab(from).performTouchInput { swipe(center, center + (b.center - a.center), 360) }
+            tab(to).assertIsSelected()
+            org.junit.Assert.assertEquals(a.center.y, tab(to).fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        }
+        slide("Расписание", "Успеваемость")
+        ui.onNodeWithText("progress").assertIsDisplayed()
+        slide("Успеваемость", "Личный кабинет")
+        ui.onNodeWithText("dashboard").assertIsDisplayed()
+        slide("Личный кабинет", "Расписание")
+        ui.onNodeWithText("schedule").assertIsDisplayed()
+    }
+
+    @Test fun calendarControlsMoveGraduallyForBothEntrypoints() {
+        val table = Timetable(LkoNetworkClient())
+        ui.setContent { VrngmuLkoTheme { ScheduleScreen(table, "", {}) } }
+        fun top() = tab("1д").fetchSemanticsNode().boundsInRoot.top
+        val collapsed = top()
+        ui.mainClock.autoAdvance = false
+        tab("30д").performClick()
+        ui.mainClock.advanceTimeBy(145)
+        val opening = top()
+        ui.mainClock.advanceTimeBy(480)
+        val expanded = top()
+        org.junit.Assert.assertTrue(collapsed < opening && opening < expanded)
+        ui.onNodeWithContentDescription("Свернуть календарь").performClick()
+        ui.mainClock.advanceTimeBy(145)
+        val closing = top()
+        org.junit.Assert.assertTrue(collapsed < closing && closing < expanded)
+        ui.mainClock.autoAdvance = true
+        tab("1д").assertIsSelected()
+    }
 }

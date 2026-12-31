@@ -24,35 +24,36 @@ fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false,
         .sortedByDescending { it.semesterNum }
     val filters = listOf("Все") + numbers.map { "$it семестр" }
     var detail by remember { mutableStateOf<Grade?>(null) }
-    val list = rememberLazyListState()
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = pageInsets, verticalArrangement = gaps) {
-            if (!showAll) item { Heading("Зачётная книжка") }
-            item(key = "semesters") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Options(filters, semester?.let { "$it семестр" } ?: "Все") {
-                            semester = it.substringBefore(" ").toIntOrNull()
+    Column(Modifier.fillMaxSize().padding(horizontal = 17.dp)) {
+        if (!showAll) Heading("Зачётная книжка")
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Options(filters, semester?.let { "$it семестр" } ?: "Все") {
+                    semester = it.substringBefore(" ").toIntOrNull()
+                }
+            }
+            if (refresh != null) IconButton(onClick = refresh) {
+                Icon(Icons.Outlined.Refresh, "Обновить зачётку")
+            }
+        }
+        key(semester) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = gaps) {
+                if (selected.all { it.grades.isEmpty() }) item { InfoRow("Оценок пока нет") }
+                for (term in selected) {
+                    item(key = "term:${term.semesterNum}") { Title("${term.semesterNum} семестр" + if (term.courseNum > 0) "  ·  ${term.courseNum} курс" else "") }
+                    itemsIndexed(term.grades, key = { index, _ -> "grade:${term.semesterNum}:$index" }) { _, g ->
+                        Glass(Modifier.fillMaxWidth(), onClick = { detail = g }) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(g.disciplineName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp, letterSpacing = (-.3).sp)
+                                Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
+                                Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(accent.copy(.11f), CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Medium)
+                            }
                         }
-                    }
-                    if (refresh != null) IconButton(onClick = refresh) {
-                        Icon(Icons.Outlined.Refresh, "Обновить зачётку")
                     }
                 }
             }
-            if (selected.all { it.grades.isEmpty() }) item { InfoRow("Оценок пока нет") }
-            for (term in selected) {
-                item(key = "term:${term.semesterNum}") { Title("${term.semesterNum} семестр" + if (term.courseNum > 0) "  ·  ${term.courseNum} курс" else "") }
-                itemsIndexed(term.grades, key = { index, _ -> "grade:${term.semesterNum}:$index" }) { _, g ->
-                    Glass(Modifier.fillMaxWidth(), onClick = { detail = g }) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(g.disciplineName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp, letterSpacing = (-.3).sp)
-                            Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
-                            Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(accent.copy(.11f), CircleShape)
-                                .padding(horizontal = 9.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
+        }
     }
     detail?.let { g ->
         AcademicSheet({ detail = null }) { close -> ExamPanel(g, close) }
