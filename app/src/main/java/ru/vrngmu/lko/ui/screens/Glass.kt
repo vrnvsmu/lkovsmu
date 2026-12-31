@@ -119,12 +119,13 @@ fun Options(values: List<String>, current: String, select: (String) -> Unit) {
         items(values) { name ->
             val selected = name == current
             val shape = CircleShape
-            val fill = if (selected) Modifier.background(selectionBrush) else Modifier.background(panel)
-            Box(Modifier.clip(shape).then(fill).selectable(selected, onClick = { select(name) })
+            val fill by animateColorAsState(if (selected) actionInk else panel, tween(200), label = "option")
+            val tint by animateColorAsState(if (selected) inverseInk else ink, tween(200), label = "optionText")
+            Box(Modifier.clip(shape).background(fill).selectable(selected, onClick = { select(name) })
                 .heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
                 Text(name, style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) inverseInk else ink)
+                    color = tint)
             }
         }
     }

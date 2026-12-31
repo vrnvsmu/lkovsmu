@@ -41,6 +41,7 @@ private fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPatter
 private val modes = listOf("День", "Неделя", "Месяц")
 private val modeLabels = listOf("1д", "7д", "30д")
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Clock = Clock.system(campusZone)) {
     val now by produceState(LocalDateTime.now(clock), clock) {
@@ -61,7 +62,6 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     var title by rememberSaveable { mutableStateOf(home) }
     val target = DirectoryItem(id, title, teacher = teacher)
     var picker by remember { mutableStateOf(false) }
-    var stacked by rememberSaveable { mutableStateOf(false) }
     var monthDay by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf("Все") }
@@ -133,7 +133,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         monthDay = false
         mode = value
     }
+    val view = androidx.compose.ui.platform.LocalView.current
     fun move(step: Long) {
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         monthDay = false
         epoch = when (mode) {
             "День" -> date.plusDays(step)
@@ -176,12 +178,11 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         ) { change, dx -> change.consume(); distance += dx }
     }
     LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
-    // Dispose the previous lazy layout when switching between month, list and deck.
-    // The scroll state lives outside this group and is still restored across tab changes.
-    key(mode, stacked, monthDay, tasks.map { it.id }) {
+    // Keep the calendar mounted when changing its range or choosing a date.
+    key(tasks.map { it.id }) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            item {
+            item(key = "calendar") {
                 Column {
                     val full = mode == "Месяц"
                     val action = if (full) "Свернуть календарь" else "Развернуть календарь"
@@ -214,8 +215,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                             Text(heading, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
                                 fontSize = if (full) 27.sp else 29.sp, lineHeight = 32.sp,
                                 color = ink, letterSpacing = (-1).sp)
-                            Icon(if (full) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                                action, Modifier.size(21.dp), tint = muted)
+                            val angle by animateFloatAsState(if (full) 180f else 0f, tween(300), label = "calendarArrow")
+                            Icon(Icons.Outlined.KeyboardArrowDown, action,
+                                Modifier.size(21.dp).graphicsLayer { rotationZ = angle }, tint = muted)
                         }
                         if (full) {
                             CircleAction(Icons.Outlined.KeyboardArrowLeft, "Назад") { move(-1) }
@@ -234,9 +236,16 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     }
                     Box(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
                         val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
-                        CalendarGrid(date, today, full, counts.keys, graded, counts, dailyTasks.keys) { picked ->
-                            epoch = picked.toEpochDay()
-                            if (full) monthDay = true else setMode("День")
+                        AnimatedContent(full, transitionSpec = {
+                            (fadeIn(tween(190, delayMillis = 70)) togetherWith fadeOut(tween(110)))
+                                .using(SizeTransform(clip = true) { _, _ -> tween(310, easing = FastOutSlowInEasing) })
+                        }, contentAlignment = Alignment.TopCenter, label = "calendar") { expanded ->
+                            CalendarGrid(date, today, expanded, counts.keys, graded, counts, dailyTasks.keys) { picked ->
+                                if (expanded == full) {
+                                    epoch = picked.toEpochDay()
+                                    if (full) monthDay = true else setMode("День")
+                                }
+                            }
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, top = 9.dp),
@@ -325,9 +334,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     val personal = dailyTasks[day].orEmpty()
                     val single = mode == "День"
                     val nowMinute = minute.takeIf { day == today }
-                    val focus = focusIndex(lessons, nowMinute)
+                    val active = activeLessonIndex(lessons, nowMinute)
                     val summary = buildList {
-                        if (lessons.isNotEmpty()) add(pairCount(lessons.size))
+                        if (lessons.size > 1) add(pairCount(lessons.size))
                         if (personal.isNotEmpty()) add("Дел: " + personal.size)
                     }.joinToString(" · ")
                     if (!single) item {
@@ -335,87 +344,21 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(day.label("EEEE, d MMM"), Modifier.weight(1f), fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-.3).sp)
-                            Note(summary)
+                            if (summary.isNotBlank()) Note(summary)
                         }
                     }
-                    if (single && lessons.isNotEmpty()) {
-                        if (stacked) {
-                            item {
-                                Box(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
-                                    key(day, target, type, query) {
-                                        LessonDeck(lessons, marks, teacher) { detail = it }
-                                    }
-                                }
-                            }
-                            item {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = { stacked = false }) {
-                                        Text("Все занятия · " + lessons.size, color = accent)
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    CircleAction(Icons.Outlined.List, "Показать списком") { stacked = false }
-                                }
-                            }
-                        } else {
-                            val hero = lessons[focus]
-                            val begin = hero.begin()
-                            val end = hero.finish()
-                            val active = nowMinute != null && begin != null && end != null && nowMinute in begin until end
-                            val next = nowMinute != null && begin != null && nowMinute < begin
-                            val status = when {
-                                active -> "Сейчас · до " + hero.time.substringAfter(" - ")
-                                next -> "Далее · " + hero.time.replace(" - ", "–")
-                                else -> "Пара · " + hero.time.replace(" - ", "–")
-                            }
-                            val note = when {
-                                active -> "Ещё " + minutesLabel(end!! - nowMinute!!)
-                                next -> "Через " + minutesLabel(begin!! - nowMinute!!)
-                                else -> pairCount(lessons.size)
-                            }
-                            item {
-                                Box(swipe.padding(horizontal = 16.dp)) {
-                                    FeaturedLesson(hero, marks[hero], teacher, status, note) { detail = hero }
-                                }
-                            }
-                            item {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(min = 38.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text(when {
-                                        lessons.size == 1 -> "На сегодня всё".takeIf { day == today && !active && !next } ?: "Одна пара"
-                                        focus == lessons.lastIndex -> "Ранее"
-                                        day == today && !active && !next -> "Другие пары"
-                                        else -> "Дальше"
-                                    }, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp,
-                                        letterSpacing = (-.4).sp)
-                                    Text("Стопкой", Modifier.clickable { stacked = true }
-                                        .semantics { contentDescription = "Свернуть в стопку" }.padding(vertical = 9.dp),
-                                        color = accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                }
-                            }
-                            for (i in focus + 1..lessons.lastIndex) {
-                                val row = lessons[i]
-                                val gap = (row.begin() ?: 0) - (lessons[i - 1].finish() ?: 1440)
-                                if (gap >= 30) item { GapLine(gap) }
-                                item {
-                                    Box(swipe.padding(horizontal = 16.dp)) {
-                                        Lesson(row, marks[row], teacher) { detail = row }
-                                    }
-                                }
-                            }
-                            if (focus > 0 && focus < lessons.lastIndex) item {
-                                Text("Ранее", Modifier.padding(start = 18.dp, top = 8.dp), fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp, letterSpacing = (-.4).sp)
-                            }
-                            items(lessons.take(focus)) { row ->
-                                Box(swipe.padding(horizontal = 16.dp)) {
-                                    Lesson(row, marks[row], teacher) { detail = row }
-                                }
-                            }
+                    lessons.forEachIndexed { index, row ->
+                        if (single && index > 0) {
+                            val gap = (row.begin() ?: 0) - (lessons[index - 1].finish() ?: 1440)
+                            if (gap >= 30) item { GapLine(gap) }
                         }
-                    } else {
-                        items(lessons) { row ->
-                            Box(swipe.padding(horizontal = 16.dp)) {
-                                Lesson(row, marks[row], teacher) { detail = row }
+                        item(key = "lesson:$day:$index") {
+                            Box(swipe.fillMaxWidth().padding(horizontal = 16.dp).animateContentSize(tween(250))) {
+                                if (index == active) {
+                                    FeaturedLesson(row, marks[row], teacher,
+                                        "Сейчас · " + row.time.replace(" - ", "–"),
+                                        "Ещё " + minutesLabel(row.finish()!! - minute)) { detail = row }
+                                } else Lesson(row, marks[row], teacher) { detail = row }
                             }
                         }
                     }
@@ -455,7 +398,7 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
     val weeks = (offset + length + 6) / 7
     val card = if (full) Modifier.background(panel, RoundedCornerShape(27.dp)).padding(horizontal = 7.dp, vertical = 13.dp)
         else Modifier
-    Column(Modifier.fillMaxWidth().animateContentSize(spring(.88f, 420f)).then(card)) {
+    Column(Modifier.fillMaxWidth().then(card)) {
         Row(Modifier.padding(bottom = 3.dp)) {
             listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС").forEachIndexed { index, label ->
                 val active = !full && index == date.dayOfWeek.value - 1
@@ -476,21 +419,21 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                     val marked = d in graded
                     val count = counts[d] ?: if (d in busy) 1 else 0
                     val current = d == today
-                    val fill = when {
+                    val fill by animateColorAsState(when {
                         full && selected -> Color(0xFF2D79F6)
                         full && current -> actionInk
-                        full -> accent.copy(loadTint(count))
+                        full && count > 0 -> accent.copy(.076f)
                         selected -> panel
                         else -> Color.Transparent
-                    }
-                    val tint = when {
+                    }, tween(160), label = "dateFill")
+                    val tint by animateColorAsState(when {
                         full && selected -> Color.White
                         full && current -> inverseInk
                         else -> ink
-                    }
+                    }, tween(160), label = "dateText")
                     val base = if (night) rule else Color(0xFFE5E5E8)
-                    val arc = if (selected || current) Color(0xFF3886FF)
-                        else if (night) Color(0xFF557FBE) else Color(0xFFB4D1FF)
+                    val arc by animateColorAsState(if (selected || current) Color(0xFF3886FF)
+                        else if (night) Color(0xFF557FBE) else Color(0xFFB4D1FF), tween(170), label = "weekRing")
                     Box(Modifier.fillMaxWidth().height(47.dp).semantics {
                         stateDescription = d.label("d MMMM") + ", занятий: $count" +
                             (if (marked) ", есть оценка" else "") + (if (d in taskDays) ", личные дела" else "")
@@ -523,27 +466,16 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                 }
             }
         }
-        if (full) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center) {
-            Text("Меньше пар", fontSize = 11.sp, color = muted)
-            Spacer(Modifier.width(6.dp))
-            for (count in 1..4) Box(Modifier.padding(horizontal = 2.dp).size(11.dp)
-                .background(accent.copy(loadTint(count)), CircleShape))
-            Spacer(Modifier.width(6.dp))
-            Text("Больше пар", fontSize = 11.sp, color = muted)
-        }
     }
 }
 
-private fun loadTint(count: Int) = if (count < 1) 0f else .02f + count.coerceAtMost(4) * .056f
-
-internal fun focusIndex(rows: List<ScheduleEntry>, minute: Int?): Int {
-    if (minute == null) return 0
+internal fun activeLessonIndex(rows: List<ScheduleEntry>, minute: Int?): Int {
+    if (minute == null) return -1
     return rows.indexOfFirst { row ->
         val start = row.begin()
         val end = row.finish()
-        start != null && (start > minute || end != null && minute in start until end)
-    }.coerceAtLeast(0)
+        start != null && end != null && minute in start until end
+    }
 }
 
 private fun pairCount(count: Int): String {
@@ -572,24 +504,31 @@ private fun GapLine(minutes: Int) {
 private fun ScheduleModes(mode: String, onMode: (String) -> Unit) {
     val index = modes.indexOf(mode)
     val choose by rememberUpdatedState(onMode)
-    var drag by remember { mutableStateOf<Int?>(null) }
-    Row(Modifier.clip(CircleShape).background(panel).padding(3.dp)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val position by animateFloatAsState(drag ?: index.toFloat(),
+        spring(.87f, if (drag == null) 490f else 1750f), label = "range")
+    Box(Modifier.width(126.dp).clip(CircleShape).background(panel).padding(3.dp)
         .pointerInput(Unit) {
-            fun pick(x: Float) = (x * modes.size / size.width).toInt().coerceIn(modes.indices)
+            fun pick(x: Float) = (x * modes.size / size.width - .5f).coerceIn(0f, modes.lastIndex.toFloat())
             detectHorizontalDragGestures(onDragStart = { drag = pick(it.x) },
-                onDragEnd = { drag?.let { choose(modes[it]) }; drag = null },
+                onDragEnd = { drag?.let { choose(modes[(it + .5f).toInt()]) }; drag = null },
                 onDragCancel = { drag = null }) { change, _ -> change.consume(); drag = pick(change.position.x) }
         }) {
-        modes.forEachIndexed { i, label ->
-            val selected = (drag ?: index) == i
-            val tint = if (selected) inverseInk else ink
-            Box(Modifier.widthIn(min = 40.dp).heightIn(min = 34.dp).clip(CircleShape)
-                .background(if (selected) actionInk else Color.Transparent)
-                .selectable(selected, role = Role.Tab) { onMode(label) }
-                .semantics { contentDescription = label }.padding(horizontal = 6.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center) {
-                Text(modeLabels[i], color = tint, fontSize = 14.sp, lineHeight = 17.sp,
-                    fontWeight = FontWeight.SemiBold)
+        Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position / modes.size }
+            .wrapContentWidth(Alignment.Start)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(1f / modes.size).background(actionInk, CircleShape))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            modes.forEachIndexed { i, label ->
+                val selected = (drag?.let { (it + .5f).toInt() } ?: index) == i
+                val tint by animateColorAsState(if (selected) inverseInk else ink, tween(175), label = "rangeText")
+                Box(Modifier.weight(1f).heightIn(min = 34.dp).clip(CircleShape)
+                    .selectable(selected, role = Role.Tab) { onMode(label) }
+                    .semantics { contentDescription = label }.padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(modeLabels[i], color = tint, fontSize = 14.sp, lineHeight = 17.sp,
+                        fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

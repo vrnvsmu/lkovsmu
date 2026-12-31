@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                         viewModel.markRead()
                     }) { route, open ->
                     val state = sections[route]
-                    if (route in listOf("grades", "orders", "services")) {
+                    if (route in listOf("orders", "services")) {
                         LaunchedEffect(route) { viewModel.loadSection(route) }
                     }
                     val retry = { viewModel.loadSection(route, true) }
@@ -119,7 +119,6 @@ class MainActivity : ComponentActivity() {
                                 groupMates = groupMates,
                                 onProfile = { open("profile") },
                                 retry = if (dashboardFailed) viewModel::refreshDashboard else null,
-                                onOpenGrades = { open("grades") },
                                 onOpenServices = { open("services") },
                                 onOpenOrders = { open("orders") }
                             )
@@ -135,10 +134,6 @@ class MainActivity : ComponentActivity() {
                                     GradesScreen(semesterGrades, showAll = true) { viewModel.loadSection("grades", true) }
                                 }
                             }
-                        }
-
-                        "grades" -> {
-                            SectionContent(state, "Зачётная книжка", retry) { GradesScreen(semesterGrades, refresh = retry) }
                         }
 
                         "schedule" -> {

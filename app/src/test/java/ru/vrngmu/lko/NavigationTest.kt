@@ -146,9 +146,9 @@ class NavigationTest {
                 Cabinet(emptyList(), {}) { route, open ->
                     when (route) {
                         "dashboard" -> DashboardScreen(null, emptyList(), emptyList(),
-                            { open("grades") }, {}, {}, {})
+                            { open("services") }, {}, {})
                         "progress" -> Text("Мои оценки")
-                        "grades" -> GradesScreen(emptyList())
+                        "services" -> Text("Заявления")
                         else -> Text("Календарь")
                     }
                 }
@@ -158,8 +158,9 @@ class NavigationTest {
         tab("Успеваемость").performClick().assertIsSelected()
         ui.onNodeWithText("Мои оценки").assertIsDisplayed()
         tab("Личный кабинет").performTouchInput { click() }
-        ui.onNodeWithText("Зачётная книжка").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Оценок пока нет").assertIsDisplayed()
+        ui.onNodeWithText("Зачётная книжка").assertDoesNotExist()
+        ui.onNodeWithText("Услуги").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Заявления").assertIsDisplayed()
         tab("Личный кабинет").performTouchInput { click() }
         ui.onNodeWithText("Услуги").assertIsDisplayed()
         tab("Расписание").performTouchInput { click() }
@@ -333,5 +334,43 @@ class NavigationTest {
         ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
         ui.onNodeWithContentDescription("Очистить").performClick()
         ui.onNodeWithText("Гистология").assertDoesNotExist()
+    }
+
+    @Test fun previousYearRetriesAndSemesterRowsShowTheirTeacher() {
+        val now = java.time.YearMonth.now(ZoneId.of("Europe/Moscow"))
+        val year = (if (now.monthValue >= 9) now.year else now.year - 1) - 1
+        val autumn = java.time.YearMonth.of(year, 10)
+        val spring = java.time.YearMonth.of(year + 1, 3)
+        var calls = 0
+        ui.setContent { VrngmuLkoTheme {
+            ProgressScreen(3, { month, force ->
+                if (month == autumn && ++calls == 1) throw java.io.IOException()
+                if (month == autumn || month == spring) {
+                    val subject = if (month == autumn) "Биохимия" else "Физиология"
+                    listOf(JournalDay(ru.vrngmu.lko.data.parser.JournalKey(month.atDay(4), subject.lowercase()),
+                        subject, listOf("5"), listOf("Петров А. В.")))
+                } else emptyList()
+            }, { _, _ -> GradeLesson(ru.vrngmu.lko.data.parser.ScoreDetail("5", "Липиды", "08:30"), null) }) {}
+        } }
+        ui.onNodeWithContentDescription("Выбор учебного года").performClick()
+        ui.onNodeWithText("$year/${year + 1}").performClick()
+        ui.mainClock.advanceTimeBy(600)
+        ui.onNodeWithText("Физиология").assertExists()
+        ui.onNodeWithText("Биохимия").assertExists()
+        ui.runOnIdle { org.junit.Assert.assertEquals(2, calls) }
+        ui.onNodeWithText("Семестр").performClick()
+        ui.onNodeWithText("3 семестр").performClick()
+        ui.onNodeWithText("Физиология").assertDoesNotExist()
+        ui.onNodeWithText("Биохимия").performClick()
+        ui.onNodeWithContentDescription("запись 1", substring = true).performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(42f, center.y))
+        }
+        ui.onNodeWithText("Липиды").assertExists()
+        ui.onNodeWithText("Петров А. В.").assertExists()
+        ui.onNodeWithContentDescription("Закрыть").performClick()
+        ui.onNodeWithContentDescription("Выбор семестра").performClick()
+        ui.onNodeWithText("4 семестр").performClick()
+        ui.onNodeWithText("Биохимия").assertDoesNotExist()
+        ui.onNodeWithText("Физиология").assertExists()
     }
 }

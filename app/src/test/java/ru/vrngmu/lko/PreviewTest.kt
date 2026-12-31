@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -67,7 +68,7 @@ class PreviewTest {
                     addProperty("startTime", listOf("08:30","10:20","13:00")[i])
                     addProperty("endTime", listOf("10:05","11:55","14:35")[i])
                     addProperty("classroom", listOf("Ауд. 205","Лекционный зал","Корпус 2, ауд. 14")[i])
-                    addProperty("groupType", if (i == 1) "Лекция" else "Практическое занятие")
+                    addProperty("groupType", if (i == 1) "Лекция" else "Практические занятия")
                     add("teachers", JsonArray().apply { add(listOf("Иванова-Воскресенская Екатерина Александровна","Петров И. Б.","Смирнова Е. А.")[i]) })
                 })
                 if ((d == date || d < date && day % 3 != 1) && i == 0) {
@@ -83,6 +84,7 @@ class PreviewTest {
         seed("cache", mapOf(PageKey(false, group, month) to LkoParser.parseScheduleEvents(rows)))
         seed("journals", mapOf(month to (System.nanoTime() to grades)))
         val show = mutableStateOf(false)
+        val exam = mutableStateOf(false)
         val sample = LkoParser.parseScheduleEvents(rows).first { it.localDate() == date }
         ui.setContent { VrngmuLkoTheme {
             Cabinet(emptyList(), {}, studentName = "Анна Морозова", studentGroup = "301") { page, _ ->
@@ -114,7 +116,14 @@ class PreviewTest {
                             grades = listOf(grade("Анатомия", "Отлично").copy(date = "23.01.2026")))
                     ), true, {})
                 }
-                else DashboardScreen(null, emptyList(), emptyList(), {}, {}, {}, {})
+                else DashboardScreen(null, emptyList(), emptyList(), {}, {}, {})
+            }
+            if (exam.value) Box(Modifier.fillMaxSize().background(Color(0xB2293036)), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))) {
+                    ExamPanel(ru.vrngmu.lko.data.model.Grade(
+                        disciplineName = "Биохимия", gradeValue = "Отлично", type = "Экзамен", date = "22.06.2026",
+                        hours = "108", credits = "3", teacher = "Иванова А. В.")) {}
+                }
             }
             if (show.value) Box(Modifier.fillMaxSize().background(Color(0xB2293036)), contentAlignment = Alignment.BottomCenter) {
                 Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,
@@ -144,6 +153,13 @@ class PreviewTest {
         ui.onNodeWithContentDescription("Развернуть календарь").performClick()
         ui.onNodeWithText(date.dayOfMonth.toString()).performClick()
         capture("monthLight")
+        val past = (1..month.lengthOfMonth()).first { it % 3 == 2 && month.atDay(it).dayOfWeek.value < 6 && month.atDay(it) != date }
+        ui.onNodeWithText(past.toString()).performClick()
+        ui.onNodeWithText("Сейчас", substring = true).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Свернуть календарь").performClick()
+        capture("usual")
+        ui.onNodeWithText("Расписание").performClick()
+        ui.onNodeWithContentDescription("Развернуть календарь").performClick()
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
         ui.onNodeWithContentDescription("Добавить дело").performClick()
         ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Подготовиться к коллоквиуму")
@@ -165,6 +181,12 @@ class PreviewTest {
         ui.onNodeWithText("Зачётка").performClick()
         ui.onNodeWithText("Биохимия").assertIsDisplayed()
         capture("book")
+        ui.runOnIdle { exam.value = true }
+        capture("exam")
+        ui.runOnIdle { exam.value = false }
+        ui.onNodeWithText("Биохимия").performClick()
+        ui.onNodeWithText("Иванова А. В.").assertExists()
+        ui.onNodeWithContentDescription("Закрыть").performClick()
         ui.onNode(hasText("3 семестр") and hasClickAction()).performClick()
         ui.onNodeWithText("Биохимия").assertDoesNotExist()
         ui.onNodeWithText("Анатомия").assertIsDisplayed()
@@ -175,7 +197,8 @@ class PreviewTest {
         ui.onNode(hasText("Личный кабинет") and SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.Role,
             androidx.compose.ui.semantics.Role.Tab)).performClick()
-        ui.onNodeWithText("Зачётная книжка").assertIsDisplayed()
+        ui.onNodeWithText("Зачётная книжка").assertDoesNotExist()
+        ui.onNodeWithText("Услуги").assertIsDisplayed()
         capture("cabinetLight")
         ui.onNodeWithContentDescription("Тёмная").performClick()
         capture("cabinetDark")
@@ -185,10 +208,7 @@ class PreviewTest {
         ui.onNodeWithText("Фармакология").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Закрыть").assertExists()
         ui.onNodeWithContentDescription("Закрыть").performClick()
-        ui.onNodeWithContentDescription("Свернуть в стопку").performScrollTo().performClick()
-        capture("stack")
-        ui.onNodeWithContentDescription("Показать Фармакология", substring = true).performClick()
-        ui.onNodeWithText("Фармакология").assertIsDisplayed()
-        ui.onNodeWithText("Все занятия", substring = true).performClick()
+        ui.onNodeWithText("Стопкой").assertDoesNotExist()
+        ui.onNodeWithText("Дальше").assertDoesNotExist()
     }
 }

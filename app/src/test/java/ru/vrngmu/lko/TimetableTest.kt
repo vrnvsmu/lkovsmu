@@ -120,4 +120,53 @@ class TimetableTest {
         assertNull(selectGrade(day, 0, emptyList(), rows).lesson)
         assertEquals("", selectGrade(day, 0, scores.drop(1), rows).score.topic)
     }
+
+    @Test fun onlyAnOngoingLessonCanBeLarge() {
+        val row = LkoParser.parseScheduleEvents(JsonParser.parseString("[$event]")).single()
+        val rows = listOf(row.copy(time = "08:15 - 10:40"), row.copy(time = "11:00 - 12:40"), row.copy(time = ""))
+        fun active(minute: Int?) = ru.vrngmu.lko.ui.screens.activeLessonIndex(rows, minute)
+        assertEquals(-1, active(null))
+        assertEquals(-1, active(494))
+        assertEquals(0, active(495))
+        assertEquals(0, active(639))
+        assertEquals(-1, active(640))
+        assertEquals(1, active(660))
+        assertEquals(-1, active(760))
+    }
+
+    @Test fun archivedInstructorsAreMatchedByLessonEvenWithoutSchedule() {
+        val raw = """{"lessons":{"a":{"title":"Анатомия","items":{"2026-02-02":[
+            {"id":1,"teacher_fio":"Сидорова Е. А.","marks":[{"mark_value_standard":5}]},
+            {"id":2,"marks":[{"mark_value_standard":5}]}]}}}}"""
+        val names = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
+        val rows = journalRows(raw, names)
+        val day = journalDays(month, rows, names).single()
+        assertEquals("Сидорова Е. А.", day.teachers.first())
+        val details = JsonParser.parseString("""[
+            {"id":2,"subject":"Тема 2","teachers":[{"last_name":"Петров","first_name":"Иван"}],"start_date":"2026-02-02T11:10:00"},
+            {"id":1,"subject":"Тема 1","start_date":"2026-02-02T08:30:00"}]""").asJsonArray
+        val scores = scoreDetails(names.values.single(), day.key.date, details)
+        assertEquals(listOf("Сидорова Е. А.", "Петров Иван"), scores.map { it.teacher })
+    }
+
+    @Test fun emptyResponseIsVerifiedBeforeSavingHistory() = runBlocking {
+        var requests = 0
+        val mock = OkHttpClient.Builder().addInterceptor { chain ->
+            val raw = if (++requests == 1) """{"lessons":[]}""" else
+                """{"lessons":{"a":{"title":"Анатомия","items":{"2026-02-02":[{"marks":[{"mark_value_standard":4}]}]}}}}"""
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(raw.toResponseBody()).build()
+        }
+        val table = Timetable(LkoNetworkClient(false, mock))
+        repeat(2) { assertEquals(listOf("4"), table.gradeMonth(month, false).single().values) }
+        assertEquals(2, requests)
+    }
+
+    @Test fun semesterFiltersSplitAtFebruaryAndSeptember() {
+        val now = YearMonth.of(2026, 12)
+        fun term(n: Int) = ru.vrngmu.lko.ui.screens.journalPeriods(now, 2025, 2025, n)
+        assertEquals(listOf(1, 12, 11, 10, 9), term(1).map { it.monthValue })
+        assertEquals((8 downTo 2).toList(), term(2).map { it.monthValue })
+        assertEquals(term(0), term(2) + term(1))
+    }
 }

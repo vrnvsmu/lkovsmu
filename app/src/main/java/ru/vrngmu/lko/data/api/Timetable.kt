@@ -7,7 +7,8 @@ import ru.vrngmu.lko.data.parser.*
 
 data class PageKey(val teacher: Boolean, val id: String, val month: YearMonth)
 
-internal data class JournalDay(val key: JournalKey, val title: String, val values: List<String>)
+internal data class JournalDay(val key: JournalKey, val title: String, val values: List<String>,
+                               val teachers: List<String> = emptyList())
 
 internal data class GradeLesson(val score: ScoreDetail, val lesson: ScheduleEntry?)
 
@@ -31,7 +32,12 @@ internal fun journalDays(period: YearMonth, rows: Map<JournalKey, List<String>>,
         val values = marks.flatMap { it.split(", ") }.filter { it.isNotBlank() }
         if (values.isEmpty()) return@mapNotNull null
         val name = subjects[key]?.get("title")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
-        JournalDay(key, name.ifBlank { key.subject.replaceFirstChar { it.uppercase() }.ifBlank { "Без названия" } }, values)
+        val source = subjects[key]
+        val instructors = if (source == null) emptyList() else
+            scoreDetails(source, key.date, com.google.gson.JsonArray())
+                .takeIf { list -> list.map { it.value } == values }?.map { it.teacher }.orEmpty()
+        JournalDay(key, name.ifBlank { key.subject.replaceFirstChar { it.uppercase() }.ifBlank { "Без названия" } },
+            values, instructors)
     }
 
 class Timetable(private val client: LkoNetworkClient, private val scope: CoroutineScope? = null) {
@@ -228,16 +234,35 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
             val now = System.nanoTime()
             val active = journals[period]
             val saved = history[period]
-            if (active != null && (saved == null || active.first > saved.first) && now - active.first < 60_000_000_000L)
-                return saveHistory(period, journalDays(period, active.second, subjects))
+            if (active != null && (saved == null || active.first > saved.first) && now - active.first < 60_000_000_000L) {
+                val known = journalDays(period, active.second, subjects)
+                if (known.isNotEmpty()) return saveHistory(period, known)
+            }
             val recent = period >= YearMonth.now(java.time.ZoneId.of("Europe/Moscow")).minusMonths(1)
-            val lifetime = if (recent) 60_000_000_000L else 3_600_000_000_000L
+            val lifetime = when {
+                saved?.second?.isEmpty() == true -> 15_000_000_000L
+                recent -> 60_000_000_000L
+                else -> 3_600_000_000_000L
+            }
             if (saved != null && now - saved.first < lifetime) return saved.second
         }
-        val days = withContext(Dispatchers.IO) {
+        suspend fun fetchMonth() = withContext(Dispatchers.IO) {
             val names = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
-            journalDays(period, journalRows(client.journal(period), names), names)
+            val rows = journalRows(client.journal(period), names)
+            // Calendar spillover is normal. An entirely unrelated response is not.
+            if (rows.isNotEmpty() && rows.keys.none {
+                    it.date >= period.atDay(1).minusDays(6) && it.date <= period.atEndOfMonth().plusDays(6)
+                }) throw java.io.IOException("Журнал вернул другой месяц")
+            journalDays(period, rows, names)
         }
+        val first = fetchMonth()
+        // The portal occasionally gives a successful but empty response after a switch.
+        // Confirm this once before replacing marks or caching an empty month.
+        val days = if (first.isEmpty()) {
+            delay(180)
+            fetchMonth()
+        } else first
+        currentCoroutineContext().ensureActive()
         // Do not reuse stale lesson identifiers after an update in the journal.
         clearMonth(period)
         journals.remove(period)
