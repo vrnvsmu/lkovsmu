@@ -93,14 +93,34 @@ internal fun GradeBadge(value: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CompactMarks(mark: ResultMark) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        mark.values.forEach { value ->
-            val fill = gradeTint(value)
-            Text(value, Modifier.background(fill ?: tile, RoundedCornerShape(9.dp))
-                .widthIn(min = 29.dp).padding(horizontal = 6.dp, vertical = 2.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 15.sp,
-                lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = if (fill == null) ink else tagInk)
+private fun SideMarks(mark: ResultMark) {
+    val grades = mark.values.take(4)
+    if (grades.isEmpty()) return
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val width = if (grades.size == 1) 44.dp else 38.dp
+    val height = when (grades.size) {
+        1 -> 44.dp
+        2 -> 38.dp
+        3 -> 34.dp
+        else -> 27.dp
+    }
+    val font = when (grades.size) {
+        1 -> 23.sp
+        2 -> 21.sp
+        3 -> 19.sp
+        else -> 17.sp
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        grades.forEach { grade ->
+            val fill = gradeTint(grade)
+            Box(Modifier.size(width * scale.coerceAtMost(1.35f), height * scale)
+                .background(fill ?: tile, RoundedCornerShape(if (grades.size == 4) 9.dp else 13.dp)),
+                contentAlignment = Alignment.Center) {
+                Text(grade, fontSize = font, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (fill == null) ink else tagInk)
+            }
         }
     }
 }
@@ -209,7 +229,7 @@ internal fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
     val border = if (live) Modifier.border(2.dp, accent.copy(.55f), RoundedCornerShape(19.dp)) else Modifier
     Glass(Modifier.fillMaxWidth().height(height).then(border), radius = 19.dp, onClick = open) {
         Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = 11.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (remaining != null) Text("Сейчас", Modifier.semantics {
                     stateDescription = "Осталось " + minutesLabel(remaining)
@@ -217,8 +237,8 @@ internal fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
                 TimeTile(row.time.substringBefore(" - "), row.time.substringAfter(" - ", ""))
                 ReminderBell(row, remind)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(row.discipline, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 2,
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(row.discipline, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 3,
                     style = MaterialTheme.typography.bodyLarge.copy(
                         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)),
                     overflow = TextOverflow.Ellipsis, letterSpacing = (-.35).sp, fontWeight = FontWeight.SemiBold)
@@ -230,8 +250,8 @@ internal fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
                 if (person.isNotBlank()) Text(person, style = MaterialTheme.typography.bodyMedium.copy(
                     platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)), color = muted,
                     lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (mark != null) CompactMarks(mark)
             }
+            if (mark != null) SideMarks(mark)
         }
     }
 }

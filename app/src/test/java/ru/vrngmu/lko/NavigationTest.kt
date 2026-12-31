@@ -551,4 +551,62 @@ class NavigationTest {
         ui.mainClock.autoAdvance = true
         ui.onNodeWithText("7").assertDoesNotExist()
     }
+
+    @Test fun fourMarksAreStackedToTheRightWithoutChangingCardHeight() {
+        val row = ru.vrngmu.lko.data.model.ScheduleEntry(date = "23.04.2026", dayOfWeek = "",
+            time = "08:15 - 10:40", type = "Практика", discipline = "Анатомия", address = "",
+            room = "223", teacher = "Орлова Анна Александровна", department = "", group = "")
+        val values = listOf("10", "8", "6", "5")
+        ui.setContent { VrngmuLkoTheme {
+            Lesson(row, ru.vrngmu.lko.data.parser.ResultMark(values, false), false, {}) {}
+        } }
+        ui.onNodeWithText(row.discipline).assertHeightIsEqualTo(androidx.compose.ui.unit.Dp(136f))
+        val title = ui.onNodeWithText(row.discipline, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val rects = values.map {
+            ui.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        org.junit.Assert.assertTrue(rects.all { it.left > title.right })
+        org.junit.Assert.assertTrue(rects.zipWithNext().all { (a, b) ->
+            a.bottom < b.top && kotlin.math.abs(a.center.x - b.center.x) <= 1f
+        })
+    }
+
+    @Test fun redDatesAreSavedByProfileWithoutMovingScheduleSelection() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val plan = StudyPlan(ctx, "red-days")
+        val today = LocalDate.of(2026, 6, 7)
+        val table = Timetable(LkoNetworkClient())
+        val clock = java.time.Clock.fixed(today.atStartOfDay(campusZone).toInstant(), campusZone)
+        ui.setContent { VrngmuLkoTheme {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStudyPlan provides plan) {
+                ScheduleScreen(table, "", {}, clock)
+            }
+        } }
+        ui.onNodeWithContentDescription("Отметить дни").assertDoesNotExist()
+        tab("30д").performClick()
+        ui.onNodeWithContentDescription("Отметить дни").performClick()
+        ui.onNodeWithText("8").performClick()
+        ui.onNodeWithText("14").performClick()
+        ui.onNodeWithText("8").performClick()
+        ui.onNodeWithText("7").assertIsSelected()
+        ui.onNodeWithContentDescription("Готово").performClick()
+        ui.runOnIdle {
+            org.junit.Assert.assertEquals(setOf(today.plusDays(7)), StudyPlan(ctx, "red-days").redDates)
+            org.junit.Assert.assertTrue(StudyPlan(ctx, "other-account").redDates.isEmpty())
+        }
+        ui.onNodeWithText("14").performClick().assertIsSelected()
+        ui.onNodeWithContentDescription("Свернуть календарь").performClick()
+        ui.onNodeWithText("14").assertIsSelected()
+        ui.runOnIdle { org.junit.Assert.assertTrue(today.plusDays(7) in plan.redDates) }
+    }
+
+    @Test fun anyAssessmentChangesTheCounterIncludingAcrossMonths() {
+        val first = ru.vrngmu.lko.data.model.ScheduleEntry(date = "31.12.2026", dayOfWeek = "",
+            time = "08:15 - 10:40", type = "Лекция", discipline = "Физика", address = "",
+            room = "223", teacher = "", department = "", group = "")
+        val result = assessmentDates(listOf(first, first.copy(type = "Зачёт"),
+            first.copy(date = "01.01.2027", type = "Экзамен"), first.copy(date = "02.01.2027"),
+            first.copy(date = "03.01.2027", type = "Консультация перед экзаменом")))
+        org.junit.Assert.assertEquals(setOf(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)), result)
+    }
 }
