@@ -50,7 +50,7 @@ fun DashboardScreen(
                         val name = userProfile?.fullName.orEmpty().ifBlank { "Профиль" }
                         Avatar(name, userProfile?.avatarUrl.orEmpty(), 54.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(name, fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-.5).sp)
+                            Text(name, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 25.sp, letterSpacing = (-.5).sp)
                             Note(listOfNotNull(userProfile?.group?.takeIf { it.isNotBlank() },
                                 userProfile?.course?.takeIf { it > 0 }?.let { "$it курс" }).joinToString(" · "))
                         }
@@ -61,13 +61,13 @@ fun DashboardScreen(
             item {
                 Glass(Modifier.fillMaxWidth(), onClick = onOpenGrades) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = gaps) {
-                        Text("Зачётная книжка", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp)
+                        Text("Зачётная книжка", fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(Modifier.background(honey, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
+                            Row(Modifier.background(accent.copy(.10f), CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp), tint = tagInk)
+                                Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp), tint = accent)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Оценки по семестрам", color = tagInk, fontSize = 12.sp)
+                                Text("Оценки по семестрам", color = accent, fontSize = 12.sp)
                             }
                             Spacer(Modifier.weight(1f))
                             Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)

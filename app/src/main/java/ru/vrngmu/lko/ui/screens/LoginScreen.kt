@@ -127,7 +127,7 @@ fun LoginScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
                                     contentColor = if (night) headerInk else Color.White),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                    .then(if (enabled) Modifier.background(if (night) mint else headerInk, shape) else Modifier)) {
+                                    .then(if (enabled) Modifier.background(actionInk, shape) else Modifier)) {
                                 if (uiState is UiState.Checking) {
                                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(8.dp))

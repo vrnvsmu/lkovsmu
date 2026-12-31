@@ -90,14 +90,14 @@ internal fun SlideTrack(
 internal fun ThemeSwitch(mode: String, select: (String) -> Unit) {
     val keys = listOf("light", "dark")
     val names = listOf("Светлая", "Тёмная")
-    Box(Modifier.width(78.dp).height(48.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(72.dp).height(48.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxWidth().height(32.dp).background(panel, RoundedCornerShape(50)))
         SlideTrack(2, if (night) 1 else 0, Modifier.fillMaxSize()
             .semantics {
                 contentDescription = "Тема"
                 stateDescription = if (mode == "system") "Как в системе" else names[keys.indexOf(mode)]
             }, true, { select(if (mode == keys[it]) "system" else keys[it]) }) { i, selected ->
-            val tint = if (selected) headerInk else muted
+            val tint = if (selected) inverseInk else muted
             Canvas(Modifier.size(18.dp).semantics { contentDescription = names[i] }) {
                 val w = size.width
                 val stroke = w * .09f

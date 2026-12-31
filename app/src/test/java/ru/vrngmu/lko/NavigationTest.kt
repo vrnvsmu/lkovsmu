@@ -282,4 +282,42 @@ class NavigationTest {
         ui.onNodeWithContentDescription("запись 1", substring = true).performClick()
         ui.onNodeWithText("Тема 1").assertExists()
     }
+
+    @Test fun personalStudyTaskCanBeCreatedEditedAndRemoved() {
+        val table = Timetable(LkoNetworkClient())
+        ui.setContent { VrngmuLkoTheme {
+            Cabinet(emptyList(), {}, studentId = "test-student") { _, _ ->
+                ScheduleScreen(table, "", {})
+            }
+        } }
+        ui.onNodeWithContentDescription("Добавить дело").performClick()
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Практикум")
+        ui.onNodeWithText("45 мин").performClick()
+        ui.onNodeWithText("Добавить на ", substring = true).performClick()
+        ui.onNodeWithText("Практикум").assertExists().performClick()
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Коллоквиум")
+        ui.onNodeWithText("Сохранить").performClick()
+        ui.onNodeWithText("Коллоквиум").assertExists()
+        ui.onNodeWithContentDescription("Выполнить").performClick()
+        ui.onNodeWithContentDescription("Вернуть в работу").assertExists()
+        ui.onNodeWithText("Коллоквиум").performClick()
+        ui.onNodeWithContentDescription("Удалить дело").performClick()
+        ui.onNodeWithText("Удалить").performClick()
+        ui.onNodeWithText("Коллоквиум").assertDoesNotExist()
+    }
+
+    @Test fun scheduleFilterPanelOpensAndPreservesSearch() {
+        val table = Timetable(LkoNetworkClient())
+        ui.setContent { VrngmuLkoTheme { ScheduleScreen(table, "", {}) } }
+        ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
+        ui.onNodeWithContentDescription("Группа или преподаватель").assertExists()
+        ui.onNodeWithContentDescription("Обновить").assertExists()
+        ui.onNodeWithText("Все").assertExists()
+        ui.onNode(hasSetTextAction()).performTextInput("Гистология")
+        ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
+        ui.onNodeWithText("Гистология").assertExists()
+        ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
+        ui.onNodeWithContentDescription("Очистить").performClick()
+        ui.onNodeWithText("Гистология").assertDoesNotExist()
+    }
 }

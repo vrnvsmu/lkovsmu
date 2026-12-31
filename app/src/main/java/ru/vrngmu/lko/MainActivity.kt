@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
                 val dashboardFailed by viewModel.dashboardFailed.collectAsState()
                 Cabinet(notifications, viewModel::refreshNotifications,
                     studentName = userProfile?.fullName.orEmpty(), studentGroup = userProfile?.group.orEmpty(),
+                    studentId = userProfile?.personalNumber.orEmpty(),
                     history = history, unread = unread, showInbox = showInbox, onRead = {
                         viewModel.openInbox.value = false
                         viewModel.markRead()

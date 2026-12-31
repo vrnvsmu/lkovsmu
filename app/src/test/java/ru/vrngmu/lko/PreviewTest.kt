@@ -86,7 +86,8 @@ class PreviewTest {
         val sample = LkoParser.parseScheduleEvents(rows).first { it.localDate() == date }
         ui.setContent { VrngmuLkoTheme {
             Cabinet(emptyList(), {}, studentName = "Анна Морозова", studentGroup = "301") { page, _ ->
-                if (page == "schedule") ScheduleScreen(table, group, {})
+                if (page == "schedule") ScheduleScreen(table, group, {},
+                    Clock.fixed(date.atTime(9, 15).atZone(campusZone).toInstant(), campusZone))
                 else if (page == "progress") ProgressScreen(3, { p, _ ->
                     if (p != month) emptyList() else listOf(
                         "Патологическая анатомия" to listOf("10","8","6","5","3","4","5","5"),
@@ -137,6 +138,15 @@ class PreviewTest {
         capture("wave")
         ui.mainClock.autoAdvance = true
         capture("light")
+        ui.onNodeWithContentDescription("Развернуть календарь").performClick()
+        ui.onNodeWithText(date.dayOfMonth.toString()).performClick()
+        capture("monthLight")
+        ui.onNodeWithContentDescription("Свернуть календарь").performClick()
+        ui.onNodeWithContentDescription("Добавить дело").performClick()
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Подготовиться к коллоквиуму")
+        ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("Повторить темы 12–16")
+        capture("task")
+        ui.onNodeWithContentDescription("Закрыть дело").performClick()
         ui.runOnIdle { show.value = true }
         ui.onNodeWithText("Подробнее").assertDoesNotExist()
         ui.onNodeWithText("ПРЕПОДАВАТЕЛЬ").assertDoesNotExist()
@@ -169,10 +179,10 @@ class PreviewTest {
         ui.onNode(hasText("Расписание") and SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.Role,
             androidx.compose.ui.semantics.Role.Tab)).performClick()
-        ui.onNodeWithText("Фармакология").performClick()
+        ui.onNodeWithText("Фармакология").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Закрыть").assertExists()
         ui.onNodeWithContentDescription("Закрыть").performClick()
-        ui.onNodeWithContentDescription("Свернуть в стопку").performClick()
+        ui.onNodeWithContentDescription("Свернуть в стопку").performScrollTo().performClick()
         capture("stack")
         ui.onNodeWithContentDescription("Показать Фармакология", substring = true).performClick()
         ui.onNodeWithText("Фармакология").assertIsDisplayed()
