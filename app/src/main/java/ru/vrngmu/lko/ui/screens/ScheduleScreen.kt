@@ -125,6 +125,13 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         }
     }
     val revision by store.cacheRevision.collectAsState()
+    val assessments = remember(entries, revision, target, mode, monday, month) {
+        val adjacent = if (mode == "День") {
+            listOf(YearMonth.from(monday), YearMonth.from(monday.plusDays(6))).distinct()
+                .filter { it != month }.flatMap { store.cached(target, it) }
+        } else emptyList()
+        assessmentDates(entries + adjacent)
+    }
     val counts = remember(days, revision, target, mode, monday, month, selectedType, query) {
         val total = days.mapValues { it.value.size }.toMutableMap()
         if (mode == "День") {
@@ -136,8 +143,11 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         }
         total
     }
+    var editingDates by remember(plan) { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = editingDates) { editingDates = false }
     var compactMode by rememberSaveable { mutableStateOf("День") }
     fun setMode(value: String) {
+        editingDates = false
         if (value == "Месяц" && mode != "Месяц") compactMode = mode
         monthDay = false
         mode = value
@@ -235,13 +245,17 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                                 }
                             }
                             Text(heading, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
-                                fontSize = if (full) 27.sp else 29.sp, lineHeight = 32.sp,
+                                fontSize = if (full) 23.sp else 29.sp, lineHeight = 30.sp,
                                 color = ink, letterSpacing = (-1).sp)
                             val angle by animateFloatAsState(if (full) 180f else 0f, tween(300), label = "calendarArrow")
                             Icon(Icons.Outlined.KeyboardArrowDown, action,
                                 Modifier.size(21.dp).graphicsLayer { rotationZ = angle }, tint = muted)
                         }
                         if (full) {
+                            if (plan != null) CircleAction(
+                                if (editingDates) Icons.Outlined.Check else Icons.Outlined.Create,
+                                if (editingDates) "Готово" else "Отметить дни", editingDates
+                            ) { editingDates = !editingDates }
                             CircleAction(Icons.Outlined.KeyboardArrowLeft, "Назад") { move(-1) }
                             CircleAction(Icons.Outlined.KeyboardArrowRight, "Вперёд") { move(1) }
                         } else {
@@ -254,6 +268,14 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium)
                             Icon(Icons.Outlined.KeyboardArrowDown, null, tint = muted)
+                        }
+                    }
+                    AnimatedVisibility(full && editingDates) {
+                        Row(Modifier.fillMaxWidth().padding(start = 21.dp, end = 17.dp, bottom = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).background(calendarRed, CircleShape))
+                            Text("Нажмите на дату, чтобы поставить или снять отметку",
+                                Modifier.padding(start = 8.dp), color = muted, fontSize = 12.sp, lineHeight = 16.sp)
                         }
                     }
                     Box(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -274,14 +296,18 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                             }
                         }, contentAlignment = Alignment.TopCenter) { visible ->
                             // Freeze the outgoing page, including its counts, until it leaves the viewport.
-                            val frozen = remember(visible) { mutableStateOf(CalendarFrame(date, counts, graded, dailyTasks.keys)) }
-                            val frame = if (page == visible) CalendarFrame(date, counts, graded, dailyTasks.keys) else frozen.value
+                            val frozen = remember(visible) { mutableStateOf(CalendarFrame(date, counts, graded, dailyTasks.keys, assessments)) }
+                            val frame = if (page == visible) CalendarFrame(date, counts, graded, dailyTasks.keys, assessments) else frozen.value
                             if (page == visible) SideEffect { frozen.value = frame }
                             CalendarGrid(frame.date, today, visible.first, frame.counts.keys, frame.graded,
-                                frame.counts, frame.tasks) { picked ->
+                                frame.counts, frame.tasks, frame.assessments, plan?.redDates.orEmpty()) { picked ->
                                 if (visible == page) {
-                                    epoch = picked.toEpochDay()
-                                    if (full) monthDay = true else setMode("День")
+                                    if (full && editingDates && plan != null) {
+                                        plan.toggleRedDate(picked)
+                                    } else {
+                                        epoch = picked.toEpochDay()
+                                        if (full) monthDay = true else setMode("День")
+                                    }
                                 }
                             }
                         }
@@ -418,13 +444,20 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     detail?.let { row -> LessonDetail(row, marks[row], store) { detail = null } }
 }
 
+private val calendarRed @Composable get() = if (night) Color(0xFFFF999B) else Color(0xFFC52232)
+
+internal fun assessmentDates(entries: List<ScheduleEntry>): Set<LocalDate> =
+    entries.asSequence().filter { isAssessment(it.type) }.mapNotNull { it.localDate() }.toSet()
+
 private data class CalendarFrame(val date: LocalDate, val counts: Map<LocalDate?, Int>,
-                                 val graded: Set<LocalDate?>, val tasks: Set<LocalDate>)
+                                 val graded: Set<LocalDate?>, val tasks: Set<LocalDate>,
+                                 val assessments: Set<LocalDate>)
 
 @Composable
 internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy: Set<LocalDate?>,
                          graded: Set<LocalDate?>, counts: Map<LocalDate?, Int> = emptyMap(),
-                         taskDays: Set<LocalDate> = emptySet(), choose: (LocalDate) -> Unit) {
+                         taskDays: Set<LocalDate> = emptySet(), assessments: Set<LocalDate> = emptySet(),
+                         redDates: Set<LocalDate> = emptySet(), choose: (LocalDate) -> Unit) {
     val month = YearMonth.from(date)
     val start = (if (full) month.atDay(1) else date).with(DayOfWeek.MONDAY)
     val offset = if (full) month.atDay(1).dayOfWeek.value - 1 else 0
@@ -453,7 +486,11 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                     val marked = d in graded
                     val count = counts[d] ?: if (d in busy) 1 else 0
                     val current = d == today
+                    val red = d in redDates
+                    val assessment = d in assessments
                     val fill by animateColorAsState(when {
+                        red && selected -> Color(0xFFBE2639)
+                        red -> calendarRed.copy(if (night) .23f else .14f)
                         full && selected -> Color(0xFF2D79F6)
                         full && current -> actionInk
                         full && count > 0 -> accent.copy(.076f)
@@ -461,6 +498,8 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                         else -> Color.Transparent
                     }, tween(160), label = "dateFill")
                     val tint by animateColorAsState(when {
+                        red && selected -> Color.White
+                        red -> calendarRed
                         full && selected -> Color.White
                         full && current -> inverseInk
                         else -> ink
@@ -470,10 +509,12 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                     val sweep = animateFloatAsState(if (count > 0) 90f * count.coerceAtMost(4)
                         else if (selected || current) 90f else 0f, tween(245), label = "dateArc")
                     val base = if (night) rule else Color(0xFFE5E5E8)
-                    val arc by animateColorAsState(if (selected || current) Color(0xFF3886FF)
+                    val arc by animateColorAsState(if (red) calendarRed else if (selected || current) Color(0xFF3886FF)
                         else if (night) Color(0xFF557FBE) else Color(0xFFB4D1FF), tween(170), label = "weekRing")
                     Box(Modifier.fillMaxWidth().height(47.dp).semantics {
                         stateDescription = d.label("d MMMM") + ", занятий: $count" +
+                            (if (assessment) ", зачёт или экзамен" else "") +
+                            (if (red) ", отмечено красным" else "") +
                             (if (marked) ", есть оценка" else "") + (if (d in taskDays) ", личные дела" else "")
                     }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(if (full) 37.dp else 40.dp).graphicsLayer {
@@ -481,6 +522,7 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                             scaleY = scaleX
                             translationY = -1.5.dp.toPx() * focus.value
                         }.background(fill, CircleShape)
+                            .then(if (red && current && !selected) Modifier.border(1.dp, calendarRed, CircleShape) else Modifier)
                             .drawBehind {
                                 if (!full) {
                                     val stroke = 3.dp.toPx()
@@ -495,13 +537,13 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                                 fontWeight = if (selected || current) FontWeight.Bold else FontWeight.SemiBold)
                             if (marked || d in taskDays) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
                                 .size(if (marked) 9.dp else 4.dp, if (marked) 2.dp else 4.dp)
-                                .background(if (full && (selected || current)) tint else accent, CircleShape))
+                                .background(if (red || (full && (selected || current))) tint else accent, CircleShape))
                         }
                         if (count > 0) Text(count.toString(), Modifier.align(Alignment.TopEnd)
                             .clearAndSetSemantics {}.padding(top = 1.dp, end = 1.dp)
                             .background(if (full) panel else MaterialTheme.colorScheme.background, CircleShape)
                             .padding(horizontal = 3.dp, vertical = 1.dp), fontSize = 10.sp, lineHeight = 12.sp,
-                            color = accent, fontWeight = FontWeight.Bold)
+                            color = if (assessment) calendarRed else accent, fontWeight = FontWeight.Bold)
                     }
                 }
             }

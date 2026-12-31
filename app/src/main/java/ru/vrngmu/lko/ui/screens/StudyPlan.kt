@@ -48,6 +48,16 @@ internal class StudyPlan(context: Context, owner: String) {
     var showRatings by mutableStateOf(prefs.getBoolean("ratings:$account", false))
         private set
 
+    private val datesKey = "red_dates:$account"
+    var redDates by mutableStateOf(prefs.getStringSet(datesKey, emptySet()).orEmpty()
+        .mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet())
+        private set
+
+    fun toggleRedDate(day: LocalDate) {
+        redDates = if (day in redDates) redDates - day else redDates + day
+        prefs.edit().putStringSet(datesKey, redDates.map { it.toString() }.toSet()).apply()
+    }
+
     fun displayBreaks(enabled: Boolean) {
         showBreaks = enabled
         prefs.edit().putBoolean("breaks:$account", enabled).apply()

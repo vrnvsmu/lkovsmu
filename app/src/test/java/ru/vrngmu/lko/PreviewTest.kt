@@ -80,10 +80,12 @@ class PreviewTest {
                 if ((d == date || d < date && day % 3 != 1) && i == 0) {
                     val name = if (d != date && day % 3 == 2)
                         "Практика по получению профессиональных умений и навыков диагностического профиля" else subject
-                    grades[JournalKey(d,name.lowercase())] = listOf("10", "8")
+                    grades[JournalKey(d,name.lowercase())] = if (d == date) listOf("10", "8") else listOf("10", "8", "6", "5")
                 }
             }
         }
+        grades[JournalKey(date, "фармакология")] = listOf("5")
+        grades[JournalKey(date, "общая хирургия")] = listOf("8", "4", "5", "10")
         fun seed(name: String, data: Map<*, *>) {
             val field = Timetable::class.java.getDeclaredField(name).apply { isAccessible = true }
             @Suppress("UNCHECKED_CAST")
@@ -145,8 +147,17 @@ class PreviewTest {
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
         capture("day")
         ui.onNodeWithText("30д").performClick()
-        ui.onNodeWithText(date.dayOfMonth.toString()).performClick()
+        ui.onNode(hasText(date.dayOfMonth.toString()) and SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton)).performClick()
         ui.onNodeWithText("30д").assertIsSelected()
+        ui.onNodeWithContentDescription("Отметить дни").performClick()
+        fun dateCell(n: Int) = ui.onNode(hasText(n.toString()) and SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton))
+        dateCell(12).performClick()
+        dateCell(16).performClick()
+        dateCell(17).performClick()
+        capture("editing")
+        ui.onNodeWithContentDescription("Готово").performClick()
         capture("month")
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
         ui.onNodeWithText("1д").assertIsSelected()
@@ -159,10 +170,11 @@ class PreviewTest {
         ui.onNodeWithContentDescription("Светлая").assertIsSelected()
         capture("light")
         ui.onNodeWithContentDescription("Развернуть календарь").performClick()
-        ui.onNodeWithText(date.dayOfMonth.toString()).performClick()
+        ui.onNode(hasText(date.dayOfMonth.toString()) and SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton)).performClick()
         capture("monthLight")
         val past = (1..month.lengthOfMonth()).first { it % 3 == 2 && month.atDay(it).dayOfWeek.value < 6 && month.atDay(it) != date }
-        ui.onNodeWithText(past.toString()).performClick()
+        dateCell(past).performClick()
         ui.onNodeWithText("Сейчас", substring = true).assertDoesNotExist()
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
         capture("usual")
