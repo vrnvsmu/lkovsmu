@@ -23,7 +23,7 @@ internal data class JournalDay(val key: JournalKey, val title: String, val value
 internal data class GradeLesson(val score: ScoreDetail, val lesson: ScheduleEntry?,
                                 val dayScores: List<ScoreDetail> = emptyList())
 
-internal fun selectGradeinternal fun selectGrade(day: JournalDay, index: Int, scores: List<ScoreDetail>,
+internal fun selectGrade(day: JournalDay, index: Int, scores: List<ScoreDetail>,
                          entries: List<ScheduleEntry>): GradeLesson {
     // The order of marks is the journal's event order, even for equal scores.
     // Never choose a different occurrence by matching its numerical value alone.

@@ -60,7 +60,6 @@ internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> L
             if (times != day.starts) resolvedTimes[day] = times
         }) { picked = null }
     }
-    }
     Column(Modifier.fillMaxSize()) {
         LensBar(listOf("Журнал", "Зачётка"), page,
             Modifier.padding(start = 17.dp, end = 17.dp, top = 5.dp)) { page = it }
