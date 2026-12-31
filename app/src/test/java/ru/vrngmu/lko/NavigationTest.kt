@@ -469,4 +469,42 @@ class NavigationTest {
             org.junit.Assert.assertFalse(other.showRatings)
         }
     }
+
+    @Test fun journalSeparatesDifferentClassTimesAndKeepsEachSemesterRating() {
+        val today = java.time.YearMonth.now(campusZone)
+        val start = today.year - if (today.monthValue < 9) 2 else 1
+        val autumn = java.time.YearMonth.of(start, 11)
+        val spring = java.time.YearMonth.of(start + 1, 3)
+        val scores = listOf("08:30", "08:30", "11:10").mapIndexed { i, time ->
+            ru.vrngmu.lko.data.parser.ScoreDetail("5", "Тема " + (i + 1), time)
+        }
+        var requests = 0
+        ui.setContent { VrngmuLkoTheme {
+            ProgressScreen(2, { month, _ ->
+                if (month == autumn || month == spring) {
+                    val key = ru.vrngmu.lko.data.parser.JournalKey(month.atDay(8), "физика")
+                    listOf(JournalDay(key, "Физика", scores.map { it.value },
+                        rating = if (month == spring) "95,3" else "78,1"))
+                } else emptyList()
+            }, { _, index ->
+                requests++
+                GradeLesson(scores[index], null, scores)
+            }) {}
+        } }
+        ui.onNodeWithText("Все годы").performClick()
+        ui.onNodeWithText("95,3").assertDoesNotExist()
+        ui.onNodeWithText("Рейтинг").performClick()
+        ui.onNodeWithText("78,1").assertExists()
+        ui.onNodeWithText("95,3").performClick()
+        ui.onNode(hasContentDescription("запись 1", substring = true) and
+            hasContentDescription("запись 2", substring = true)).performClick()
+        ui.onNodeWithText("Тема 1").assertExists()
+        ui.onNodeWithText("Тема 2").assertExists()
+        ui.onNodeWithText("Тема 3").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Закрыть").performClick()
+        ui.onNodeWithText("11:10").performClick()
+        ui.onNodeWithText("Тема 3").assertExists()
+        ui.onNodeWithText("Тема 1").assertDoesNotExist()
+        ui.runOnIdle { org.junit.Assert.assertEquals(2, requests) }
+    }
 }

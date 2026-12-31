@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.*
@@ -116,6 +117,11 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         periods.flatMap { period ->
             scheduleDays(entries, "", period, selectedType, query).values.flatten()
         }.groupBy { it.localDate() }
+    }
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val sharedHeight = remember(days, marks, mode, monthDay, epoch, config.screenWidthDp, density) {
+        mutableStateOf(0)
     }
     val showBreaks = plan?.showBreaks ?: true
     val dayBreaks = remember(entries, days, showBreaks) {
@@ -350,18 +356,20 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                         if (lessons.size > 1) add(pairCount(lessons.size))
                         if (personal.isNotEmpty()) add("Дел: " + personal.size)
                     }.joinToString(" · ")
-                    if (!single) item {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(day.label("EEEE, d MMM"), Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-.3).sp)
-                            if (summary.isNotBlank()) Note(summary)
+                    // Keep the title and its cards in the same slot when changing modes.
+                    // Otherwise Compose can retain a second, invisible copy of this day.
+                    if (!single || lessons.isNotEmpty()) item(key = "classes:$day") {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                            if (!single) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(day.label("EEEE, d MMM"), Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-.3).sp)
+                                if (summary.isNotBlank()) Note(summary)
+                            }
+                            if (lessons.isNotEmpty()) DayLessons(lessons, marks, teacher, active, minute,
+                                dayBreaks[day].orEmpty(), swipe.fillMaxWidth().padding(horizontal = 16.dp),
+                                sharedHeight.takeIf { dates.size > 1 }, { reminder = it }, { detail = it })
                         }
-                    }
-                    if (lessons.isNotEmpty()) item {
-                        DayLessons(lessons, marks, teacher, active, minute, dayBreaks[day].orEmpty(),
-                            swipe.fillMaxWidth().padding(horizontal = 16.dp),
-                            { reminder = it }, { detail = it })
                     }
                     if (personal.isNotEmpty() && plan != null) {
                         if (single) item {
@@ -513,22 +521,27 @@ internal fun lessonBreaks(all: List<ScheduleEntry>, visible: List<ScheduleEntry>
 @Composable
 internal fun DayLessons(rows: List<ScheduleEntry>, marks: Map<ScheduleEntry, ResultMark>, teacher: Boolean,
                         active: Int, minute: Int, breaks: Map<Int, Int>, modifier: Modifier,
-                        remind: (ScheduleEntry) -> Unit, open: (ScheduleEntry) -> Unit) {
+                        shared: MutableState<Int>?, remind: (ScheduleEntry) -> Unit, open: (ScheduleEntry) -> Unit) {
     // All ordinary cards share the height required by the longest one on this day.
     // Ask for their natural height at the actual width and font scale before placement.
+    // Carry the largest ordinary card across dates in week/month mode. The value only
+    // grows until the range, width, font scale or dataset changes. Never include the live card.
+    val ordinary = if (shared == null) Modifier else Modifier.onSizeChanged {
+        if (it.height > shared.value) shared.value = it.height
+    }
     Layout(modifier = modifier, content = {
         rows.forEachIndexed { index, row ->
             if (index == active) FeaturedLesson(row, marks[row], teacher,
                 "Сейчас · " + row.time.replace(" - ", "–"), "Ещё " + minutesLabel(row.finish()!! - minute),
                 { remind(row) }, { open(row) })
-            else Lesson(row, marks[row], teacher, { remind(row) }, { open(row) })
+            else Lesson(row, marks[row], teacher, { remind(row) }, ordinary) { open(row) }
         }
         breaks.values.forEach { GapLine(it) }
     }) { children, constraints ->
         val width = constraints.maxWidth
         val cards = children.take(rows.size)
         val height = cards.indices.filter { it != active }.maxOfOrNull { cards[it].maxIntrinsicHeight(width) }
-            ?.coerceAtLeast(136.dp.roundToPx()) ?: 0
+            ?.coerceAtLeast(maxOf(136.dp.roundToPx(), shared?.value ?: 0)) ?: 0
         val plain = Constraints.fixed(width, height)
         val flexible = Constraints.fixedWidth(width)
         val measured = cards.mapIndexed { i, card -> card.measure(if (i == active) flexible else plain) }

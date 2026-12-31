@@ -179,9 +179,9 @@ internal fun TimeTile(start: String, end: String) {
 
 @Composable
 internal fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
-                    remind: () -> Unit, open: () -> Unit) {
+                    remind: () -> Unit, modifier: Modifier = Modifier, open: () -> Unit) {
     val person = if (teacher) row.group else row.teacher
-    Glass(Modifier.fillMaxWidth(), radius = 19.dp, onClick = open) {
+    Glass(modifier.fillMaxWidth(), radius = 19.dp, onClick = open) {
         Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = 11.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
