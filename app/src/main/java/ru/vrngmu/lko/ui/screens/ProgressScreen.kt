@@ -2,6 +2,8 @@
 
 package ru.vrngmu.lko.ui.screens
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -24,6 +26,9 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import ru.vrngmu.lko.data.api.JournalDay
 import ru.vrngmu.lko.data.api.GradeLesson
 import ru.vrngmu.lko.data.api.SessionExpired
@@ -33,10 +38,12 @@ private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru"))
 private val monthFormat = DateTimeFormatter.ofPattern("LLL yyyy", Locale("ru"))
 private fun academicYear(now: YearMonth) = if (now.monthValue >= 9) now.year else now.year - 1
 
-internal fun journalPeriods(now: YearMonth, startYear: Int, throughYear: Int): List<YearMonth> {
+internal fun journalPeriods(now: YearMonth, startYear: Int, throughYear: Int,
+                           half: Int = 0): List<YearMonth> {
     val end = minOf(now, YearMonth.of(throughYear + 1, 8))
     val start = YearMonth.of(startYear, 9)
-    return generateSequence(end) { it.minusMonths(1) }.takeWhile { it >= start }.toList()
+    return generateSequence(end) { it.minusMonths(1) }.takeWhile { it >= start }
+        .filter { half == 0 || half == (if (it.monthValue in 2..8) 2 else 1) }.toList()
 }
 
 @Composable
@@ -52,9 +59,9 @@ internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> L
     Column(Modifier.fillMaxSize()) {
         LensBar(listOf("Журнал", "Зачётка"), page,
             Modifier.padding(start = 17.dp, end = 17.dp, top = 5.dp)) { page = it }
-        Box(Modifier.weight(1f)) {
-            pages.SaveableStateProvider(page) {
-                if (page == 0) StudentJournal(course, load, { day, index -> picked = day to index }) else book()
+        Crossfade(page, Modifier.weight(1f), animationSpec = tween(220), label = "grades") { tab ->
+            pages.SaveableStateProvider(tab) {
+                if (tab == 0) StudentJournal(course, load, { day, index -> picked = day to index }) else book()
             }
         }
     }
@@ -69,34 +76,49 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
     val years = (current downTo first).toList()
     var selectedYear by rememberSaveable(current) { mutableStateOf(current) }
     var allYears by rememberSaveable(current) { mutableStateOf(false) }
+    var half by rememberSaveable(current) { mutableStateOf(0) }
+    val termBase = if (course in 1..10) 2 * (selectedYear - first) else 0
+    fun termName(n: Int) = if (n == 0) "Семестр" else "${termBase + n} семестр"
     val year = if (allYears) 0 else selectedYear
     var query by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf(false) }
-    var expanded by rememberSaveable(year) { mutableStateOf<String?>(null) }
-    val periods = remember(now, year, first) {
-        if (year == 0) journalPeriods(now, first, current) else journalPeriods(now, year, year)
+    var expanded by rememberSaveable(year, half) { mutableStateOf<String?>(null) }
+    val periods = remember(now, year, first, half) {
+        if (year == 0) journalPeriods(now, first, current) else journalPeriods(now, year, year, half)
     }
-    val rows = remember(periods) { mutableStateMapOf<YearMonth, List<JournalDay>>() }
+    // A new period owns its results. Do not retain a derivedStateOf that captured
+    // the previous period's map when both lists were empty during a quick switch.
+    var rows by remember(periods) { mutableStateOf(emptyMap<YearMonth, List<JournalDay>>()) }
     var failed by remember(periods) { mutableStateOf(emptyList<YearMonth>()) }
     var done by remember(periods) { mutableStateOf(0) }
     var request by remember(periods) { mutableStateOf(0) }
     val currentLoad by rememberUpdatedState(load)
     LaunchedEffect(periods, request) {
         val missing = mutableListOf<YearMonth>()
-        var consecutiveFailures = 0
         failed = emptyList()
         done = 0
+        var consecutiveFailures = 0
         for ((i, month) in periods.withIndex()) {
             try {
-                rows[month] = currentLoad(month, request > 0)
+                val result = try {
+                    currentLoad(month, request > 0)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SessionExpired) {
+                    throw e
+                } catch (_: Exception) {
+                    delay(350)
+                    currentLoad(month, true)
+                }
+                currentCoroutineContext().ensureActive()
+                rows = rows + (month to result)
                 consecutiveFailures = 0
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 missing.add(month)
-                consecutiveFailures++
-                // Avoid hammering the portal if it is down or the session has expired.
-                if (e is SessionExpired || consecutiveFailures >= 3) {
+                // Only stop after retries, or immediately on a confirmed logout.
+                if (e is SessionExpired || ++consecutiveFailures >= 3) {
                     missing.addAll(periods.drop(i + 1))
                     break
                 }
@@ -107,87 +129,111 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
         done = periods.size
     }
 
-    val subjects by remember(rows) { derivedStateOf {
+    val subjects = remember(rows) {
         rows.values.flatten().sortedByDescending { it.key.date }.groupBy { it.key.subject }
             .values.sortedWith(compareByDescending<List<JournalDay>> { it.first().key.date }.thenBy { it.first().title })
-    } }
+    }
     val filtered = subjects.filter { it.first().title.contains(query.trim(), ignoreCase = true) }
     val loading = done < periods.size
-    val list = rememberLazyListState()
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = pageInsets, verticalArrangement = gaps) {
-        item {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    var showYears by remember { mutableStateOf(false) }
-                    Box {
-                        YearButton("${selectedYear}/${(selectedYear + 1).toString().takeLast(2)}", !allYears, years.size > 1) {
-                            if (years.size > 1) showYears = true
+    Column(Modifier.fillMaxSize().padding(horizontal = 17.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                var showYears by remember { mutableStateOf(false) }
+                Box {
+                    YearButton("${selectedYear}/${(selectedYear + 1).toString().takeLast(2)}", !allYears, years.size > 1) {
+                        if (years.size > 1) showYears = true
+                    }
+                    DropdownMenu(expanded = showYears, onDismissRequest = { showYears = false }) {
+                        years.forEach { start ->
+                            DropdownMenuItem(text = { Text("$start/${start + 1}") }, onClick = {
+                                showYears = false
+                                if (selectedYear != start) half = 0
+                                selectedYear = start
+                                allYears = false
+                            })
                         }
-                        DropdownMenu(expanded = showYears, onDismissRequest = { showYears = false }) {
-                            years.forEach { start ->
-                                DropdownMenuItem(text = { Text("$start/${start + 1}") }, onClick = {
-                                    showYears = false
-                                    selectedYear = start
+                    }
+                }
+                Box {
+                    var showTerms by remember { mutableStateOf(false) }
+                    YearButton(termName(half), half > 0, true, "Выбор семестра") { showTerms = true }
+                    DropdownMenu(expanded = showTerms, onDismissRequest = { showTerms = false }) {
+                        for (n in 0..2) {
+                            DropdownMenuItem(text = { Text(if (n == 0) "Оба семестра" else termName(n)) },
+                                onClick = {
+                                    showTerms = false
                                     allYears = false
+                                    half = n
                                 })
-                            }
                         }
                     }
-                    if (years.size > 1) {
-                        Spacer(Modifier.width(6.dp))
-                        YearButton("Все годы", allYears, false) { allYears = !allYears }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { search = !search; if (!search) query = "" }) {
-                        Icon(if (search) Icons.Outlined.Close else Icons.Outlined.Search, "Поиск по предметам", tint = ink)
-                    }
-                    IconButton(enabled = !loading, onClick = { request++ }) {
-                        Icon(Icons.Outlined.Refresh, "Обновить оценки", tint = if (loading) muted else ink)
-                    }
                 }
-                if (search) {
-                    Spacer(Modifier.height(8.dp))
-                    Field(query, "Название предмета", { query = it })
+                if (years.size > 1) YearButton("Все годы", allYears, false) {
+                    allYears = !allYears
+                    half = 0
                 }
-                Spacer(Modifier.height(10.dp))
-                val total = filtered.sumOf { group -> group.sumOf { it.values.size } }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Оценки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(8.dp))
-                    Text(total.toString(), Modifier.background(accent.copy(.12f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 3.dp), color = accent,
-                        style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.weight(1f))
-                    Note(if (loading) "Загрузка  $done / ${periods.size}" else "Предметов  ${filtered.size}")
-                }
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             }
+            AnimatedVisibility(search) {
+                Box(Modifier.padding(top = 8.dp)) { Field(query, "Название предмета", { query = it }) }
+            }
+            Spacer(Modifier.height(4.dp))
+            val total = filtered.sumOf { group -> group.sumOf { it.values.size } }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Оценки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Text(total.toString(), Modifier.background(accent.copy(.12f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 3.dp), color = accent,
+                    style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(10.dp))
+                Note("Предметов  ${filtered.size}")
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { search = !search; if (!search) query = "" }) {
+                    Icon(if (search) Icons.Outlined.Close else Icons.Outlined.Search, "Поиск по предметам", tint = ink)
+                }
+                IconButton(enabled = !loading, onClick = { request++ }) {
+                    Icon(Icons.Outlined.Refresh, "Обновить оценки", tint = if (loading) muted else ink)
+                }
+            }
+            if (loading) LinearProgressIndicator((done.toFloat() / periods.size).coerceIn(0f, 1f),
+                Modifier.fillMaxWidth().padding(top = 4.dp).semantics {
+                    stateDescription = "Загружено месяцев $done из ${periods.size}"
+                })
         }
-        if (failed.isNotEmpty()) item {
-            val label = failed.take(3).joinToString(", ") { it.format(monthFormat) } +
-                if (failed.size > 3) " и ещё ${failed.size - 3}" else ""
-            InfoRow("Не удалось обновить $label", "Повторить", Icons.Outlined.Refresh) { request++ }
-        }
-        if (!loading && filtered.isEmpty() && failed.isEmpty()) item {
-            InfoRow(if (query.isBlank()) "За этот период оценок нет" else "Предмет не найден")
-        }
-        items(filtered, key = { it.first().key.subject }) { days ->
-            val key = days.first().key.subject
-            SubjectGrades(days, expanded == key, open) { expanded = if (expanded == key) null else key }
+        // Keep controls mounted and animate them independently of the period's list.
+        key(periods) {
+            val list = rememberLazyListState()
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp),
+                verticalArrangement = gaps) {
+                if (failed.isNotEmpty()) item {
+                    val label = failed.take(3).joinToString(", ") { it.format(monthFormat) } +
+                        if (failed.size > 3) " и ещё ${failed.size - 3}" else ""
+                    InfoRow("Не удалось обновить $label", "Повторить", Icons.Outlined.Refresh) { request++ }
+                }
+                if (!loading && filtered.isEmpty() && failed.isEmpty()) item {
+                    InfoRow(if (query.isBlank()) "За этот период оценок нет" else "Предмет не найден")
+                }
+                items(filtered, key = { it.first().key.subject }) { days ->
+                    val key = days.first().key.subject
+                    SubjectGrades(days, expanded == key, open) { expanded = if (expanded == key) null else key }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun YearButton(text: String, selected: Boolean, menu: Boolean, click: () -> Unit) {
-    val tint = if (selected) inverseInk else ink
-    val style = if (selected) Modifier.background(selectionBrush) else Modifier.background(panel)
-    Row(Modifier.clip(CircleShape).then(style).selectable(selected, role = Role.Button, onClick = click)
-        .heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun YearButton(text: String, selected: Boolean, menu: Boolean,
+                       description: String = "Выбор учебного года", click: () -> Unit) {
+    val tint by animateColorAsState(if (selected) inverseInk else ink, tween(190), label = "filterText")
+    val fill by animateColorAsState(if (selected) actionInk else panel, tween(190), label = "filter")
+    Row(Modifier.clip(CircleShape).background(fill).selectable(selected, role = Role.Button, onClick = click)
+        .animateContentSize(tween(190)).heightIn(min = 44.dp).padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = tint)
         if (menu) {
             Spacer(Modifier.width(4.dp))
-            Icon(Icons.Outlined.KeyboardArrowDown, "Выбор учебного года", Modifier.size(18.dp), tint = tint)
+            Icon(Icons.Outlined.KeyboardArrowDown, description, Modifier.size(18.dp), tint = tint)
         }
     }
 }
@@ -197,7 +243,7 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
                           open: (JournalDay, Int) -> Unit, toggle: () -> Unit) {
     val total = days.sumOf { it.values.size }
     Glass(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().animateContentSize(tween(235)).padding(bottom = if (expanded) 4.dp else 16.dp)) {
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)
                 .semantics { stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" }
                 .heightIn(min = 52.dp).padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 13.dp),
@@ -209,14 +255,22 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
             }
             if (expanded) {
                 days.forEach { day ->
-                    Divider(Modifier.padding(horizontal = 17.dp), color = rule)
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 17.dp).padding(top = 12.dp,
-                        bottom = if (day == days.last()) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(day.key.date.format(dateFormat), Modifier.weight(1f), color = muted,
-                            style = MaterialTheme.typography.bodyMedium)
-                        FlowRow(Modifier.widthIn(max = 165.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            day.values.indices.forEach { index -> JournalBadge(day, index, open) }
+                    // Each mark owns one full-width target, even on dates with repeated marks.
+                    day.values.forEachIndexed { index, value ->
+                        Divider(Modifier.padding(horizontal = 17.dp), color = rule)
+                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Открыть занятие") {
+                            open(day, index)
+                        }.semantics { contentDescription = gradeDescription(day, index) }
+                            .heightIn(min = 54.dp).padding(horizontal = 17.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(day.key.date.format(dateFormat), Modifier.weight(1f), color = ink,
+                                style = MaterialTheme.typography.bodyMedium)
+                            if (day.values.size > 1) {
+                                Note("${index + 1} из ${day.values.size}")
+                                Spacer(Modifier.width(12.dp))
+                            }
+                            GradeBadge(value)
+                            Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.padding(start = 8.dp).size(18.dp), tint = muted)
                         }
                     }
                 }
@@ -239,10 +293,13 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
     }
 }
 
+private fun gradeDescription(day: JournalDay, index: Int) =
+    "Оценка " + day.values[index] + ", " + day.title + ", " +
+        day.key.date.format(dateFormat) + ", запись " + (index + 1)
+
 @Composable
 private fun JournalBadge(day: JournalDay, index: Int, open: (JournalDay, Int) -> Unit) {
-    val label = "Оценка " + day.values[index] + ", " + day.title + ", " +
-        day.key.date.format(dateFormat) + ", запись " + (index + 1)
+    val label = gradeDescription(day, index)
     GradeBadge(day.values[index], Modifier.clip(RoundedCornerShape(11.dp))
         .clickable(role = Role.Button, onClickLabel = "Открыть занятие") { open(day, index) }
         .semantics { contentDescription = label })

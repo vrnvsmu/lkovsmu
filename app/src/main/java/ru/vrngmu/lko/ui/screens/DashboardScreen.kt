@@ -34,7 +34,7 @@ fun Avatar(name: String, url: String, size: Dp = 46.dp) {
 @Composable
 fun DashboardScreen(
     userProfile: UserProfile?, news: List<NewsItem>, groupMates: List<GroupMate>,
-    onOpenGrades: () -> Unit, onOpenServices: () -> Unit,
+    onOpenServices: () -> Unit,
     onOpenOrders: () -> Unit, onProfile: () -> Unit, retry: (() -> Unit)? = null
 ) {
     var article by remember { mutableStateOf<NewsItem?>(null) }
@@ -55,23 +55,6 @@ fun DashboardScreen(
                                 userProfile?.course?.takeIf { it > 0 }?.let { "$it курс" }).joinToString(" · "))
                         }
                         Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
-                    }
-                }
-            }
-            item {
-                Glass(Modifier.fillMaxWidth(), onClick = onOpenGrades) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = gaps) {
-                        Text("Зачётная книжка", fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(Modifier.background(accent.copy(.10f), CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp), tint = accent)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Оценки по семестрам", color = accent, fontSize = 12.sp)
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
-                        }
                     }
                 }
             }

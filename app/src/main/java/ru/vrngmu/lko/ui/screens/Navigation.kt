@@ -29,14 +29,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.selection.selectableGroup
 
 internal val LocalTodayRequests = compositionLocalOf<kotlinx.coroutines.flow.Flow<Unit>> {
     kotlinx.coroutines.flow.emptyFlow()
 }
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
             history: List<String> = emptyList(), unread: Boolean = false,
@@ -64,23 +63,34 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     val index = routes.indexOf(route).takeIf { it >= 0 } ?: 2
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 820.dp).fillMaxSize()) {
-            if (route != "schedule") {
-                val root = route in routes
-                Row(Modifier.fillMaxWidth().padding(start = if (root) 18.dp else 12.dp, end = 12.dp,
-                    top = 9.dp, bottom = 5.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!root) CircleAction(Icons.Outlined.ArrowBack, "В кабинет") { open("dashboard") }
-                    Text(labels[index], Modifier.weight(1f).padding(end = 4.dp),
-                        fontSize = if (root) 26.sp else 20.sp, lineHeight = 30.sp,
-                        letterSpacing = (-.8).sp, fontWeight = FontWeight.Bold)
-                    ThemeMenu()
-                    Spacer(Modifier.width(5.dp))
-                    BellButton(bell)
-                }
-            }
-            Crossfade(route, Modifier.weight(1f).fillMaxWidth(), animationSpec = tween(210), label = "page") { page ->
-                pages.SaveableStateProvider(page) {
-                    CompositionLocalProvider(LocalTodayRequests provides today, LocalStudyPlan provides plan,
-                        LocalInbox provides bell) { content(page, open) }
+            // Header and body travel together. The dock stays mounted at a fixed height.
+            AnimatedContent(route, Modifier.weight(1f).fillMaxWidth(), transitionSpec = {
+                val direction = if (routes.indexOf(targetState) > routes.indexOf(initialState)) 1 else -1
+                val enter = fadeIn(tween(190, 50)) + slideInHorizontally(tween(280)) { direction * it / 9 }
+                val exit = fadeOut(tween(145)) + slideOutHorizontally(tween(210)) { -direction * it / 12 }
+                (enter togetherWith exit).using(null)
+            }, label = "page") { page ->
+                Column(Modifier.fillMaxSize()) {
+                    val pageIndex = routes.indexOf(page).takeIf { it >= 0 } ?: 2
+                    if (page != "schedule") {
+                        val root = page in routes
+                        Row(Modifier.fillMaxWidth().padding(start = if (root) 18.dp else 12.dp, end = 12.dp,
+                            top = 9.dp, bottom = 5.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (!root) CircleAction(Icons.Outlined.ArrowBack, "В кабинет") { open("dashboard") }
+                            Text(labels[pageIndex], Modifier.weight(1f).padding(end = 4.dp),
+                                fontSize = if (root) 26.sp else 20.sp, lineHeight = 30.sp,
+                                letterSpacing = (-.8).sp, fontWeight = FontWeight.Bold)
+                            ThemeMenu()
+                            Spacer(Modifier.width(5.dp))
+                            BellButton(bell)
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        pages.SaveableStateProvider(page) {
+                            CompositionLocalProvider(LocalTodayRequests provides today, LocalStudyPlan provides plan,
+                                LocalInbox provides bell) { content(page, open) }
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
@@ -128,9 +138,11 @@ internal val LocalInbox = compositionLocalOf { InboxAction(false) {} }
 internal fun CircleAction(icon: ImageVector, label: String, on: Boolean = false, action: () -> Unit) {
     Box(Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button, onClick = action),
         contentAlignment = Alignment.Center) {
-        Box(Modifier.size(40.dp).background(if (on) actionInk else panel, CircleShape),
+        val fill by animateColorAsState(if (on) actionInk else panel, tween(180), label = "button")
+        val color by animateColorAsState(if (on) inverseInk else ink, tween(180), label = "buttonIcon")
+        Box(Modifier.size(40.dp).background(fill, CircleShape),
             contentAlignment = Alignment.Center) {
-            Icon(icon, label, Modifier.size(21.dp), tint = if (on) inverseInk else ink)
+            Icon(icon, label, Modifier.size(21.dp), tint = color)
         }
     }
 }
@@ -149,36 +161,65 @@ private fun BottomTabs(labels: List<String>, index: Int, select: (Int) -> Unit) 
     val icons = listOf(Icons.Outlined.DateRange, Icons.Outlined.Star, Icons.Outlined.Person)
     val choose by rememberUpdatedState(select)
     val current by rememberUpdatedState(index)
-    val spans = remember { mutableMapOf<Int, IntRange>() }
-    var hover by remember { mutableStateOf<Int?>(null) }
-    Row(Modifier.shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(.13f),
-            spotColor = Color.Black.copy(.12f)).background(panel, CircleShape).padding(4.dp)
-        .selectableGroup().pointerInput(Unit) {
-            fun pick(x: Float) = spans.entries.firstOrNull { x.toInt() in it.value }?.key
-            detectHorizontalDragGestures(onDragStart = { hover = pick(it.x) }, onDragCancel = { hover = null },
-                onDragEnd = { hover?.takeIf { it != current }?.let { choose(it) }; hover = null }) { change, _ ->
-                change.consume()
-                hover = pick(change.position.x)
-            }
-        }, verticalAlignment = Alignment.CenterVertically) {
-        labels.forEachIndexed { i, label ->
-            val selected = index == i
-            val fill by animateColorAsState(if ((hover ?: index) == i) tile else panel, label = "dock")
-            Row(Modifier.then(if (selected) Modifier.weight(1f, fill = false) else Modifier.width(48.dp))
-                .onPlaced {
-                    val left = it.positionInParent().x.toInt()
-                    spans[i] = left until left + it.size.width
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val position by animateFloatAsState(drag ?: index.toFloat(),
+        spring(.89f, if (drag == null) 380f else 1550f, .001f), label = "dockPosition")
+    BoxWithConstraints(Modifier.widthIn(max = 262.dp).fillMaxWidth()
+        .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(.13f), spotColor = Color.Black.copy(.12f))
+        .background(panel, CircleShape).padding(4.dp).selectableGroup()) {
+        val cell = minOf(48.dp, maxWidth / 5)
+        val extra = maxWidth - cell * labels.size
+        val pill = cell + extra
+        val labelSize = if (pill < 140.dp) 12.sp else 14.sp
+        // Map a drag against the positions at touch down. Animated labels must never
+        // move the hit boundaries under a stationary finger.
+        Box(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).pointerInput(cell, extra) {
+            var anchor = 0
+            fun track(x: Float) {
+                val w = cell.toPx()
+                val remaining = extra.toPx()
+                fun center(i: Int) = w * (i + .5f) + when {
+                    i < anchor -> 0f
+                    i == anchor -> remaining / 2
+                    else -> remaining
                 }
-                .heightIn(min = 48.dp).clip(CircleShape).background(fill)
-                .selectable(selected, role = Role.Tab) { select(i) }
-                .semantics { if (!selected) text = AnnotatedString(label) }
-                .padding(horizontal = if (selected) 13.dp else 0.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(icons[i], null, Modifier.size(20.dp), tint = if (selected) ink else muted)
-                if (selected) {
-                    Spacer(Modifier.width(7.dp))
-                    Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 17.sp,
-                        letterSpacing = (-.25).sp, color = ink)
+                drag = when {
+                    x <= center(0) -> 0f
+                    x >= center(2) -> 2f
+                    x < center(1) -> (x - center(0)) / (center(1) - center(0))
+                    else -> 1f + (x - center(1)) / (center(2) - center(1))
+                }
+            }
+            detectHorizontalDragGestures(
+                onDragStart = { anchor = current; track(it.x) },
+                onDragCancel = { drag = null },
+                onDragEnd = {
+                    val choice = drag?.let { (it + .5f).toInt() }
+                    drag = null
+                    if (choice != null && choice != current) choose(choice)
+                }
+            ) { change, _ -> change.consume(); track(change.position.x) }
+        }) {
+            val x = position.coerceIn(0f, labels.lastIndex.toFloat())
+            Box(Modifier.width(pill).fillMaxHeight().graphicsLayer { translationX = cell.toPx() * x }
+                .background(tile, CircleShape))
+            Row(Modifier.fillMaxSize()) {
+                labels.forEachIndexed { i, label ->
+                    val fraction = (1f - kotlin.math.abs(x - i)).coerceAtLeast(0f)
+                    val selected = index == i
+                    Row(Modifier.width(cell + extra * fraction).fillMaxHeight().clip(CircleShape)
+                        .selectable(selected, role = Role.Tab) { choose(i) }
+                        .semantics { text = AnnotatedString(label) },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Icon(icons[i], null, Modifier.size(20.dp), tint = lerp(muted, ink, fraction))
+                        Box(Modifier.widthIn(max = (pill - 31.dp) * fraction).clipToBounds()
+                            .graphicsLayer { alpha = fraction * fraction }) {
+                            Text(label, Modifier.clearAndSetSemantics {}.padding(start = 6.dp)
+                                .wrapContentWidth(Alignment.Start, unbounded = true),
+                                fontWeight = FontWeight.SemiBold, fontSize = labelSize, lineHeight = 17.sp,
+                                maxLines = 1, letterSpacing = (-.25).sp, color = ink)
+                        }
+                    }
                 }
             }
         }

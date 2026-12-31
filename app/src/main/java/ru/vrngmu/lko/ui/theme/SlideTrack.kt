@@ -30,7 +30,8 @@ internal fun SlideTrack(
     select: (Int) -> Unit, valid: IntRange = 0 until count, cell: @Composable (Int, Boolean) -> Unit
 ) {
     val view = LocalView.current
-    // One tick on commit, never on a cancelled swipe, a blank cell or a redraw.
+    // Taps and compact switches tick on commit. Dates tick as the finger crosses cells.
+    val pickDate by rememberUpdatedState(select)
     val commit by rememberUpdatedState<(Int) -> Unit>({ picked ->
         if (picked in valid) {
             if (picked != index) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -50,17 +51,25 @@ internal fun SlideTrack(
     val fill = selectionBrush
     val shape = RoundedCornerShape(50)
     Box(modifier.selectableGroup().pointerInput(count, valid) {
+        var lastDay = -1
         fun track(x: Float) {
             val next = (x * count / size.width - .5f).coerceIn(0f, count - 1f)
+            val day = next.roundToInt()
+            if (!compact && day in valid && day != lastDay) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                lastDay = day
+            }
             drag = next
         }
         detectHorizontalDragGestures(
-            onDragStart = { track(it.x) },
+            onDragStart = { lastDay = currentIndex; track(it.x) },
             onDragCancel = { drag = null },
             onDragEnd = {
                 val picked = drag?.roundToInt()?.takeIf { it in valid }
                 drag = null
-                if (picked != null && (!compact || picked != currentIndex)) commit(picked)
+                if (picked != null) {
+                    if (!compact) pickDate(picked) else if (picked != currentIndex) commit(picked)
+                }
             }
         ) { change, _ -> change.consume(); track(change.position.x) }
     }) {

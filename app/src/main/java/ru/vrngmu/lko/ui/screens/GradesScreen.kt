@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
@@ -24,32 +24,31 @@ fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false,
         .sortedByDescending { it.semesterNum }
     val filters = listOf("Все") + numbers.map { "$it семестр" }
     var detail by remember { mutableStateOf<Grade?>(null) }
-    // A semester switch replaces the whole list, including its section headings.
-    key(semester) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
-            if (!showAll) item { Heading("Зачётная книжка") }
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Options(filters, semester?.let { "$it семестр" } ?: "Все") {
-                            semester = it.substringBefore(" ").toIntOrNull()
-                        }
-                    }
-                    if (refresh != null) IconButton(onClick = refresh) {
-                        Icon(Icons.Outlined.Refresh, "Обновить зачётку")
-                    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 17.dp)) {
+        if (!showAll) Heading("Зачётная книжка")
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Options(filters, semester?.let { "$it семестр" } ?: "Все") {
+                    semester = it.substringBefore(" ").toIntOrNull()
                 }
             }
-            if (selected.all { it.grades.isEmpty() }) item { InfoRow("Оценок пока нет") }
-            for (term in selected) {
-                item { Title("${term.semesterNum} семестр" + if (term.courseNum > 0) "  ·  ${term.courseNum} курс" else "") }
-                items(term.grades) { g ->
-                    Glass(Modifier.fillMaxWidth(), onClick = { detail = g }) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(g.disciplineName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp, letterSpacing = (-.3).sp)
-                            Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
-                            Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(accent.copy(.11f), CircleShape)
-                                .padding(horizontal = 9.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Medium)
+            if (refresh != null) IconButton(onClick = refresh) {
+                Icon(Icons.Outlined.Refresh, "Обновить зачётку")
+            }
+        }
+        key(semester) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = gaps) {
+                if (selected.all { it.grades.isEmpty() }) item { InfoRow("Оценок пока нет") }
+                for (term in selected) {
+                    item(key = "term:${term.semesterNum}") { Title("${term.semesterNum} семестр" + if (term.courseNum > 0) "  ·  ${term.courseNum} курс" else "") }
+                    itemsIndexed(term.grades, key = { index, _ -> "grade:${term.semesterNum}:$index" }) { _, g ->
+                        Glass(Modifier.fillMaxWidth(), onClick = { detail = g }) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(g.disciplineName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp, letterSpacing = (-.3).sp)
+                                Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
+                                Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(accent.copy(.11f), CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -57,9 +56,36 @@ fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false,
         }
     }
     detail?.let { g ->
-        Detail(g.disciplineName, { detail = null }) {
-            Facts("Результат" to g.gradeValue, "Форма контроля" to g.type, "Преподаватель" to g.teacher,
-                "Дата сдачи" to g.date, "Часы" to g.hours, "Зачётные единицы" to g.credits)
+        AcademicSheet({ detail = null }) { close -> ExamPanel(g, close) }
+    }
+}
+
+@Composable
+internal fun ExamPanel(grade: Grade, dismiss: () -> Unit) {
+    AcademicPanel(grade.type.ifBlank { "Аттестация" }, grade.date, grade.disciplineName, dismiss, footer = {
+        val fields = listOf("Часы" to grade.hours, "Зачётные единицы" to grade.credits)
+            .filter { it.second.isNotBlank() }
+        if (fields.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = gaps) {
+            fields.forEach { (label, value) ->
+                Column(Modifier.weight(1f).background(panel, RoundedCornerShape(20.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Note(label)
+                    Text(value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = ink)
+                }
+            }
+        }
+    }) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Note("Результат")
+            Text(grade.gradeValue.ifBlank { "Без оценки" }, fontSize = 32.sp, lineHeight = 38.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp, color = accent)
+        }
+        if (grade.teacher.isNotBlank()) {
+            Divider(color = rule)
+            PanelLine {
+                Icon(Icons.Outlined.Person, "Преподаватель", Modifier.size(21.dp), tint = muted)
+                Text(grade.teacher, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            }
         }
     }
 }
