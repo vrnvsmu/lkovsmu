@@ -494,6 +494,7 @@ class NavigationTest {
         ui.onNodeWithText("Все годы").performClick()
         ui.onNodeWithText("95,3").assertDoesNotExist()
         ui.onNodeWithText("Рейтинг").performClick()
+        ui.onAllNodesWithText("Физика").assertCountEquals(2)
         ui.onNodeWithText("78,1").assertExists()
         ui.onNodeWithText("95,3").performClick()
         ui.onNode(hasContentDescription("запись 1", substring = true) and

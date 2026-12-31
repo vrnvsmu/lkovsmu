@@ -228,7 +228,9 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                 })
         }
         // Keep controls mounted and animate them independently of the period's list.
-        key(periods) {
+        // Toggling semester ratings changes the identity and number of subject rows.
+        // Discard the old slots, including their accessibility actions.
+        key(periods, showRating) {
             val list = rememberLazyListState()
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp),
                 verticalArrangement = gaps) {
