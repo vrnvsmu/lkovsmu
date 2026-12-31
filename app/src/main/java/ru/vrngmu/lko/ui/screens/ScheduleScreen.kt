@@ -18,8 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.*
@@ -118,11 +116,6 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
             scheduleDays(entries, "", period, selectedType, query).values.flatten()
         }.groupBy { it.localDate() }
     }
-    val config = androidx.compose.ui.platform.LocalConfiguration.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val sharedHeight = remember(days, marks, mode, monthDay, epoch, config.screenWidthDp, density) {
-        mutableStateOf(0)
-    }
     val showBreaks = plan?.showBreaks ?: true
     val dayBreaks = remember(entries, days, showBreaks) {
         if (!showBreaks) emptyMap() else {
@@ -194,9 +187,8 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         ) { change, dx -> change.consume(); distance += dx }
     }
     LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
-    // Keep the calendar mounted across mode changes. Drop recycled lesson slots when
-    // the date changes so an old active card cannot survive on another day.
-    key(epoch, tasks.map { it.id }) {
+    // Retain the calendar across date changes so transitions can finish.
+    key(tasks.map { it.id }) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item(key = "calendar") {
@@ -253,12 +245,29 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     }
                     Box(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
                         val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
-                        AnimatedContent(full, transitionSpec = {
-                            (fadeIn(tween(190, delayMillis = 70)) togetherWith fadeOut(tween(110)))
-                                .using(SizeTransform(clip = true) { _, _ -> tween(310, easing = FastOutSlowInEasing) })
-                        }, contentAlignment = Alignment.TopCenter, label = "calendar") { expanded ->
-                            CalendarGrid(date, today, expanded, counts.keys, graded, counts, dailyTasks.keys) { picked ->
-                                if (expanded == full) {
+                        val page = full to if (full) month.atDay(1) else monday
+                        AnimatedContent(page, transitionSpec = {
+                            if (initialState.first != targetState.first) {
+                                (fadeIn(tween(190, delayMillis = 70)) togetherWith fadeOut(tween(110)))
+                                    .using(SizeTransform(clip = true) { _, _ -> tween(310, easing = FastOutSlowInEasing) })
+                            } else {
+                                val direction = if (targetState.second > initialState.second) 1 else -1
+                                val enter = slideInHorizontally(tween(295, easing = FastOutSlowInEasing)) {
+                                    direction * it
+                                } + fadeIn(tween(175))
+                                val exit = slideOutHorizontally(tween(295, easing = FastOutSlowInEasing)) {
+                                    -direction * it
+                                } + fadeOut(tween(215))
+                                (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> tween(295) })
+                            }
+                        }, contentAlignment = Alignment.TopCenter, label = "calendar") { visible ->
+                            // Freeze the outgoing page, including its counts, until it leaves the viewport.
+                            val frozen = remember(visible) { mutableStateOf(CalendarFrame(date, counts, graded, dailyTasks.keys)) }
+                            val frame = if (page == visible) CalendarFrame(date, counts, graded, dailyTasks.keys) else frozen.value
+                            if (page == visible) SideEffect { frozen.value = frame }
+                            CalendarGrid(frame.date, today, visible.first, frame.counts.keys, frame.graded,
+                                frame.counts, frame.tasks) { picked ->
+                                if (visible == page) {
                                     epoch = picked.toEpochDay()
                                     if (full) monthDay = true else setMode("День")
                                 }
@@ -346,7 +355,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                         }
                     }
                 }
-                dates.forEach { day ->
+                dates.forEachIndexed { slot, day ->
                     val lessons = days[day].orEmpty()
                     val personal = dailyTasks[day].orEmpty()
                     val single = mode == "День"
@@ -358,7 +367,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     }.joinToString(" · ")
                     // Keep the title and its cards in the same slot when changing modes.
                     // Otherwise Compose can retain a second, invisible copy of this day.
-                    if (!single || lessons.isNotEmpty()) item(key = "classes:$day") {
+                    if (!single || lessons.isNotEmpty()) item(key = "classes:$slot") {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                             if (!single) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -368,7 +377,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                             }
                             if (lessons.isNotEmpty()) DayLessons(lessons, marks, teacher, active, minute,
                                 dayBreaks[day].orEmpty(), swipe.fillMaxWidth().padding(horizontal = 16.dp),
-                                sharedHeight.takeIf { dates.size > 1 }, { reminder = it }, { detail = it })
+                                { reminder = it }, { detail = it })
                         }
                     }
                     if (personal.isNotEmpty() && plan != null) {
@@ -396,6 +405,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     reminder?.let { row -> ReminderSheet(row) { reminder = null } }
     detail?.let { row -> LessonDetail(row, marks[row], store) { detail = null } }
 }
+
+private data class CalendarFrame(val date: LocalDate, val counts: Map<LocalDate?, Int>,
+                                 val graded: Set<LocalDate?>, val tasks: Set<LocalDate>)
 
 @Composable
 internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy: Set<LocalDate?>,
@@ -441,6 +453,10 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                         full && current -> inverseInk
                         else -> ink
                     }, tween(160), label = "dateText")
+                    val focus = animateFloatAsState(if (selected) 1f else 0f,
+                        spring(.79f, 480f, .002f), label = "dateFocus")
+                    val sweep = animateFloatAsState(if (count > 0) 90f * count.coerceAtMost(4)
+                        else if (selected || current) 90f else 0f, tween(245), label = "dateArc")
                     val base = if (night) rule else Color(0xFFE5E5E8)
                     val arc by animateColorAsState(if (selected || current) Color(0xFF3886FF)
                         else if (night) Color(0xFF557FBE) else Color(0xFFB4D1FF), tween(170), label = "weekRing")
@@ -448,15 +464,17 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                         stateDescription = d.label("d MMMM") + ", занятий: $count" +
                             (if (marked) ", есть оценка" else "") + (if (d in taskDays) ", личные дела" else "")
                     }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(if (full) 37.dp else 40.dp).background(fill, CircleShape)
+                        Box(Modifier.size(if (full) 37.dp else 40.dp).graphicsLayer {
+                            scaleX = .96f + .065f * focus.value
+                            scaleY = scaleX
+                            translationY = -1.5.dp.toPx() * focus.value
+                        }.background(fill, CircleShape)
                             .drawBehind {
                                 if (!full) {
                                     val stroke = 3.dp.toPx()
                                     val r = size.minDimension / 2f - stroke / 2f
                                     drawCircle(base, radius = r, style = Stroke(stroke))
-                                    val sweep = if (count > 0) 360f * count.coerceAtMost(4) / 4f
-                                        else if (selected || current) 90f else 0f
-                                    if (sweep > 0) drawArc(arc, -90f, sweep, false,
+                                    if (sweep.value > 0) drawArc(arc, -90f, sweep.value, false,
                                         topLeft = center - Offset(r, r), size = Size(2*r, 2*r),
                                         style = Stroke(stroke, cap = StrokeCap.Round))
                                 }
@@ -521,42 +539,16 @@ internal fun lessonBreaks(all: List<ScheduleEntry>, visible: List<ScheduleEntry>
 @Composable
 internal fun DayLessons(rows: List<ScheduleEntry>, marks: Map<ScheduleEntry, ResultMark>, teacher: Boolean,
                         active: Int, minute: Int, breaks: Map<Int, Int>, modifier: Modifier,
-                        shared: MutableState<Int>?, remind: (ScheduleEntry) -> Unit, open: (ScheduleEntry) -> Unit) {
-    // All ordinary cards share the height required by the longest one on this day.
-    // Ask for their natural height at the actual width and font scale before placement.
-    // Carry the largest ordinary card across dates in week/month mode. The value only
-    // grows until the range, width, font scale or dataset changes. Never include the live card.
-    val ordinary = if (shared == null) Modifier else Modifier.onSizeChanged {
-        if (it.height > shared.value) shared.value = it.height
-    }
-    Layout(modifier = modifier, content = {
+                        remind: (ScheduleEntry) -> Unit, open: (ScheduleEntry) -> Unit) {
+    Column(modifier) {
         rows.forEachIndexed { index, row ->
-            if (index == active) FeaturedLesson(row, marks[row], teacher,
-                "Сейчас · " + row.time.replace(" - ", "–"), "Ещё " + minutesLabel(row.finish()!! - minute),
-                { remind(row) }, { open(row) })
-            else Lesson(row, marks[row], teacher, { remind(row) }, ordinary) { open(row) }
-        }
-        breaks.values.forEach { GapLine(it) }
-    }) { children, constraints ->
-        val width = constraints.maxWidth
-        val cards = children.take(rows.size)
-        val height = cards.indices.filter { it != active }.maxOfOrNull { cards[it].maxIntrinsicHeight(width) }
-            ?.coerceAtLeast(maxOf(136.dp.roundToPx(), shared?.value ?: 0)) ?: 0
-        val plain = Constraints.fixed(width, height)
-        val flexible = Constraints.fixedWidth(width)
-        val measured = cards.mapIndexed { i, card -> card.measure(if (i == active) flexible else plain) }
-        val lines = breaks.keys.zip(children.drop(rows.size).map { it.measure(flexible) }).toMap()
-        val spacing = 11.dp.roundToPx()
-        val total = measured.sumOf { it.height } + (1 until rows.size).sumOf { lines[it]?.height ?: spacing }
-        layout(width, total) {
-            var top = 0
-            measured.forEachIndexed { i, card ->
-                if (i > 0) {
-                    lines[i]?.placeRelative(0, top)
-                    top += lines[i]?.height ?: spacing
-                }
-                card.placeRelative(0, top)
-                top += card.height
+            if (index > 0) {
+                val gap = breaks[index]
+                if (gap != null) GapLine(gap) else Spacer(Modifier.height(11.dp))
+            }
+            key(row, index) {
+                val remaining = if (index == active) row.finish()?.minus(minute) else null
+                Lesson(row, marks[row], teacher, { remind(row) }, remaining) { open(row) }
             }
         }
     }

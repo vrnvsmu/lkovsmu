@@ -155,10 +155,10 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
     val loading = done < periods.size
     Column(Modifier.fillMaxSize().padding(horizontal = 17.dp)) {
         Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            Row(Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 var showYears by remember { mutableStateOf(false) }
-                Box {
+                Box(Modifier.weight(1f)) {
                     YearButton("${selectedYear}/${(selectedYear + 1).toString().takeLast(2)}", !allYears, years.size > 1) {
                         if (years.size > 1) showYears = true
                     }
@@ -173,7 +173,7 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                         }
                     }
                 }
-                Box {
+                Box(Modifier.weight(1f)) {
                     var showTerms by remember { mutableStateOf(false) }
                     YearButton(termName(half), half > 0, true, "Выбор семестра") { showTerms = true }
                     DropdownMenu(expanded = showTerms, onDismissRequest = { showTerms = false }) {
@@ -187,9 +187,11 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                         }
                     }
                 }
-                if (years.size > 1) YearButton("Все годы", allYears, false) {
-                    allYears = !allYears
-                    half = 0
+                if (years.size > 1) Box(Modifier.weight(1f)) {
+                    YearButton("Все годы", allYears, false) {
+                        allYears = !allYears
+                        half = 0
+                    }
                 }
             }
             AnimatedVisibility(search) {
@@ -260,10 +262,11 @@ private fun YearButton(text: String, selected: Boolean, menu: Boolean,
                        description: String = "Выбор учебного года", click: () -> Unit) {
     val tint by animateColorAsState(if (selected) inverseInk else ink, tween(190), label = "filterText")
     val fill by animateColorAsState(if (selected) actionInk else panel, tween(190), label = "filter")
-    Row(Modifier.clip(CircleShape).background(fill).selectable(selected, role = Role.Button, onClick = click)
-        .animateContentSize(tween(190)).heightIn(min = 44.dp).padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = tint)
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(fill).selectable(selected, role = Role.Button, onClick = click)
+        .heightIn(min = 44.dp).padding(horizontal = 3.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = tint,
+            fontSize = if (text.length > 9) 12.sp else 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (menu) {
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Outlined.KeyboardArrowDown, description, Modifier.size(18.dp), tint = tint)

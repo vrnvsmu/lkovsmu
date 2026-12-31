@@ -508,4 +508,47 @@ class NavigationTest {
         ui.onNodeWithText("Тема 1").assertDoesNotExist()
         ui.runOnIdle { org.junit.Assert.assertEquals(2, requests) }
     }
+
+    @Test fun assessmentsIncludeSpellingVariantsAndExcludeConsultations() {
+        for (kind in listOf("Зачет", "Зачёт", "Дифференцированный зачёт", "Экзамен", "ЭКЗАМЕНЫ")) {
+            org.junit.Assert.assertTrue(kind, isAssessment(kind))
+        }
+        org.junit.Assert.assertFalse(isAssessment("Консультация перед экзаменом"))
+        org.junit.Assert.assertFalse(isAssessment("Практические занятия"))
+    }
+
+    @Test fun cardsKeepHeightAcrossDatesAndWhileLive() {
+        val subject = "Практика по получению профессиональных умений и навыков диагностического профиля"
+        val row = ru.vrngmu.lko.data.model.ScheduleEntry(date = "23.04.2026", dayOfWeek = "",
+            time = "08:15 - 10:40", type = "Групповые консультации", discipline = subject, address = "",
+            room = "223", teacher = "Орлова Анна Александровна, Петрова Елена Константиновна", department = "", group = "")
+        ui.setContent { VrngmuLkoTheme {
+            androidx.compose.foundation.layout.Column {
+                Lesson(row, ru.vrngmu.lko.data.parser.ResultMark(listOf("5", "10"), false), false, {}) {}
+                Lesson(row.copy(discipline = "Физика", date = "25.04.2026", teacher = ""), null, false, {}) {}
+                Lesson(row.copy(discipline = "Анатомия", type = "Экзамен"), null, false, {}, 30) {}
+            }
+        } }
+        for (title in listOf(subject, "Физика", "Анатомия")) {
+            ui.onNodeWithText(title).assertHeightIsEqualTo(androidx.compose.ui.unit.Dp(136f))
+        }
+        ui.onNodeWithText("10").assertIsDisplayed()
+        ui.onNodeWithText("Сейчас").assertIsDisplayed()
+    }
+
+    @Test fun datesSlideAcrossWeekBoundary() {
+        val table = Timetable(LkoNetworkClient())
+        val clock = java.time.Clock.fixed(LocalDate.of(2026, 6, 7).atStartOfDay(campusZone).toInstant(), campusZone)
+        ui.setContent { VrngmuLkoTheme { ScheduleScreen(table, "", {}, clock) } }
+        ui.onNodeWithText("7").assertIsSelected()
+        ui.mainClock.autoAdvance = false
+        ui.onNodeWithContentDescription("Вперёд").performClick()
+        ui.mainClock.advanceTimeBy(145)
+        val middle = ui.onNodeWithText("8").fetchSemanticsNode().positionInRoot.x
+        ui.mainClock.advanceTimeBy(430)
+        val end = ui.onNodeWithText("8").assertIsSelected().fetchSemanticsNode().positionInRoot.x
+        org.junit.Assert.assertTrue(middle > end)
+        ui.mainClock.autoAdvance = true
+        ui.onNodeWithText("7").assertDoesNotExist()
+    }
 }

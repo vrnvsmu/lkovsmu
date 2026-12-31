@@ -64,15 +64,23 @@ class PreviewTest {
                 rows.add(JsonObject().apply {
                     addProperty("date", d.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
                     addProperty("group", group)
-                    addProperty("discipline", subject)
+                    addProperty("discipline", if (i == 0 && d != date && day % 3 == 2)
+                        "Практика по получению профессиональных умений и навыков диагностического профиля" else subject)
                     addProperty("startTime", listOf("08:30","10:20","13:00")[i])
                     addProperty("endTime", listOf("10:05","11:55","14:35")[i])
                     addProperty("classroom", listOf("Ауд. 205","Лекционный зал","Корпус 2, ауд. 14")[i])
-                    addProperty("groupType", if (i == 1) "Лекция" else "Практические занятия")
+                    addProperty("groupType", when {
+                        i == 1 -> "Зачет"
+                        i == 2 -> "Экзамен"
+                        d == date -> "Практические занятия"
+                        else -> "Групповые консультации"
+                    })
                     add("teachers", JsonArray().apply { add(listOf("Иванова-Воскресенская Екатерина Александровна","Петров И. Б.","Смирнова Е. А.")[i]) })
                 })
                 if ((d == date || d < date && day % 3 != 1) && i == 0) {
-                    grades[JournalKey(d,subject.lowercase())] = listOf("10", "8")
+                    val name = if (d != date && day % 3 == 2)
+                        "Практика по получению профессиональных умений и навыков диагностического профиля" else subject
+                    grades[JournalKey(d,name.lowercase())] = listOf("10", "8")
                 }
             }
         }
@@ -160,7 +168,7 @@ class PreviewTest {
         capture("usual")
         ui.onNodeWithText("Перерыв · 15 мин").assertExists()
         ui.onNodeWithText("Перерыв · 1 ч 5 мин").assertExists()
-        val sizes = listOf("Патологическая анатомия", "Фармакология", "Общая хирургия").map {
+        val sizes = listOf("Практика по получению профессиональных умений и навыков диагностического профиля", "Фармакология", "Общая хирургия").map {
             ui.onNodeWithText(it).fetchSemanticsNode().size.height
         }
         org.junit.Assert.assertEquals(1, sizes.distinct().size)

@@ -48,10 +48,10 @@ internal fun ReminderBell(row: ScheduleEntry, onClick: () -> Unit) {
     if (row.begin() == null || row.localDate() == null) return
     Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Box(Modifier.size(33.dp).background(accent.copy(.105f), CircleShape),
+        Box(Modifier.size(33.dp).background(tile, CircleShape),
             contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Notifications, "Напоминание о паре · " + row.discipline,
-                Modifier.size(19.dp), tint = accent)
+                Modifier.size(19.dp), tint = ink)
         }
     }
 }
