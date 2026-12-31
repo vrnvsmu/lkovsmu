@@ -187,8 +187,21 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         ) { change, dx -> change.consume(); distance += dx }
     }
     LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
-    // Retain the calendar across date changes so transitions can finish.
-    key(tasks.map { it.id }) {
+    val page = (mode == "Месяц") to if (mode == "Месяц") month.atDay(1) else monday
+    val calendar = updateTransition(page, label = "calendar")
+    // Compose 1.5 keeps recycled days in the accessibility tree when a long
+    // list contracts to one day. Retire that pool once the transition settles.
+    val focused = mode == "День" || monthDay
+    var hadMultipleDays by remember { mutableStateOf(false) }
+    var listGeneration by remember { mutableStateOf(0) }
+    LaunchedEffect(focused, calendar.currentState, page) {
+        if (!focused) hadMultipleDays = true
+        else if (hadMultipleDays && calendar.currentState == page) {
+            hadMultipleDays = false
+            listGeneration++
+        }
+    }
+    key(listGeneration, tasks.map { it.id }) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item(key = "calendar") {
@@ -245,8 +258,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     }
                     Box(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
                         val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
-                        val page = full to if (full) month.atDay(1) else monday
-                        AnimatedContent(page, transitionSpec = {
+                        calendar.AnimatedContent(transitionSpec = {
                             if (initialState.first != targetState.first) {
                                 (fadeIn(tween(190, delayMillis = 70)) togetherWith fadeOut(tween(110)))
                                     .using(SizeTransform(clip = true) { _, _ -> tween(310, easing = FastOutSlowInEasing) })
@@ -260,7 +272,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                                 } + fadeOut(tween(215))
                                 (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> tween(295) })
                             }
-                        }, contentAlignment = Alignment.TopCenter, label = "calendar") { visible ->
+                        }, contentAlignment = Alignment.TopCenter) { visible ->
                             // Freeze the outgoing page, including its counts, until it leaves the viewport.
                             val frozen = remember(visible) { mutableStateOf(CalendarFrame(date, counts, graded, dailyTasks.keys)) }
                             val frame = if (page == visible) CalendarFrame(date, counts, graded, dailyTasks.keys) else frozen.value

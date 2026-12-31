@@ -98,9 +98,9 @@ private fun CompactMarks(mark: ResultMark) {
         mark.values.forEach { value ->
             val fill = gradeTint(value)
             Text(value, Modifier.background(fill ?: tile, RoundedCornerShape(9.dp))
-                .widthIn(min = 29.dp).padding(horizontal = 6.dp, vertical = 3.dp),
+                .widthIn(min = 29.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 15.sp,
-                lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = if (fill == null) ink else tagInk)
+                lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = if (fill == null) ink else tagInk)
         }
     }
 }
@@ -217,15 +217,18 @@ internal fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
                 TimeTile(row.time.substringBefore(" - "), row.time.substringAfter(" - ", ""))
                 ReminderBell(row, remind)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(row.discipline, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 2,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)),
                     overflow = TextOverflow.Ellipsis, letterSpacing = (-.35).sp, fontWeight = FontWeight.SemiBold)
                 if (row.type.isNotBlank() || row.room.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (row.type.isNotBlank()) LessonTag(row.type, Modifier.widthIn(max = 146.dp), compact = true)
                     if (row.room.isNotBlank()) Text(row.room, Modifier.padding(start = 6.dp),
                         fontSize = 12.sp, lineHeight = 16.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (person.isNotBlank()) Text(person, style = MaterialTheme.typography.bodyMedium, color = muted,
+                if (person.isNotBlank()) Text(person, style = MaterialTheme.typography.bodyMedium.copy(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)), color = muted,
                     lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (mark != null) CompactMarks(mark)
             }
