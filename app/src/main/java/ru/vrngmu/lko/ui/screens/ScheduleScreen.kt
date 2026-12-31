@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.*
@@ -75,6 +77,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     var error by remember(target, periods) { mutableStateOf("") }
     var checkingMarks by remember(target, periods) { mutableStateOf(false) }
     var journalError by remember(target, periods) { mutableStateOf(false) }
+    var reminder by remember { mutableStateOf<ScheduleEntry?>(null) }
     var detail by remember { mutableStateOf<ScheduleEntry?>(null) }
     var force by remember { mutableStateOf(false) }
     val own = !teacher && home.isNotBlank() && home.equals(id, true)
@@ -114,6 +117,19 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         periods.flatMap { period ->
             scheduleDays(entries, "", period, selectedType, query).values.flatten()
         }.groupBy { it.localDate() }
+    }
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val sharedHeight = remember(days, marks, mode, monthDay, epoch, config.screenWidthDp, density) {
+        mutableStateOf(0)
+    }
+    val showBreaks = plan?.showBreaks ?: true
+    val dayBreaks = remember(entries, days, showBreaks) {
+        if (!showBreaks) emptyMap() else {
+            // Search and type filters must never turn a hidden class into free time.
+            val complete = entries.groupBy { it.localDate() }
+            days.mapValues { (day, visible) -> lessonBreaks(complete[day].orEmpty(), visible) }
+        }
     }
     val revision by store.cacheRevision.collectAsState()
     val counts = remember(days, revision, target, mode, monday, month, selectedType, query) {
@@ -340,27 +356,19 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                         if (lessons.size > 1) add(pairCount(lessons.size))
                         if (personal.isNotEmpty()) add("Дел: " + personal.size)
                     }.joinToString(" · ")
-                    if (!single) item {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(day.label("EEEE, d MMM"), Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-.3).sp)
-                            if (summary.isNotBlank()) Note(summary)
-                        }
-                    }
-                    lessons.forEachIndexed { index, row ->
-                        if (single && index > 0) {
-                            val gap = (row.begin() ?: 0) - (lessons[index - 1].finish() ?: 1440)
-                            if (gap >= 30) item { GapLine(gap) }
-                        }
-                        item {
-                            Box(swipe.fillMaxWidth().padding(horizontal = 16.dp).animateContentSize(tween(250))) {
-                                if (index == active) {
-                                    FeaturedLesson(row, marks[row], teacher,
-                                        "Сейчас · " + row.time.replace(" - ", "–"),
-                                        "Ещё " + minutesLabel(row.finish()!! - minute)) { detail = row }
-                                } else Lesson(row, marks[row], teacher) { detail = row }
+                    // Keep the title and its cards in the same slot when changing modes.
+                    // Otherwise Compose can retain a second, invisible copy of this day.
+                    if (!single || lessons.isNotEmpty()) item(key = "classes:$day") {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                            if (!single) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(day.label("EEEE, d MMM"), Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-.3).sp)
+                                if (summary.isNotBlank()) Note(summary)
                             }
+                            if (lessons.isNotEmpty()) DayLessons(lessons, marks, teacher, active, minute,
+                                dayBreaks[day].orEmpty(), swipe.fillMaxWidth().padding(horizontal = 16.dp),
+                                sharedHeight.takeIf { dates.size > 1 }, { reminder = it }, { detail = it })
                         }
                     }
                     if (personal.isNotEmpty() && plan != null) {
@@ -385,6 +393,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         query = ""
         picker = false
     }
+    reminder?.let { row -> ReminderSheet(row) { reminder = null } }
     detail?.let { row -> LessonDetail(row, marks[row], store) { detail = null } }
 }
 
@@ -489,15 +498,79 @@ private fun pairCount(count: Int): String {
     return "$count $noun"
 }
 
+// Only adjacent visible lessons may have a separator. Subgroups can overlap,
+// so count free time from the latest end in the entire preceding block.
+internal fun lessonBreaks(all: List<ScheduleEntry>, visible: List<ScheduleEntry>): Map<Int, Int> {
+    val result = mutableMapOf<Int, Int>()
+    val ordered = all.sortedBy { it.begin() ?: Int.MAX_VALUE }
+    var end = 0
+    var next = 0
+    var lastVisible = -1
+    for ((i, row) in ordered.withIndex()) {
+        val start = row.begin() ?: continue
+        if (row == visible.getOrNull(next)) {
+            if (next > 0 && lastVisible == i - 1 && end in 1 until start) result[next] = start - end
+            lastVisible = i
+            next++
+        }
+        end = row.finish()?.takeIf { it > start }?.let { maxOf(end, it) } ?: 0
+    }
+    return result
+}
+
+@Composable
+internal fun DayLessons(rows: List<ScheduleEntry>, marks: Map<ScheduleEntry, ResultMark>, teacher: Boolean,
+                        active: Int, minute: Int, breaks: Map<Int, Int>, modifier: Modifier,
+                        shared: MutableState<Int>?, remind: (ScheduleEntry) -> Unit, open: (ScheduleEntry) -> Unit) {
+    // All ordinary cards share the height required by the longest one on this day.
+    // Ask for their natural height at the actual width and font scale before placement.
+    // Carry the largest ordinary card across dates in week/month mode. The value only
+    // grows until the range, width, font scale or dataset changes. Never include the live card.
+    val ordinary = if (shared == null) Modifier else Modifier.onSizeChanged {
+        if (it.height > shared.value) shared.value = it.height
+    }
+    Layout(modifier = modifier, content = {
+        rows.forEachIndexed { index, row ->
+            if (index == active) FeaturedLesson(row, marks[row], teacher,
+                "Сейчас · " + row.time.replace(" - ", "–"), "Ещё " + minutesLabel(row.finish()!! - minute),
+                { remind(row) }, { open(row) })
+            else Lesson(row, marks[row], teacher, { remind(row) }, ordinary) { open(row) }
+        }
+        breaks.values.forEach { GapLine(it) }
+    }) { children, constraints ->
+        val width = constraints.maxWidth
+        val cards = children.take(rows.size)
+        val height = cards.indices.filter { it != active }.maxOfOrNull { cards[it].maxIntrinsicHeight(width) }
+            ?.coerceAtLeast(maxOf(136.dp.roundToPx(), shared?.value ?: 0)) ?: 0
+        val plain = Constraints.fixed(width, height)
+        val flexible = Constraints.fixedWidth(width)
+        val measured = cards.mapIndexed { i, card -> card.measure(if (i == active) flexible else plain) }
+        val lines = breaks.keys.zip(children.drop(rows.size).map { it.measure(flexible) }).toMap()
+        val spacing = 11.dp.roundToPx()
+        val total = measured.sumOf { it.height } + (1 until rows.size).sumOf { lines[it]?.height ?: spacing }
+        layout(width, total) {
+            var top = 0
+            measured.forEachIndexed { i, card ->
+                if (i > 0) {
+                    lines[i]?.placeRelative(0, top)
+                    top += lines[i]?.height ?: spacing
+                }
+                card.placeRelative(0, top)
+                top += card.height
+            }
+        }
+    }
+}
+
 @Composable
 private fun GapLine(minutes: Int) {
-    val line = muted.copy(.28f)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 17.dp).height(44.dp).drawBehind {
-        val width = 1.dp.toPx()
-        drawRoundRect(line, cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
-            style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))))
-    }, contentAlignment = Alignment.Center) {
-        Text("Перерыв · " + minutesLabel(minutes), color = muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    val line = muted.copy(.25f)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Divider(Modifier.weight(1f), color = line)
+        Text("Перерыв · " + minutesLabel(minutes), color = muted, fontSize = 12.sp, lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium)
+        Divider(Modifier.weight(1f), color = line)
     }
 }
 

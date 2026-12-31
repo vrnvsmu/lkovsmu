@@ -110,17 +110,19 @@ internal fun ScoreList(mark: ResultMark, details: List<ScoreDetail>, start: Stri
         else -> mark.values.map { ScoreDetail(it, "", "") }
     }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Row(horizontalArrangement = gaps) {
+        Row(Modifier.padding(horizontal = if (items.size > 1) 12.dp else 0.dp), horizontalArrangement = gaps) {
             Text("Оценка", Modifier.width(64.dp), color = muted, style = MaterialTheme.typography.labelLarge)
             Text("Тема", Modifier.weight(1f), color = muted, style = MaterialTheme.typography.labelLarge)
         }
         items.forEachIndexed { index, score ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gaps) {
+            val block = if (items.size > 1) Modifier.background(tile, RoundedCornerShape(15.dp))
+                .padding(horizontal = 12.dp, vertical = 13.dp) else Modifier
+            Row(Modifier.fillMaxWidth().then(block), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gaps) {
                 Box(Modifier.width(64.dp)) { GradeBadge(score.value) }
                 Column(Modifier.weight(1f)) {
                     when {
                         loading -> CircularProgressIndicator(Modifier.size(20.dp)
-                            .semantics { contentDescription = "Загрузка темы" }, strokeWidth = 2.dp, color = accent)
+                            .semantics { if (index == 0) contentDescription = "Загрузка темы" }, strokeWidth = 2.dp, color = accent)
                         retry != null -> if (index == 0) {
                             Note("Не удалось загрузить тему")
                             TextButton(onClick = retry) { Text("Повторить") }
@@ -176,12 +178,16 @@ internal fun TimeTile(start: String, end: String) {
 }
 
 @Composable
-fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> Unit) {
+internal fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
+                    remind: () -> Unit, modifier: Modifier = Modifier, open: () -> Unit) {
     val person = if (teacher) row.group else row.teacher
-    Glass(Modifier.fillMaxWidth(), radius = 19.dp, onClick = open) {
-        Row(Modifier.fillMaxWidth().padding(start = 11.dp, end = 14.dp, top = 13.dp, bottom = 13.dp),
+    Glass(modifier.fillMaxWidth(), radius = 19.dp, onClick = open) {
+        Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = 11.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TimeTile(row.time.substringBefore(" - "), row.time.substringAfter(" - ", ""))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                TimeTile(row.time.substringBefore(" - "), row.time.substringAfter(" - ", ""))
+                ReminderBell(row, remind)
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(row.discipline, fontSize = 16.sp, lineHeight = 20.sp,
                     letterSpacing = (-.35).sp, fontWeight = FontWeight.SemiBold)
@@ -203,7 +209,7 @@ fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean, open: () -> 
 
 @Composable
 internal fun FeaturedLesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
-                            status: String, note: String, open: () -> Unit) {
+                            status: String, note: String, remind: () -> Unit, open: () -> Unit) {
     val person = if (teacher) row.group else row.teacher
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(lessonBrush)
         .clickable(onClick = open).padding(5.dp)) {
@@ -216,8 +222,11 @@ internal fun FeaturedLesson(row: ScheduleEntry, mark: ResultMark?, teacher: Bool
         }
         Column(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(22.dp)).padding(17.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            Text(row.discipline, fontSize = 21.sp, lineHeight = 25.sp, letterSpacing = (-.55).sp,
-                fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(row.discipline, Modifier.weight(1f), fontSize = 21.sp, lineHeight = 25.sp,
+                    letterSpacing = (-.55).sp, fontWeight = FontWeight.Bold)
+                ReminderBell(row, remind)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LessonTag(row.type, Modifier.weight(1f, fill = false))
                 if (row.room.isNotBlank() || row.address.isNotBlank()) {
@@ -245,24 +254,44 @@ fun LessonDetail(row: ScheduleEntry, mark: ResultMark?, store: Timetable, dismis
 
 @Composable
 internal fun JournalLessonDetail(day: JournalDay, index: Int,
-                                load: suspend (JournalDay, Int) -> GradeLesson, dismiss: () -> Unit) {
+                                load: suspend (JournalDay, Int) -> GradeLesson,
+                                resolve: (List<String>) -> Unit, dismiss: () -> Unit) {
+    val indices = day.groupFor(index)
     val fallback = remember(day, index) {
         ScheduleEntry(date = day.key.date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")),
-            dayOfWeek = "", time = "", type = "Журнал", discipline = day.title, address = "",
-            room = "", teacher = day.teachers.getOrNull(index).orEmpty(), department = "", group = "")
+            dayOfWeek = "", time = day.starts.getOrNull(index).orEmpty().takeUnless { it == "00:00" }.orEmpty(),
+            type = "Журнал", discipline = day.title, address = "", room = "",
+            teacher = day.teachers.getOrNull(index).orEmpty(), department = "", group = "")
     }
-    val mark = ResultMark(listOf(day.values[index]), false)
-    LessonSheet(fallback, mark, dismiss) {
+    val mark = ResultMark(indices.map { day.values[it] }, false)
+    LessonSheet(fallback, mark, dismiss, journal = true) {
         val info = load(day, index)
-        val start = info.score.start.takeUnless { it == "00:00" }.orEmpty()
+        // One portal response contains every score on this subject/date, including
+        // repeated marks. Preserve the journal order, never group by numerical value.
+        val scores = info.dayScores.ifEmpty {
+            day.values.indices.map { i ->
+                when {
+                    i == index -> info.score
+                    i in indices -> load(day, i).score
+                    else -> ScoreDetail(day.values[i], "", day.starts.getOrNull(i).orEmpty())
+                }
+            }
+        }
+        val times = scores.mapIndexed { i, score ->
+            score.start.takeUnless { it.isBlank() || it == "00:00" } ?: day.starts.getOrNull(i).orEmpty()
+        }
+        val sameLesson = day.copy(starts = times).groupFor(index).map { scores[it] }
+        resolve(times)
+        val start = times[index].takeUnless { it == "00:00" }.orEmpty()
         val lesson = info.lesson ?: fallback.copy(time = start)
-        lesson.copy(teacher = info.score.teacher.ifBlank { fallback.teacher }.ifBlank { lesson.teacher }) to listOf(info.score)
+        val teacher = sameLesson.map { it.teacher }.filter(String::isNotBlank).distinct().joinToString(", ")
+        lesson.copy(teacher = teacher.ifBlank { fallback.teacher }.ifBlank { lesson.teacher }) to sameLesson
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LessonSheet(initial: ScheduleEntry, mark: ResultMark?, dismiss: () -> Unit,
+private fun LessonSheet(initial: ScheduleEntry, mark: ResultMark?, dismiss: () -> Unit, journal: Boolean = false,
                         load: suspend () -> Pair<ScheduleEntry, List<ScoreDetail>>) {
     var attempt by remember(initial, mark) { mutableStateOf(0) }
     var data by remember(initial, mark) { mutableStateOf(initial to emptyList<ScoreDetail>()) }
@@ -278,7 +307,8 @@ private fun LessonSheet(initial: ScheduleEntry, mark: ResultMark?, dismiss: () -
     }
     AcademicSheet(dismiss) { close ->
         val retry: (() -> Unit)? = if (failed) ({ attempt++ }) else null
-        LessonPanel(data.first, mark, data.second, loading, retry, close)
+        val shown = if (journal && data.second.isNotEmpty()) ResultMark(data.second.map { it.value }, false) else mark
+        LessonPanel(data.first, shown, data.second, loading, retry, close)
     }
 }
 

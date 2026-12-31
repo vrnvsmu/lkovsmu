@@ -1,6 +1,8 @@
 package ru.vrngmu.lko
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -276,12 +278,15 @@ class NavigationTest {
         ui.runOnIdle { gate.complete(Unit) }
         ui.onNodeWithText("Повторить").performClick()
         ui.onNodeWithText("Тема 2").assertExists()
+        ui.onNodeWithText("Тема 1").assertExists()
+        ui.onNodeWithText("12:15").assertExists()
         ui.onNodeWithContentDescription("Загрузка темы").assertDoesNotExist()
         ui.onNodeWithText("Подробнее").assertDoesNotExist()
         ui.onNodeWithContentDescription("Закрыть").performClick()
         ui.onNodeWithText("Хирургия").performClick()
         ui.onNodeWithContentDescription("запись 1", substring = true).performClick()
         ui.onNodeWithText("Тема 1").assertExists()
+        ui.onNodeWithText("Тема 2").assertExists()
     }
 
     @Test fun personalStudyTaskCanBeCreatedEditedAndRemoved() {
@@ -411,5 +416,96 @@ class NavigationTest {
         org.junit.Assert.assertTrue(collapsed < closing && closing < expanded)
         ui.mainClock.autoAdvance = true
         tab("1д").assertIsSelected()
+    }
+
+    @Test fun calendarDraftContainsTheNoteAndExactMoscowSlot() {
+        val row = ru.vrngmu.lko.data.model.ScheduleEntry(date = "23.04.2026", dayOfWeek = "",
+            time = "08:15 - 10:40", type = "Практика", discipline = "Анатомия", address = "Корпус 1",
+            room = "223", teacher = "Орлова А. А.", department = "", group = "")
+        val event = checkNotNull(lessonEvent(row, "Взять халат"))
+        org.junit.Assert.assertEquals(android.content.Intent.ACTION_INSERT, event.action)
+        org.junit.Assert.assertEquals(android.provider.CalendarContract.Events.CONTENT_URI, event.data)
+        fun checkTime(key: String, hh: Int, mm: Int) = org.junit.Assert.assertEquals(
+            LocalDate.of(2026, 4, 23).atTime(hh, mm).atZone(campusZone).toInstant().toEpochMilli(),
+            event.getLongExtra(key, -1))
+        checkTime(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, 8, 15)
+        checkTime(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, 10, 40)
+        org.junit.Assert.assertEquals("Анатомия", event.getStringExtra(android.provider.CalendarContract.Events.TITLE))
+        org.junit.Assert.assertEquals("223, Корпус 1", event.getStringExtra(android.provider.CalendarContract.Events.EVENT_LOCATION))
+        org.junit.Assert.assertTrue(event.getStringExtra(android.provider.CalendarContract.Events.DESCRIPTION)!!
+            .contains("Взять халат"))
+        org.junit.Assert.assertNull(lessonEvent(row.copy(time = ""), ""))
+        var opened = false
+        ui.setContent { VrngmuLkoTheme {
+            var reminder by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            Lesson(row, null, false, { reminder = true }) { opened = true }
+            if (reminder) ReminderSheet(row) { reminder = false }
+        } }
+        ui.onNodeWithContentDescription("Напоминание о паре · Анатомия").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("Заметка")
+        ui.onNodeWithText("Открыть календарь").assertExists()
+        ui.onNodeWithContentDescription("Закрыть").performClick()
+        ui.runOnIdle { org.junit.Assert.assertFalse(opened) }
+    }
+
+    @Test fun displayPreferencesArePerAccountAndSurviveRestart() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val plan = StudyPlan(ctx, "profile-1")
+        org.junit.Assert.assertTrue(plan.showBreaks)
+        org.junit.Assert.assertFalse(plan.showRatings)
+        ui.setContent { VrngmuLkoTheme {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStudyPlan provides plan) {
+                ProfileScreen(null, {}, false, false, false, "", {}, {}, {})
+            }
+        } }
+        ui.onNodeWithText("Показывать перерывы").performScrollTo().performClick()
+        ui.runOnIdle {
+            plan.displayRatings(true)
+            val restored = StudyPlan(ctx, "profile-1")
+            org.junit.Assert.assertFalse(restored.showBreaks)
+            org.junit.Assert.assertTrue(restored.showRatings)
+            val other = StudyPlan(ctx, "profile-2")
+            org.junit.Assert.assertTrue(other.showBreaks)
+            org.junit.Assert.assertFalse(other.showRatings)
+        }
+    }
+
+    @Test fun journalSeparatesDifferentClassTimesAndKeepsEachSemesterRating() {
+        val today = java.time.YearMonth.now(campusZone)
+        val start = today.year - if (today.monthValue < 9) 2 else 1
+        val autumn = java.time.YearMonth.of(start, 11)
+        val spring = java.time.YearMonth.of(start + 1, 3)
+        val scores = listOf("08:30", "08:30", "11:10").mapIndexed { i, time ->
+            ru.vrngmu.lko.data.parser.ScoreDetail("5", "Тема " + (i + 1), time)
+        }
+        var requests = 0
+        ui.setContent { VrngmuLkoTheme {
+            ProgressScreen(2, { month, _ ->
+                if (month == autumn || month == spring) {
+                    val key = ru.vrngmu.lko.data.parser.JournalKey(month.atDay(8), "физика")
+                    listOf(JournalDay(key, "Физика", scores.map { it.value },
+                        rating = if (month == spring) "95,3" else "78,1"))
+                } else emptyList()
+            }, { _, index ->
+                requests++
+                GradeLesson(scores[index], null, scores)
+            }) {}
+        } }
+        ui.onNodeWithText("Все годы").performClick()
+        ui.onNodeWithText("95,3").assertDoesNotExist()
+        ui.onNodeWithText("Рейтинг").performClick()
+        ui.onAllNodesWithText("Физика").assertCountEquals(2)
+        ui.onNodeWithText("78,1").assertExists()
+        ui.onNodeWithText("95,3").performClick()
+        ui.onNode(hasContentDescription("запись 1", substring = true) and
+            hasContentDescription("запись 2", substring = true)).performClick()
+        ui.onNodeWithText("Тема 1").assertExists()
+        ui.onNodeWithText("Тема 2").assertExists()
+        ui.onNodeWithText("Тема 3").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Закрыть").performClick()
+        ui.onNodeWithText("11:10").performClick()
+        ui.onNodeWithText("Тема 3").assertExists()
+        ui.onNodeWithText("Тема 1").assertDoesNotExist()
+        ui.runOnIdle { org.junit.Assert.assertEquals(2, requests) }
     }
 }

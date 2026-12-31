@@ -8,9 +8,20 @@ import ru.vrngmu.lko.data.parser.*
 data class PageKey(val teacher: Boolean, val id: String, val month: YearMonth)
 
 internal data class JournalDay(val key: JournalKey, val title: String, val values: List<String>,
-                               val teachers: List<String> = emptyList())
+                               val teachers: List<String> = emptyList(),
+                               val rating: String = "",
+                               val starts: List<String> = emptyList()) {
+    // In journal/get two topics from one class can have *different* record IDs.
+    // The detail response supplies the actual start times for this discipline/date.
+    fun groups(): List<List<Int>> = values.indices.groupBy {
+        starts.getOrNull(it).orEmpty().takeUnless { start -> start == "00:00" }.orEmpty()
+    }.values.toList()
 
-internal data class GradeLesson(val score: ScoreDetail, val lesson: ScheduleEntry?)
+    fun groupFor(index: Int) = groups().first { index in it }
+}
+
+internal data class GradeLesson(val score: ScoreDetail, val lesson: ScheduleEntry?,
+                                val dayScores: List<ScoreDetail> = emptyList())
 
 internal fun selectGrade(day: JournalDay, index: Int, scores: List<ScoreDetail>,
                          entries: List<ScheduleEntry>): GradeLesson {
@@ -22,7 +33,7 @@ internal fun selectGrade(day: JournalDay, index: Int, scores: List<ScoreDetail>,
     val start = score.start.takeUnless { it.isBlank() || it == "00:00" }
     val row = if (start == null) lessons.singleOrNull()
         else lessons.singleOrNull { it.time.substringBefore(" - ").trim().padStart(5, '0') == start }
-    return GradeLesson(score, row)
+    return GradeLesson(score, row, scores.takeIf { it.map { s -> s.value } == day.values }.orEmpty())
 }
 
 internal fun journalDays(period: YearMonth, rows: Map<JournalKey, List<String>>,
@@ -33,11 +44,15 @@ internal fun journalDays(period: YearMonth, rows: Map<JournalKey, List<String>>,
         if (values.isEmpty()) return@mapNotNull null
         val name = subjects[key]?.get("title")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
         val source = subjects[key]
-        val instructors = if (source == null) emptyList() else
+        val records = if (source == null) emptyList() else
             scoreDetails(source, key.date, com.google.gson.JsonArray())
-                .takeIf { list -> list.map { it.value } == values }?.map { it.teacher }.orEmpty()
+                .takeIf { list -> list.map { it.value } == values }.orEmpty()
+        // The portal's subject rating is independent of its average mark. Keep real zeros.
+        val rating = source?.get("rating")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
+            ?.replace(',', '.')?.toBigDecimalOrNull()?.takeIf { it.signum() >= 0 && it <= 100.toBigDecimal() }
+            ?.stripTrailingZeros()?.toPlainString()?.replace('.', ',').orEmpty()
         JournalDay(key, name.ifBlank { key.subject.replaceFirstChar { it.uppercase() }.ifBlank { "Без названия" } },
-            values, instructors)
+            values, records.map { it.teacher }, rating, records.map { it.start })
     }
 
 class Timetable(private val client: LkoNetworkClient, private val scope: CoroutineScope? = null) {
@@ -189,7 +204,10 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
     internal suspend fun gradeLesson(day: JournalDay, index: Int, group: String): GradeLesson {
         val scores = detailsFor(day.key)
         val rows = cache[PageKey(false, group, YearMonth.from(day.key.date))].orEmpty()
-        return selectGrade(day, index, scores, rows)
+        val selected = selectGrade(day, index, scores, rows)
+        // Keep the original grades if the portal changed its order during loading.
+        return if (selected.dayScores.isNotEmpty()) selected else selected.copy(
+            dayScores = day.values.map { ScoreDetail(it, "", "") })
     }
 
     // Only keep the last opened historical month in full, separate from the schedule's cache.

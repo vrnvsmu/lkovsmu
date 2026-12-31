@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
@@ -53,15 +54,20 @@ internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> L
     var page by rememberSaveable { mutableStateOf(0) }
     val pages = rememberSaveableStateHolder()
     var picked by remember { mutableStateOf<Pair<JournalDay, Int>?>(null) }
+    val resolvedTimes = remember { mutableStateMapOf<JournalDay, List<String>>() }
     picked?.let { (day, index) ->
-        JournalLessonDetail(day, index, loadLesson) { picked = null }
+        JournalLessonDetail(day, index, loadLesson, { times ->
+            if (times != day.starts) resolvedTimes[day] = times
+        }) { picked = null }
     }
     Column(Modifier.fillMaxSize()) {
         LensBar(listOf("Журнал", "Зачётка"), page,
             Modifier.padding(start = 17.dp, end = 17.dp, top = 5.dp)) { page = it }
         Crossfade(page, Modifier.weight(1f), animationSpec = tween(220), label = "grades") { tab ->
             pages.SaveableStateProvider(tab) {
-                if (tab == 0) StudentJournal(course, load, { day, index -> picked = day to index }) else book()
+                if (tab == 0) StudentJournal(course, load, resolvedTimes) { day, index ->
+                    picked = day to index
+                } else book()
             }
         }
     }
@@ -69,7 +75,11 @@ internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> L
 
 @Composable
 private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> List<JournalDay>,
+                           resolvedTimes: MutableMap<JournalDay, List<String>>,
                            open: (JournalDay, Int) -> Unit) {
+    val plan = LocalStudyPlan.current
+    var localRating by rememberSaveable { mutableStateOf(false) }
+    val showRating = plan?.showRatings ?: localRating
     val now = YearMonth.now(ZoneId.of("Europe/Moscow"))
     val current = academicYear(now)
     val first = current - (course.takeIf { it in 1..10 } ?: 6) + 1
@@ -129,8 +139,16 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
         done = periods.size
     }
 
-    val subjects = remember(rows) {
-        rows.values.flatten().sortedByDescending { it.key.date }.groupBy { it.key.subject }
+    fun term(day: JournalDay): String {
+        val date = day.key.date
+        val start = academicYear(YearMonth.from(date))
+        val number = if (date.monthValue in 2..8) 2 else 1
+        val semester = if (course in 1..10) 2 * (start - first) + number else number
+        return "$semester семестр · $start/${(start + 1).toString().takeLast(2)}"
+    }
+    fun subjectId(day: JournalDay) = if (showRating) term(day) + "|" + day.key.subject else day.key.subject
+    val subjects = remember(rows, showRating) {
+        rows.values.flatten().sortedByDescending { it.key.date }.groupBy { subjectId(it) }
             .values.sortedWith(compareByDescending<List<JournalDay>> { it.first().key.date }.thenBy { it.first().title })
     }
     val filtered = subjects.filter { it.first().title.contains(query.trim(), ignoreCase = true) }
@@ -186,12 +204,21 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                     .padding(horizontal = 10.dp, vertical = 3.dp), color = accent,
                     style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.width(10.dp))
-                Note("Предметов  ${filtered.size}")
-                Spacer(Modifier.weight(1f))
+                Row(Modifier.weight(1f).clip(CircleShape).toggleable(showRating, role = Role.Checkbox) {
+                    if (plan != null) plan.displayRatings(it) else localRating = it
+                    expanded = null
+                }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center) {
+                    Checkbox(showRating, null, colors = CheckboxDefaults.colors(checkedColor = accent,
+                        uncheckedColor = muted))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Рейтинг", color = if (showRating) accent else muted,
+                        style = MaterialTheme.typography.labelLarge)
+                }
                 IconButton(onClick = { search = !search; if (!search) query = "" }) {
                     Icon(if (search) Icons.Outlined.Close else Icons.Outlined.Search, "Поиск по предметам", tint = ink)
                 }
-                IconButton(enabled = !loading, onClick = { request++ }) {
+                IconButton(enabled = !loading, onClick = { resolvedTimes.clear(); request++ }) {
                     Icon(Icons.Outlined.Refresh, "Обновить оценки", tint = if (loading) muted else ink)
                 }
             }
@@ -201,7 +228,9 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                 })
         }
         // Keep controls mounted and animate them independently of the period's list.
-        key(periods) {
+        // Toggling semester ratings changes the identity and number of subject rows.
+        // Discard the old slots, including their accessibility actions.
+        key(periods, showRating) {
             val list = rememberLazyListState()
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp),
                 verticalArrangement = gaps) {
@@ -213,9 +242,13 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                 if (!loading && filtered.isEmpty() && failed.isEmpty()) item {
                     InfoRow(if (query.isBlank()) "За этот период оценок нет" else "Предмет не найден")
                 }
-                items(filtered, key = { it.first().key.subject }) { days ->
-                    val key = days.first().key.subject
-                    SubjectGrades(days, expanded == key, open) { expanded = if (expanded == key) null else key }
+                items(filtered, key = { subjectId(it.first()) }) { days ->
+                    val key = subjectId(days.first())
+                    val label = if (showRating) term(days.first()) else ""
+                    val dated = days.map { day -> resolvedTimes[day]?.let { day.copy(starts = it) } ?: day }
+                    SubjectGrades(dated, expanded == key, label, open) {
+                        expanded = if (expanded == key) null else key
+                    }
                 }
             }
         }
@@ -239,7 +272,7 @@ private fun YearButton(text: String, selected: Boolean, menu: Boolean,
 }
 
 @Composable
-private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
+private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean, term: String,
                           open: (JournalDay, Int) -> Unit, toggle: () -> Unit) {
     val total = days.sumOf { it.values.size }
     Glass(Modifier.fillMaxWidth()) {
@@ -248,29 +281,44 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
                 .semantics { stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" }
                 .heightIn(min = 52.dp).padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 13.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(days.first().title, Modifier.weight(1f), fontSize = 17.sp, lineHeight = 22.sp,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
+                Column(Modifier.weight(1f)) {
+                    Text(days.first().title, fontSize = 17.sp, lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
+                    if (term.isNotBlank()) Text(term, Modifier.padding(top = 4.dp), color = muted,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                if (term.isNotBlank()) {
+                    val rating = days.firstOrNull { it.rating.isNotBlank() }?.rating ?: "—"
+                    Column(Modifier.padding(horizontal = 8.dp).background(accent.copy(.09f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Рейтинг", color = accent, fontSize = 11.sp, lineHeight = 14.sp)
+                        Text(rating, color = accent, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp)
+                    }
+                }
                 Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                     if (expanded) "Свернуть" else "Все оценки с датами", tint = muted)
             }
             if (expanded) {
                 days.forEach { day ->
-                    // Each mark owns one full-width target, even on dates with repeated marks.
-                    day.values.forEachIndexed { index, value ->
+                    val groups = day.groups()
+                    groups.forEach { indices ->
+                        val index = indices.first()
                         Divider(Modifier.padding(horizontal = 17.dp), color = rule)
                         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Открыть занятие") {
                             open(day, index)
-                        }.semantics { contentDescription = gradeDescription(day, index) }
+                        }.semantics { contentDescription = indices.joinToString(". ") { gradeDescription(day, it) } }
                             .heightIn(min = 54.dp).padding(horizontal = 17.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(day.key.date.format(dateFormat), Modifier.weight(1f), color = ink,
-                                style = MaterialTheme.typography.bodyMedium)
-                            if (day.values.size > 1) {
-                                Note("${index + 1} из ${day.values.size}")
-                                Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(day.key.date.format(dateFormat), color = ink, style = MaterialTheme.typography.bodyMedium)
+                                if (groups.size > 1) day.starts.getOrNull(index)?.takeIf {
+                                    it.isNotBlank() && it != "00:00"
+                                }?.let { Note(it) }
                             }
-                            GradeBadge(value)
-                            Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.padding(start = 8.dp).size(18.dp), tint = muted)
+                            Row(Modifier.widthIn(max = 166.dp).horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                indices.forEach { GradeBadge(day.values[it]) }
+                            }
                         }
                     }
                 }

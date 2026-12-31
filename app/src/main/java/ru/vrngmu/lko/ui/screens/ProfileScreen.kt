@@ -1,6 +1,7 @@
 package ru.vrngmu.lko.ui.screens
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -52,6 +53,19 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
             }
         }
         InfoRow("Частота экрана", ru.vrngmu.lko.displayReading(), Icons.Outlined.Info)
+        LocalStudyPlan.current?.let { plan ->
+            Glass(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().toggleable(plan.showBreaks, role = androidx.compose.ui.semantics.Role.Switch,
+                    onValueChange = plan::displayBreaks).padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                        Title("Показывать перерывы")
+                        Note("Между парами в расписании")
+                    }
+                    Switch(checked = plan.showBreaks, onCheckedChange = null)
+                }
+            }
+        }
         InfoRow("Выйти из кабинета", "Удалить данные сеанса с устройства", Icons.Outlined.ExitToApp) { confirm = true }
     }
     if (confirm) Detail("Выйти из кабинета?", { confirm = false }) {
