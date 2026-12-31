@@ -178,7 +178,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
     // Dispose the previous lazy layout when switching between month, list and deck.
     // The scroll state lives outside this group and is still restored across tab changes.
-    key(mode, stacked, monthDay) {
+    key(mode, stacked, monthDay, tasks.map { it.id }) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item {
@@ -381,7 +381,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(min = 38.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Text(when {
-                                        lessons.size == 1 -> "Занятия"
+                                        lessons.size == 1 -> "На сегодня всё".takeIf { day == today && !active && !next } ?: "Одна пара"
                                         focus == lessons.lastIndex -> "Ранее"
                                         day == today && !active && !next -> "Другие пары"
                                         else -> "Дальше"

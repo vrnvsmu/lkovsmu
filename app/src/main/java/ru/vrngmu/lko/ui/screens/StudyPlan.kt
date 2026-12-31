@@ -105,7 +105,11 @@ internal fun TaskEditor(task: StudyTask, plan: StudyPlan, onClose: () -> Unit, o
                     Text(if (existing) "Моё дело" else "Новое дело", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 if (existing) CircleAction(Icons.Outlined.Delete, "Удалить дело") { confirm = true }
-                else Spacer(Modifier.size(46.dp))
+                else CircleAction(Icons.Outlined.DateRange, "Дата дела") {
+                    android.app.DatePickerDialog(context, { _, y, m, d ->
+                        day = LocalDate.of(y, m + 1, d).toEpochDay()
+                    }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
                 Row(Modifier.clip(CircleShape).clickable(role = Role.Button) {
@@ -139,13 +143,12 @@ internal fun TaskEditor(task: StudyTask, plan: StudyPlan, onClose: () -> Unit, o
                             Spacer(Modifier.weight(1f))
                             Icon(Icons.Outlined.Create, "Выбрать время", tint = muted, modifier = Modifier.size(19.dp))
                         }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (period in listOf(15, 30, 45, 60, 90, 120)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (period in listOf(15, 30, 45, 60)) {
                                 val active = period == duration
-                                Box(Modifier.clip(CircleShape).background(if (active) actionInk else tile)
+                                Box(Modifier.weight(1f).clip(CircleShape).background(if (active) actionInk else tile)
                                     .clickable { duration = period }.heightIn(min = 42.dp)
-                                    .padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                                    .padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                                     Text(minutesLabel(period), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                         color = if (active) inverseInk else ink)
                                 }

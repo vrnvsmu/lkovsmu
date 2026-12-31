@@ -303,7 +303,21 @@ class NavigationTest {
         ui.onNodeWithText("Коллоквиум").performClick()
         ui.onNodeWithContentDescription("Удалить дело").performClick()
         ui.onNodeWithText("Удалить").performClick()
+        ui.onNodeWithText("Моё дело").assertDoesNotExist()
+        ui.onNodeWithText("Мои дела").assertDoesNotExist()
         ui.onNodeWithText("Коллоквиум").assertDoesNotExist()
+    }
+
+    @Test fun tasksPersistSeparatelyForEachProfile() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val first = StudyPlan(ctx, "one")
+        first.create(false)
+        val example = first.draft!!.copy(title = "Репетиция", notes = "Прочитать текст")
+        first.put(example)
+        org.junit.Assert.assertEquals(listOf(example), StudyPlan(ctx, "one").tasks)
+        org.junit.Assert.assertTrue(StudyPlan(ctx, "two").tasks.isEmpty())
+        first.put(example, remove = true)
+        org.junit.Assert.assertTrue(StudyPlan(ctx, "one").tasks.isEmpty())
     }
 
     @Test fun scheduleFilterPanelOpensAndPreservesSearch() {

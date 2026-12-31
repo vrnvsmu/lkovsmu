@@ -132,11 +132,14 @@ class PreviewTest {
         ui.onNodeWithText("30д").assertIsSelected()
         capture("month")
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
+        ui.onNodeWithText("1д").assertIsSelected()
+        ui.waitForIdle()
         ui.mainClock.autoAdvance = false
         ui.onNodeWithContentDescription("Светлая").performClick()
         ui.mainClock.advanceTimeBy(235)
         capture("wave")
         ui.mainClock.autoAdvance = true
+        ui.onNodeWithContentDescription("Светлая").assertIsSelected()
         capture("light")
         ui.onNodeWithContentDescription("Развернуть календарь").performClick()
         ui.onNodeWithText(date.dayOfMonth.toString()).performClick()

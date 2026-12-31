@@ -56,7 +56,7 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     }
     val context = LocalContext.current
     val plan = remember(studentId, studentName) {
-        StudyPlan(context, studentId.ifBlank { studentName })
+        StudyPlan(context, studentId.ifBlank { studentName + "|" + studentGroup })
     }
     val bell = InboxAction(unread || !notifications.isNullOrEmpty()) { inbox = true; onRead(); refresh() }
     val labels = listOf("Расписание", "Успеваемость", "Личный кабинет")
