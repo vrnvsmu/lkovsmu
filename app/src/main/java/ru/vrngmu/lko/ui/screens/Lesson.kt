@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,11 +92,16 @@ internal fun GradeBadge(value: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.SemiBold, color = if (fill == null) ink else tagInk)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Mark(mark: ResultMark) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        mark.values.forEach { GradeBadge(it) }
+private fun CompactMarks(mark: ResultMark) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        mark.values.forEach { value ->
+            val fill = gradeTint(value)
+            Text(value, Modifier.background(fill ?: tile, RoundedCornerShape(9.dp))
+                .widthIn(min = 29.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 15.sp,
+                lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = if (fill == null) ink else tagInk)
+        }
     }
 }
 
@@ -137,19 +143,34 @@ internal fun ScoreList(mark: ResultMark, details: List<ScoreDetail>, start: Stri
     }
 }
 
+internal fun isAssessment(type: String): Boolean {
+    val kind = type.trim().lowercase().replace('ё', 'е')
+    return !kind.contains("консультац") && kind.split(' ', '-', '(', ')', '/', '.', ',').any {
+        it == "зачет" || it == "дифзачет" || it == "зачеты" || it == "экзамен" || it == "экзамены"
+    }
+}
+
 @Composable
-private fun LessonTag(type: String, modifier: Modifier = Modifier) {
+private fun LessonTag(type: String, modifier: Modifier = Modifier, compact: Boolean = false) {
     val lecture = type.trim().startsWith("лекц", ignoreCase = true)
-    val color = if (lecture) (if (night) Color(0xFFCAB6FF) else Color(0xFF6847B7)) else accent
+    val color = when {
+        isAssessment(type) -> if (night) Color(0xFFFF9894) else Color(0xFFC52232)
+        lecture -> if (night) Color(0xFFCAB6FF) else Color(0xFF6847B7)
+        else -> accent
+    }
     val label = when (type.lowercase().trim()) {
         "практическое занятие", "практические занятия" -> "Практика"
         "лекции" -> "Лекция"
+        "зачет", "зачёт" -> "Зачёт"
+        "групповые консультации", "групповая консультация" -> if (compact) "Консультация" else type
+        "дифференцированный зачет", "дифференцированный зачёт" -> if (compact) "Диф. зачёт" else type
         "лабораторная работа", "лабораторные работы" -> "Лабораторная"
         else -> type.ifBlank { "Занятие" }
     }
     Text(label, modifier.background(color.copy(.105f), CircleShape)
         .padding(horizontal = 8.dp, vertical = 3.dp), color = color, fontSize = 12.sp,
-        fontWeight = FontWeight.Medium, lineHeight = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        fontWeight = FontWeight.Medium, lineHeight = 15.sp,
+        maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 internal fun clockMinute(value: String): Int? {
@@ -179,68 +200,38 @@ internal fun TimeTile(start: String, end: String) {
 
 @Composable
 internal fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
-                    remind: () -> Unit, modifier: Modifier = Modifier, open: () -> Unit) {
+                    remind: () -> Unit, remaining: Int? = null, open: () -> Unit) {
     val person = if (teacher) row.group else row.teacher
-    Glass(modifier.fillMaxWidth(), radius = 19.dp, onClick = open) {
-        Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = 11.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+    // Keep the entire schedule on one grid. Only accessibility text scaling can
+    // change the common height, never the number of badges, people or lessons.
+    val height = 136.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val live = remaining != null
+    val border = if (live) Modifier.border(2.dp, accent.copy(.55f), RoundedCornerShape(19.dp)) else Modifier
+    Glass(Modifier.fillMaxWidth().height(height).then(border), radius = 19.dp, onClick = open) {
+        Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = 11.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (remaining != null) Text("Сейчас", Modifier.semantics {
+                    stateDescription = "Осталось " + minutesLabel(remaining)
+                }, color = accent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
                 TimeTile(row.time.substringBefore(" - "), row.time.substringAfter(" - ", ""))
                 ReminderBell(row, remind)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(row.discipline, fontSize = 16.sp, lineHeight = 20.sp,
-                    letterSpacing = (-.35).sp, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (row.type.isNotBlank()) LessonTag(row.type, Modifier.widthIn(max = 132.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(row.discipline, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 2,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)),
+                    overflow = TextOverflow.Ellipsis, letterSpacing = (-.35).sp, fontWeight = FontWeight.SemiBold)
+                if (row.type.isNotBlank() || row.room.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (row.type.isNotBlank()) LessonTag(row.type, Modifier.widthIn(max = 146.dp), compact = true)
                     if (row.room.isNotBlank()) Text(row.room, Modifier.padding(start = 6.dp),
-                        fontSize = 12.sp, lineHeight = 16.sp, color = muted)
+                        fontSize = 12.sp, lineHeight = 16.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (person.isNotBlank()) Text(person, style = MaterialTheme.typography.bodyMedium, color = muted)
-                if (mark != null) Mark(mark)
+                if (person.isNotBlank()) Text(person, style = MaterialTheme.typography.bodyMedium.copy(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)), color = muted,
+                    lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (mark != null) CompactMarks(mark)
             }
-            Box(Modifier.size(23.dp).border(1.3.dp, muted.copy(.38f), CircleShape),
-                contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.size(16.dp), tint = muted)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun FeaturedLesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
-                            status: String, note: String, remind: () -> Unit, open: () -> Unit) {
-    val person = if (teacher) row.group else row.teacher
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(lessonBrush)
-        .clickable(onClick = open).padding(5.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(accent, CircleShape))
-            Spacer(Modifier.width(7.dp))
-            Text(status, Modifier.weight(1f), color = accent, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(note, color = accent, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Column(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(22.dp)).padding(17.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(row.discipline, Modifier.weight(1f), fontSize = 21.sp, lineHeight = 25.sp,
-                    letterSpacing = (-.55).sp, fontWeight = FontWeight.Bold)
-                ReminderBell(row, remind)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LessonTag(row.type, Modifier.weight(1f, fill = false))
-                if (row.room.isNotBlank() || row.address.isNotBlank()) {
-                    Spacer(Modifier.width(12.dp))
-                    Icon(Icons.Outlined.LocationOn, null, Modifier.size(17.dp), tint = muted)
-                    Text(row.room.ifBlank { row.address }, Modifier.weight(1.4f, fill = false).padding(start = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = ink)
-                }
-            }
-            if (person.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Person, null, Modifier.size(18.dp), tint = muted)
-                Text(person, Modifier.weight(1f).padding(start = 7.dp), style = MaterialTheme.typography.bodyMedium)
-            }
-            if (mark != null) Mark(mark)
         }
     }
 }
