@@ -102,6 +102,9 @@ private fun JsonObject.teacherLabel(): String {
         val names = teacherNames(get(field)).distinct()
         if (names.isNotEmpty()) return names.joinToString(", ")
     }
+    val employee = listOf("emp_last", "emp_first", "emp_middle")
+        .map { text(it) }.filter { it.isNotBlank() }.joinToString(" ")
+    if (employee.isNotBlank()) return employee
     return listOf("teacher_last_name", "teacher_first_name", "teacher_middle_name")
         .map { text(it) }.filter { it.isNotBlank() }.joinToString(" ")
 }
@@ -121,7 +124,8 @@ internal fun scoreDetails(subject: JsonObject, date: LocalDate, details: JsonArr
                 ?: topics.values.singleOrNull()?.takeIf { events.size() == 1 }
             val teacher = info?.teacherLabel().orEmpty().ifBlank { grade.teacherLabel() }
                 .ifBlank { item.teacherLabel() }
-            val start = info?.text("start_date").orEmpty().ifBlank { item.text("start_date") }
+            val start = info?.text("start_date").orEmpty().ifBlank { grade.text("start_date") }
+                .ifBlank { item.text("start_date") }
             ScoreDetail(value, info?.text("subject").orEmpty(), start.drop(11).take(5), teacher)
         }
     }

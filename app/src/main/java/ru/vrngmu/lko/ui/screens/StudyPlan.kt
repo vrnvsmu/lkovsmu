@@ -43,6 +43,21 @@ internal class StudyPlan(context: Context, owner: String) {
         gson.fromJson(prefs.getString(account, "[]"), Array<StudyTask>::class.java).toList()
     }.getOrDefault(emptyList()))
         private set
+    var showBreaks by mutableStateOf(prefs.getBoolean("breaks:$account", true))
+        private set
+    var showRatings by mutableStateOf(prefs.getBoolean("ratings:$account", false))
+        private set
+
+    fun displayBreaks(enabled: Boolean) {
+        showBreaks = enabled
+        prefs.edit().putBoolean("breaks:$account", enabled).apply()
+    }
+
+    fun displayRatings(enabled: Boolean) {
+        showRatings = enabled
+        prefs.edit().putBoolean("ratings:$account", enabled).apply()
+    }
+
     var date = LocalDate.now(campusZone).toEpochDay()
     var draft by mutableStateOf<StudyTask?>(null)
     var jump by mutableStateOf<Long?>(null)

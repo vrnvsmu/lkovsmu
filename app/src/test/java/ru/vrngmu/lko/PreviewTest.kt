@@ -99,7 +99,7 @@ class PreviewTest {
                         "Лучевая диагностика" to listOf("4","5","5")
                     ).flatMapIndexed { index, (name, values) ->
                         values.chunked(2).mapIndexed { i, marks ->
-                            JournalDay(JournalKey(date.minusDays((i * 3 + index).toLong()), name.lowercase()), name, marks)
+                            JournalDay(JournalKey(date.minusDays((i * 3 + index).toLong()), name.lowercase()), name, marks, rating = listOf("91,4", "72", "89", "84,25", "100")[index])
                         }
                     }
                 }, { day, i ->
@@ -158,6 +158,12 @@ class PreviewTest {
         ui.onNodeWithText("Сейчас", substring = true).assertDoesNotExist()
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
         capture("usual")
+        ui.onNodeWithText("Перерыв · 15 мин").assertExists()
+        ui.onNodeWithText("Перерыв · 1 ч 5 мин").assertExists()
+        val sizes = listOf("Патологическая анатомия", "Фармакология", "Общая хирургия").map {
+            ui.onNodeWithText(it).fetchSemanticsNode().size.height
+        }
+        org.junit.Assert.assertEquals(1, sizes.distinct().size)
         ui.onNodeWithText("Расписание").performClick()
         ui.onNodeWithContentDescription("Развернуть календарь").performClick()
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
@@ -175,6 +181,9 @@ class PreviewTest {
         ui.onNodeWithText("Успеваемость").performClick()
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
         capture("grades")
+        ui.onNodeWithText("Рейтинг").performClick()
+        ui.onNodeWithText("91,4").assertExists()
+        capture("ratings")
         ui.onNodeWithText("Патологическая анатомия").performClick()
         ui.onNodeWithContentDescription("Свернуть").assertExists()
         capture("expanded")

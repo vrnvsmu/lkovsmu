@@ -169,4 +169,42 @@ class TimetableTest {
         assertEquals((8 downTo 2).toList(), term(2).map { it.monthValue })
         assertEquals(term(0), term(2) + term(1))
     }
+
+    @Test fun allRealBreaksSurviveShortIntervalsButNotOverlapsOrHiddenClasses() {
+        val template = LkoParser.parseScheduleEvents(JsonParser.parseString("[$event]")).single()
+        val rows = listOf("08:00 - 09:00", "08:10 - 08:40", "09:05 - 10:00", "10:15 - 10:55",
+            "10:55 - 11:10", "12:10 - 13:30").map { template.copy(time = it) }
+        fun breaks(visible: List<ru.vrngmu.lko.data.model.ScheduleEntry>) =
+            ru.vrngmu.lko.ui.screens.lessonBreaks(rows.reversed(), visible)
+        assertEquals(mapOf(2 to 5, 3 to 15, 5 to 60), breaks(rows))
+        assertTrue(breaks(listOf(rows.first(), rows.last())).isEmpty())
+        assertEquals(mapOf(1 to 15), breaks(rows.subList(2, 4)))
+    }
+
+    @Test fun topicIdentifiersDoNotSplitOneLessonAndSemesterRatingIsNotAverage() {
+        val raw = """{"lessons":{"a":{"title":"Анатомия","rating":93.40,"avg_mark":4.5,
+            "items":{"2026-02-02":[
+            {"id":"a","marks":[{"id":"a","mark_value_standard":5}]},
+            {"id":"b","marks":[{"id":"b","mark_value_standard":5}]},
+            {"id":"c","marks":[{"id":"c","mark_value_standard":8}]}]}}}}"""
+        val names = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
+        val rows = journalRows(raw, names)
+        val day = journalDays(month, rows, names).single()
+        assertEquals("93,4", day.rating)
+        assertEquals(listOf(0, 1, 2), day.groupFor(1))
+        val data = JsonParser.parseString("""[
+            {"id":"b","start_date":"2026-02-02T08:30:00","subject":"Вторая"},
+            {"id":"a","start_date":"2026-02-02T08:30:00","subject":"Первая",
+                "emp_last":"Петров","emp_first":"Иван","emp_middle":"Яковлевич"},
+            {"id":"c","start_date":"2026-02-02T12:15:00","subject":"Третья"}]""").asJsonArray
+        val scores = scoreDetails(names.values.single(), day.key.date, data)
+        assertEquals("Петров Иван Яковлевич", scores.first().teacher)
+        val resolved = day.copy(starts = scores.map { it.start })
+        assertEquals(listOf("Первая", "Вторая"), resolved.groupFor(1).map { scores[it].topic })
+        assertEquals(listOf(2), resolved.groupFor(2))
+        names.values.single().addProperty("rating", 0)
+        assertEquals("0", journalDays(month, rows, names).single().rating)
+        names.values.single().remove("rating")
+        assertEquals("", journalDays(month, rows, names).single().rating)
+    }
 }
