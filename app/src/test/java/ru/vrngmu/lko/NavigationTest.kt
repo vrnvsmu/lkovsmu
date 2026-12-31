@@ -282,4 +282,56 @@ class NavigationTest {
         ui.onNodeWithContentDescription("запись 1", substring = true).performClick()
         ui.onNodeWithText("Тема 1").assertExists()
     }
+
+    @Test fun personalStudyTaskCanBeCreatedEditedAndRemoved() {
+        val table = Timetable(LkoNetworkClient())
+        ui.setContent { VrngmuLkoTheme {
+            Cabinet(emptyList(), {}, studentId = "test-student") { _, _ ->
+                ScheduleScreen(table, "", {})
+            }
+        } }
+        ui.onNodeWithContentDescription("Добавить дело").performClick()
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Практикум")
+        ui.onNodeWithText("45 мин").performClick()
+        ui.onNodeWithText("Добавить на ", substring = true).performClick()
+        ui.onNodeWithText("Практикум").assertExists().performClick()
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Коллоквиум")
+        ui.onNodeWithText("Сохранить").performClick()
+        ui.onNodeWithText("Коллоквиум").assertExists()
+        ui.onNodeWithContentDescription("Выполнить").performClick()
+        ui.onNodeWithContentDescription("Вернуть в работу").assertExists()
+        ui.onNodeWithText("Коллоквиум").performClick()
+        ui.onNodeWithContentDescription("Удалить дело").performClick()
+        ui.onNodeWithText("Удалить").performClick()
+        ui.onNodeWithText("Моё дело").assertDoesNotExist()
+        ui.onNodeWithText("Мои дела").assertDoesNotExist()
+        ui.onNodeWithText("Коллоквиум").assertDoesNotExist()
+    }
+
+    @Test fun tasksPersistSeparatelyForEachProfile() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val first = StudyPlan(ctx, "one")
+        first.create(false)
+        val example = first.draft!!.copy(title = "Репетиция", notes = "Прочитать текст")
+        first.put(example)
+        org.junit.Assert.assertEquals(listOf(example), StudyPlan(ctx, "one").tasks)
+        org.junit.Assert.assertTrue(StudyPlan(ctx, "two").tasks.isEmpty())
+        first.put(example, remove = true)
+        org.junit.Assert.assertTrue(StudyPlan(ctx, "one").tasks.isEmpty())
+    }
+
+    @Test fun scheduleFilterPanelOpensAndPreservesSearch() {
+        val table = Timetable(LkoNetworkClient())
+        ui.setContent { VrngmuLkoTheme { ScheduleScreen(table, "", {}) } }
+        ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
+        ui.onNodeWithContentDescription("Группа или преподаватель").assertExists()
+        ui.onNodeWithContentDescription("Обновить").assertExists()
+        ui.onNodeWithText("Все").assertExists()
+        ui.onNode(hasSetTextAction()).performTextInput("Гистология")
+        ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
+        ui.onNodeWithText("Гистология").assertExists()
+        ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
+        ui.onNodeWithContentDescription("Очистить").performClick()
+        ui.onNodeWithText("Гистология").assertDoesNotExist()
+    }
 }

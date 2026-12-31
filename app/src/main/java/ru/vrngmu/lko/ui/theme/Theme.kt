@@ -23,24 +23,29 @@ internal val honey = Color(0xFFF9D796)
 internal val tagInk = Color(0xFF211F19)
 
 private val light = lightColorScheme(
-    primary = Color(0xFF296B56), onPrimary = Color.White,
-    secondary = Color(0xFF276554), onSecondary = Color.White,
-    background = Color(0xFFF6F7F9), onBackground = Color(0xFF171819),
-    surface = Color.White, onSurface = Color(0xFF171819),
-    surfaceVariant = Color(0xFFEBEEF2), onSurfaceVariant = Color(0xFF5F6772),
-    outline = Color(0xFF858D98), outlineVariant = Color(0xFFE4E7EA)
+    primary = Color(0xFF1768E8), onPrimary = Color.White,
+    secondary = Color(0xFF25406F), onSecondary = Color.White,
+    background = Color(0xFFF0F0F2), onBackground = Color(0xFF171719),
+    surface = Color.White, onSurface = Color(0xFF171719),
+    surfaceVariant = Color(0xFFF3F3F5), onSurfaceVariant = Color(0xFF66686E),
+    outline = Color(0xFF93969E), outlineVariant = Color(0xFFDFE0E5)
 )
 private val dark = darkColorScheme(
-    primary = mint, onPrimary = headerInk, secondary = honey, onSecondary = headerInk,
-    background = Color(0xFF0F1012), onBackground = Color(0xFFF7F8F9),
-    surface = Color(0xFF1E2024), onSurface = Color(0xFFF7F8F9),
-    surfaceVariant = Color(0xFF282B30), onSurfaceVariant = Color(0xFFB7BEC6),
-    outline = Color(0xFF90989E), outlineVariant = Color(0xFF31343A)
+    primary = Color(0xFF8CBBFF), onPrimary = headerInk, secondary = Color(0xFFA8C9FB), onSecondary = headerInk,
+    background = Color(0xFF101114), onBackground = Color(0xFFF5F6F9),
+    surface = Color(0xFF1E2025), onSurface = Color(0xFFF5F6F9),
+    surfaceVariant = Color(0xFF2C2F36), onSurfaceVariant = Color(0xFFB7BAC2),
+    outline = Color(0xFF8F96A4), outlineVariant = Color(0xFF343740)
 )
 
-internal val selectionBrush = SolidColor(mint)
-internal val lessonBrush = Brush.linearGradient(listOf(Color(0xFFD8F1E7), mint))
+internal val actionInk @Composable get() = MaterialTheme.colorScheme.onBackground
+internal val inverseInk @Composable get() = MaterialTheme.colorScheme.background
+internal val selectionBrush @Composable get() = SolidColor(actionInk)
+internal val lessonBrush @Composable get() = if (night)
+    Brush.linearGradient(listOf(Color(0xFF1B335D), Color(0xFF213451)))
+    else Brush.linearGradient(listOf(Color(0xFFE2EAFF), Color(0xFFDCEBFF)))
 internal val panel @Composable get() = MaterialTheme.colorScheme.surface
+internal val tile @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 internal val rule @Composable get() = MaterialTheme.colorScheme.outlineVariant
 internal val scoreColor @Composable get() = MaterialTheme.colorScheme.primary
 
@@ -69,7 +74,7 @@ fun VrngmuLkoTheme(content: @Composable () -> Unit) {
     SideEffect {
         if (window != null) {
             val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-            bars.isAppearanceLightStatusBars = false
+            bars.isAppearanceLightStatusBars = !dim
             bars.isAppearanceLightNavigationBars = !dim
         }
     }
@@ -146,7 +151,7 @@ private fun AppColors(dim: Boolean, content: @Composable () -> Unit) {
     )) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onSurface) {
-            Box(Modifier.fillMaxSize().background(headerInk)
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .background(MaterialTheme.colorScheme.background)
                 .safeDrawingPadding()) { content() }

@@ -51,7 +51,7 @@ internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> L
     }
     Column(Modifier.fillMaxSize()) {
         LensBar(listOf("Журнал", "Зачётка"), page,
-            Modifier.padding(start = 15.dp, end = 15.dp, top = 14.dp)) { page = it }
+            Modifier.padding(start = 17.dp, end = 17.dp, top = 5.dp)) { page = it }
         Box(Modifier.weight(1f)) {
             pages.SaveableStateProvider(page) {
                 if (page == 0) StudentJournal(course, load, { day, index -> picked = day to index }) else book()
@@ -154,8 +154,8 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Оценки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp))
-                    Text(total.toString(), Modifier.background(honey, CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 3.dp), color = tagInk,
+                    Text(total.toString(), Modifier.background(accent.copy(.12f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 3.dp), color = accent,
                         style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.weight(1f))
                     Note(if (loading) "Загрузка  $done / ${periods.size}" else "Предметов  ${filtered.size}")
@@ -180,8 +180,8 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
 
 @Composable
 private fun YearButton(text: String, selected: Boolean, menu: Boolean, click: () -> Unit) {
-    val tint = if (selected) headerInk else ink
-    val style = if (selected) Modifier.background(selectionBrush) else Modifier.border(1.dp, rule, CircleShape)
+    val tint = if (selected) inverseInk else ink
+    val style = if (selected) Modifier.background(selectionBrush) else Modifier.background(panel)
     Row(Modifier.clip(CircleShape).then(style).selectable(selected, role = Role.Button, onClick = click)
         .heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = tint)
@@ -202,7 +202,7 @@ private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean,
                 .semantics { stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" }
                 .heightIn(min = 52.dp).padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 13.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(days.first().title, Modifier.weight(1f), fontSize = 18.sp, lineHeight = 23.sp,
+                Text(days.first().title, Modifier.weight(1f), fontSize = 17.sp, lineHeight = 22.sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
                 Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                     if (expanded) "Свернуть" else "Все оценки с датами", tint = muted)

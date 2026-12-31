@@ -48,8 +48,8 @@ fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false,
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(g.disciplineName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp, letterSpacing = (-.3).sp)
                             Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
-                            Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(honey, CircleShape)
-                                .padding(horizontal = 9.dp, vertical = 4.dp), color = tagInk, fontWeight = FontWeight.Medium)
+                            Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(accent.copy(.11f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Medium)
                         }
                     }
                 }

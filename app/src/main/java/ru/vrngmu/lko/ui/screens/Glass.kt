@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import ru.vrngmu.lko.ui.theme.*
 
-val pageInsets = PaddingValues(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 24.dp)
+val pageInsets = PaddingValues(start = 17.dp, end = 17.dp, top = 10.dp, bottom = 32.dp)
 val gaps = Arrangement.spacedBy(12.dp)
 
 @Composable
@@ -55,7 +55,7 @@ fun Heading(title: String, subtitle: String = "", action: (@Composable () -> Uni
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.labelLarge, color = muted)
-            Text(title, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-.5).sp, fontWeight = FontWeight.SemiBold)
+            Text(title, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-.5).sp, fontWeight = FontWeight.SemiBold)
         }
         action?.invoke()
     }
@@ -119,12 +119,12 @@ fun Options(values: List<String>, current: String, select: (String) -> Unit) {
         items(values) { name ->
             val selected = name == current
             val shape = CircleShape
-            val fill = if (selected) Modifier.background(selectionBrush) else Modifier.border(1.dp, rule, shape)
+            val fill = if (selected) Modifier.background(selectionBrush) else Modifier.background(panel)
             Box(Modifier.clip(shape).then(fill).selectable(selected, onClick = { select(name) })
                 .heightIn(min = 44.dp).padding(horizontal = 15.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
                 Text(name, style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) headerInk else ink)
+                    color = if (selected) inverseInk else ink)
             }
         }
     }
