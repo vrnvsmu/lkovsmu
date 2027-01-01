@@ -1,5 +1,7 @@
 # ЛКО ВГМУ · iOS и iPadOS 2.8.3 (4)
 
+[Карта кода для агента](../docs/IOS.md) · [Сборка 2.8.3 (4) и проверки](https://github.com/vrnvsmu/lkovsmu/actions/runs/53189490448) · [Проверенный код](https://github.com/vrnvsmu/lkovsmu/tree/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios)
+
 Тестовая версия 2.8.3 для iOS и iPadOS. Требуется iPhone или iPad с iOS 17 или новее. Это неофициальный клиент. Сборка не размещена в App Store или TestFlight.
 
 [Сборка и симулятор](#apple-build) · [Устройство приложения](#apple-runtime) · [Производительность и фоновые задачи](#apple-perf) · [Контракт портала](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#contract) · [История всех версий](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions)

@@ -1,5 +1,7 @@
 # ЛКО ВГМУ · iPhone и iPad
 
+**Передача проекта** · [Старт для агента](AGENTS.md) · [Жесты и диагностика по симптомам](docs/IOS.md) · [Общие требования](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md)
+
 Ветка `ios/lko`. Универсальный клиент личного кабинета ВГМУ на UIKit и WebKit для iOS и iPadOS 17+. Версия проекта **2.8.3, сборка 4**. Номер Android в `app/build.gradle` относится к сохранённому модулю Android 2.7.7. Собирать приложение Apple нужно из [ios/LKO.xcodeproj](ios/LKO.xcodeproj/project.pbxproj).
 
 **[Полное руководство по iOS и iPadOS](ios/README.md)** · [Сборка и подпись](ios/README.md#apple-build) · [Swift и JavaScript](ios/README.md#apple-runtime) · [Скорость и фоновые задачи](ios/README.md#apple-perf) · [Все версии](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions) · [Актуальный Android](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/README.md#android-dev)
@@ -20,7 +22,7 @@
 | Планшет и жесты | [style.css](ios/LKO/web/style.css), `weekRail`, `beginPick`, `pickAt` и `mountRail` | Окно уже и шире 740 CSS-пикселей, поворот iPad, выбор в строке чисел и перелистывание по названиям дней недели |
 | Установка, фон и разрешённые адреса | [Info.plist](ios/LKO/Info.plist), [iphone.yml](.github/workflows/iphone.yml) | Сборка для устройства и симулятора, идентификатор фоновой задачи, домен ATS |
 
-Проверенный срез [dee0691da](https://github.com/vrnvsmu/lkovsmu/tree/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios) включает очистку состояния расписания при обновлении и приоритет видимых данных. Старые варианты с тем же номером могли открывать страницу входа. Для воспроизведения укажите SHA. [Общая документация](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#contract) описывает взаимодействие с порталом и различия платформ.
+[Текущая проверенная сборка 2.8.3 (4)](https://github.com/vrnvsmu/lkovsmu/actions/runs/53189490448) включает выбор даты в строке, тактильную отдачу, обновлённое меню и шапку. Предыдущий срез [dee0691da](https://github.com/vrnvsmu/lkovsmu/tree/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios) включает очистку состояния расписания при обновлении и приоритет видимых данных. Старые варианты с тем же номером могли открывать страницу входа. Для воспроизведения укажите SHA. [Общая документация](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#contract) описывает взаимодействие с порталом и различия платформ.
 
 ## Архивное руководство для Android 2.7.7
 
