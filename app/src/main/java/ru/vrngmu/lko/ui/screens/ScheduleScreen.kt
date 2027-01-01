@@ -468,7 +468,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     }
                 }
             }
-            dates.forEach { day ->
+            dates.forEachIndexed { slot, day ->
                 val lessons = days[day].orEmpty()
                 val personal = dailyTasks[day].orEmpty()
                 val single = mode == "День"
@@ -479,7 +479,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     if (personal.isNotEmpty()) add("Дел: " + personal.size)
                 }.joinToString(" · ")
                 // Compose only visible lessons, even for long days on the tablet pane.
-                if (!single) item(key = "heading:$day", contentType = "dayHeading") {
+                // Keep the viewport slots when changing date. Date-based keys leave old
+                // lessons (including the current-lesson badge) in the Compose 1.5 reuse pool.
+                if (!single) item(key = "heading:$slot", contentType = "dayHeading") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 5.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(day.label("EEEE, d MMM"), Modifier.weight(1f), fontWeight = FontWeight.Bold,
@@ -487,12 +489,14 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                         if (summary.isNotBlank()) Note(summary)
                     }
                 }
-                itemsIndexed(lessons, key = { index, _ -> "lesson:$day:$index" },
+                itemsIndexed(lessons, key = { index, _ -> "lesson:$slot:$index" },
                     contentType = { _, _ -> "lesson" }) { index, row ->
                     Column(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
                         dayBreaks[day]?.get(index)?.let { GapLine(it) }
                         val remaining = if (index == active) row.finish()?.minus(minute) else null
-                        Lesson(row, marks[row], teacher, { reminder = row }, remaining) { detail = row }
+                        key(row) {
+                            Lesson(row, marks[row], teacher, { reminder = row }, remaining) { detail = row }
+                        }
                     }
                 }
                 if (personal.isNotEmpty() && plan != null) {

@@ -254,6 +254,21 @@ class PreviewTest {
                 return
             }
             capture(tablet)
+            // Changing the selected day must also retire the old badge in the other pane.
+            fun pickDay(day: Int) = ui.onNode(hasText(day.toString()) and SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton)).performClick()
+            val alternate = (1..month.lengthOfMonth()).first {
+                it % 3 == 2 && month.atDay(it).dayOfWeek.value < 6 && month.atDay(it) != date
+            }
+            ui.onNodeWithText("Сейчас").assertIsDisplayed()
+            pickDay(alternate)
+            ui.onNodeWithText("Сейчас").assertDoesNotExist()
+            ui.onNodeWithText("Весь месяц").performClick()
+            val pane = ui.onNodeWithTag("scheduleList")
+            pane.performScrollToIndex(18)
+            ui.onNodeWithText("30д").assertIsSelected()
+            pickDay(date.dayOfMonth)
+            ui.onNodeWithText("Сейчас").assertIsDisplayed()
             ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
             ui.mainClock.advanceTimeBy(800)
             ui.onNodeWithText("Журнал").assertIsDisplayed()
