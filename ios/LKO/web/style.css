@@ -67,7 +67,7 @@ dialog[open]{animation:fade .26s}dialog::backdrop{background:#0b0e1770}dialog in
 .spinner{display:block;width:21px;height:21px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue);animation:spin .85s infinite linear;margin:12px auto}@keyframes spin{to{transform:rotate(360deg)}}
 .login{min-height:75dvh;display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center}.brand{border-radius:26px;width:86px;height:86px;background:#2474ef;color:white;margin-bottom:20px}.brand svg{width:47px;height:47px}.login small{margin-top:25px}
 @media(max-width:385px){.seg button{min-width:32px;padding:0 7px}.round{width:38px;height:38px}nav .active{padding:0 10px}.filters>*{font-size:13px}.card{gap:7px}.info strong{font-size:15px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 
 .wave{animation:wave .42s ease-out}@keyframes wave{from{clip-path:ellipse(130% 0 at 30% 0)}to{clip-path:ellipse(140% 130% at 50% 0)}}
 @media(min-height:820px) and (max-height:900px){main{padding-top:calc(10px + env(safe-area-inset-top))}header{margin-bottom:14px}.calendar{margin-bottom:11px}.spread{margin:3px 0 7px}.gap{height:26px}.card{height:136px}}
@@ -120,7 +120,7 @@ dialog:has(#lookup){height:78dvh;overflow:hidden}
 .tools.lower header{gap:4px}.tools.lower .title{font-size:clamp(16px,5vw,22px);flex-wrap:wrap}
 .lower header .row{gap:4px}.lower .seg button{padding:0 6px}
 .preferences .seg{margin:12px 0}
-.hint{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:5;width:min(92vw,425px);background:var(--card);border-radius:24px;box-shadow:0 6px 32px #0002;border:1px solid var(--blue);padding:10px 16px;max-height:47dvh;overflow:auto}
+.hint{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:5;width:min(92vw,425px);background:var(--card);border-radius:24px;box-shadow:none;border:2px solid var(--blue);padding:10px 16px;max-height:47dvh;overflow:auto}
 .hint .row{margin-top:7px}.hint p{font-size:14px;line-height:1.42;margin:6px 0 10px}
 .hint .spacer{flex:1}.hint .seg{background:var(--light)}.fold{gap:9px;padding:4px 0;width:100%;text-align:left}
 .fold small{color:var(--blue);font-weight:bold}.fold strong{flex:1}
@@ -267,19 +267,52 @@ body:has(main:not(.login))::before{content:'';position:fixed;inset:0 0 auto;heig
 .portrait img.loaded,.story .portrait img.loaded{opacity:1}
 dialog>.portrait{width:88px;height:88px}
 footer{z-index:4}
-footer nav{isolation:isolate;position:relative;width:min(100%,372px);height:56px;padding:3px;--slot:52px;--pad:3px}
-footer nav:before{content:'';position:absolute;z-index:-1;background:var(--light);border-radius:40px;top:3px;bottom:3px;left:var(--pad);width:calc(100% - 2 * var(--pad) - 2 * var(--slot));transition:transform .32s cubic-bezier(.22,.82,.22,1)}
-footer nav[data-tab="1"]:before{transform:translateX(var(--slot))}
-footer nav[data-tab="2"]:before{transform:translateX(calc(2 * var(--slot)))}
-footer nav button,footer nav button.active{flex:0 0 var(--slot);width:var(--slot);height:50px;min-width:0;gap:0;overflow:hidden;padding:0;background:transparent;transition:flex-grow .32s cubic-bezier(.22,.82,.22,1),color .2s}
-footer nav button.active{flex-grow:1}
-footer nav button b,footer nav button:not(.active) b{display:block;white-space:nowrap;max-width:0;opacity:0;overflow:hidden;animation:none;transition:max-width .32s cubic-bezier(.22,.82,.22,1),opacity .16s,margin .28s}
-footer nav button.active b{opacity:1;max-width:calc(100% - 27px);margin-left:6px;font-size:clamp(12px,3.8vw,15px);text-overflow:ellipsis}
-@media(max-width:360px){footer nav{--slot:43px}.grades .summary .round{width:34px}}
-@media(min-width:740px){footer nav{width:600px;--slot:198px}.weekRail .date span{max-width:100%}}
+/* Tab changes animate translation and opacity without interpolating layout. */
+footer nav{container-type:inline-size;isolation:isolate;position:relative;width:min(100%,372px);height:56px;padding:3px;--slot:44px;--slide:transform .28s cubic-bezier(.22,.85,.25,1);min-width:0}
+footer nav:before{content:'';position:absolute;z-index:-1;background:var(--light);border-radius:40px;inset:3px auto 3px 3px;width:calc(100% - 6px - 2 * var(--slot));transition:var(--slide)}
+footer nav[data-tab="1"]:before{transform:translate3d(var(--slot),0,0)}
+footer nav[data-tab="2"]:before{transform:translate3d(calc(2 * var(--slot)),0,0)}
+footer nav button,footer nav button.active{
+ --expanded:calc(100cqw - 2 * var(--slot));position:absolute;left:3px;top:3px;
+ width:var(--slot);height:50px;min-width:0;gap:0;padding:0;background:transparent;
+ transform:translate3d(var(--x,0px),0,0);transition:var(--slide)
+}
+footer nav button.active{width:var(--expanded);z-index:1}
+footer nav button:nth-child(2){--x:var(--slot)}
+footer nav[data-tab="0"] button:nth-child(2){--x:var(--expanded)}
+footer nav button:nth-child(3){--x:calc(100cqw - var(--slot))}
+footer nav[data-tab="2"] button:nth-child(3){--x:calc(2 * var(--slot))}
+footer nav button svg{position:absolute;left:calc((var(--slot) - 21px) / 2);pointer-events:none}
+footer nav button b,footer nav button:not(.active) b{
+ display:block;position:absolute;left:calc(var(--slot) - 3px);width:calc(var(--expanded) - var(--slot) - 4px);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;pointer-events:none;
+ font-size:clamp(12px,3.8vw,15px);opacity:0;animation:none;transition:opacity .1s
+}
+footer nav button.active b{opacity:1;transition:opacity .16s .07s}
+@media(max-width:360px){.grades .summary .round{width:34px}}
+@media(min-width:740px){
+ footer nav{width:531px;--slot:175px}
+ footer nav button svg{left:10px}
+ footer nav button b,footer nav button:not(.active) b{left:38px;width:calc(100% - 42px);opacity:1}
+ .weekRail .date span{max-width:100%}
+}
+.tools header{flex-wrap:nowrap;gap:5px}
+.tools header .title,.tools.lower header .title{flex:1 1 0;min-width:0;flex-wrap:nowrap;font-size:clamp(18px,5.7vw,23px)}
+.tools header .title span{min-width:0;overflow-wrap:normal}
+.tools header .seg button{padding-inline:6px;min-width:35px}
+@media(max-width:375px),(min-width:740px) and (max-width:920px){
+ .tools header,.tools header .row{gap:3px}
+ .tools header .round{width:35px;height:35px}
+ .tools header .seg button{min-width:30px;min-height:32px;padding:4px}
+ .tools header .title,.tools.lower header .title{font-size:18px}
+}
+.calendar .date{touch-action:pan-y}
+.calendar .date:active{transform:none}
+.calendar .date span{transition:background-color .15s,color .15s}
+.calendar:not(.full) .date span:before{transition:background-color .15s}
 @media(prefers-reduced-motion:no-preference){
- .date.selected span{animation:selectDate .22s ease-out}
- @keyframes selectDate{from{transform:scale(.85)}to{transform:scale(1)}}
+ .calendar .date span{transition:transform .19s cubic-bezier(.2,.8,.35,1.35),background-color .15s,color .15s}
+ .calendar .date.selected span{transform:translateY(-1px) scale(1.055)}
  .seg .on{animation:choose .2s ease-out}
  @keyframes choose{from{opacity:.64}to{opacity:1}}
 }
@@ -290,10 +323,8 @@ dialog label{display:block;margin:10px 0}
 dialog label>*{display:block;width:100%;margin-top:7px}
 footer{gap:9px}
 footer .taskButton{flex:none;padding:0;border-radius:50%;width:48px;height:48px;font-size:30px;font-weight:400;background:var(--fg);color:var(--card)}
-footer nav{min-width:0;--slot:44px}
 footer nav,.seg{touch-action:pan-y}
 footer nav button,.seg button{touch-action:pan-y}
-@media(min-width:740px){footer nav{--slot:175px;width:531px}}
 @media(max-width:375px){footer nav{--slot:39px}footer{padding-inline:9px;gap:6px}footer nav button.active b{font-size:12px}footer .taskButton{width:43px;height:43px}}
 
 .archivePick{display:block;color:var(--blue);font-size:.92rem;padding:10px}

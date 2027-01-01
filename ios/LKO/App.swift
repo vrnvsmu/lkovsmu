@@ -81,6 +81,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
     }()
     private let local = WKWebView()
     private let store = EKEventStore()
+    private let selectionFeedback = UISelectionFeedbackGenerator()
     static let refreshID = "ru.vrngmu.lko.gradeRefresh"
     private var gradeTask: BGTask?
     private func scheduleGrades(_ enabled:Bool) {
@@ -283,7 +284,16 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                         {marks:[{mark_value_standard:'4'}],absent:''}
                     ]}}]}, '2027-01')
                     verify(attendance[0].marks.map(m=>m.value).join(',')==='Н,4')
+                    const headerCheck=()=>{
+                        const top=document.querySelector('.tools header')
+                        verify(top.querySelector('.title + .seg + .row [data-a=search]'))
+                        verify(!document.querySelector('.dock [data-a="theme:light"]'))
+                        verify(top.scrollWidth<=top.clientWidth+1)
+                    }
+                    headerCheck()
+                    verify(getComputedStyle(document.querySelector('.hint')).boxShadow==='none')
                     tap('layout:1')
+                    headerCheck()
                     verify(document.querySelector('.lower .dock'))
                     tap('tip:1')
                     tap('tip:2')
@@ -307,6 +317,42 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     verify(getComputedStyle(document.querySelector('.card')).webkitUserSelect==='none')
                     const before=s.day
                     const stableNav=document.querySelector('nav')
+                    function dragDate(grid,offset,cancel=false) {
+                        const row=Array.from(grid.children).slice(offset,offset+7)
+                        const old=s.day,original=grid.querySelector('.selected')
+                        if (row[6]===original) row.reverse()
+                        const origin=row[0],end=row[6]
+                        const emit=(type,cell)=>{
+                            const r=cell.getBoundingClientRect()
+                            const sample={clientX:r.left+r.width/2,clientY:r.top+r.height/2}
+                            const event=new Event(type,{bubbles:true,cancelable:true})
+                            Object.assign(event,{touches:type==='touchend'?[]:[sample],changedTouches:[sample]})
+                            origin.dispatchEvent(event)
+                            return event.defaultPrevented
+                        }
+                        verify(getComputedStyle(origin).touchAction==='pan-y')
+                        emit('touchstart',origin)
+                        verify(emit('touchmove',row[3]))
+                        verify(grid.querySelector('.selected')===row[3] && s.day===old)
+                        verify(emit('touchmove',end))
+                        verify(grid.querySelector('.selected')===end && s.day===old)
+                        verify(!document.querySelector('.dragging'))
+                        if(cancel){
+                            emit('touchcancel',end)
+                            verify(grid.querySelector('.selected')===original && s.day===old)
+                        }else{
+                            verify(emit('touchend',end))
+                            verify('day:'+s.day===end.dataset.a && !s.whole)
+                        }
+                    }
+                    const middle=()=>document.querySelectorAll('.weekRail .grid')[1]
+                    dragDate(middle(),7,true)
+                    dragDate(middle(),7)
+                    tap('mode:7')
+                    dragDate(middle(),7)
+                    verify(s.mode===1)
+                    tap('tab:0')
+                    verify(s.day===before)
                     const rail=document.querySelector('.weekRail')
                     verify(rail.scrollWidth>=rail.clientWidth*2.9)
                     rail.scrollLeft=rail.clientWidth*2
@@ -322,12 +368,17 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     verify(document.querySelectorAll('dialog .grade').length===4)
                     tap('close')
                     tap('mode:30')
+                    headerCheck()
+                    dragDate(document.querySelector('.full .grid'),14)
+                    verify(s.mode===30 && s.day.slice(0,7)===before.slice(0,7))
                     tap('edit')
                     const date = document.querySelector('.date')
                     date.click()
                     verify(document.querySelector('.marked'))
                     tap('edit')
                     tap('tab:1')
+                    verify(stableNav===document.querySelector('nav') && stableNav.dataset.tab==='1')
+                    verify(!getComputedStyle(stableNav.children[1]).transitionProperty.includes('flex'))
                     tap('rating')
                     verify(document.querySelector('.ratingToggle span').offsetWidth>=20)
                     tap('subject:0')
@@ -621,7 +672,8 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             let theme = data["value"] as? String
             overrideUserInterfaceStyle = theme == "dark" ? .dark : theme == "light" ? .light : .unspecified
         case "tick":
-            UISelectionFeedbackGenerator().selectionChanged()
+            selectionFeedback.selectionChanged()
+            selectionFeedback.prepare()
         case "calendar":
             guard let start = data["start"] as? Double, let finish = data["end"] as? Double, finish > start else {
                 replyHandler(nil,"Не указано время"); return

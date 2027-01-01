@@ -1,13 +1,13 @@
 # ЛКО ВГМУ · iPhone и iPad
 
-Ветка `ios/lko`. Универсальный клиент личного кабинета ВГМУ на UIKit и WebKit для iOS и iPadOS 17+. Версия проекта **2.8.2, сборка 3**. Номер Android в `app/build.gradle` относится к сохранённому модулю Android 2.7.7. Собирать приложение Apple нужно из [ios/LKO.xcodeproj](ios/LKO.xcodeproj/project.pbxproj).
+Ветка `ios/lko`. Универсальный клиент личного кабинета ВГМУ на UIKit и WebKit для iOS и iPadOS 17+. Версия проекта **2.8.3, сборка 4**. Номер Android в `app/build.gradle` относится к сохранённому модулю Android 2.7.7. Собирать приложение Apple нужно из [ios/LKO.xcodeproj](ios/LKO.xcodeproj/project.pbxproj).
 
 **[Полное руководство по iOS и iPadOS](ios/README.md)** · [Сборка и подпись](ios/README.md#apple-build) · [Swift и JavaScript](ios/README.md#apple-runtime) · [Скорость и фоновые задачи](ios/README.md#apple-perf) · [Все версии](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions) · [Актуальный Android](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/README.md#android-dev)
 
 ## Как запустить
 
 - Для разработки откройте `ios/LKO.xcodeproj` в Xcode. Выберите схему `LKO`. Для телефона задайте команду подписи. Для симулятора выберите iPhone или iPad. Аргумент `--preview` в Debug запускает автоматическую проверку на искусственных данных.
-- Для установки из [проверенной сборки](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176470035) извлеките `LKO-iOS-2.8.2-unsigned.ipa` из артефакта `LKO-iPhone`. Нужна подпись для устройства, например через Sideloadly. Снимки `iPhone-preview` не содержат установщика.
+- Для установки из [GitHub Actions](https://github.com/vrnvsmu/lkovsmu/actions/workflows/iphone.yml?query=branch%3Aios%2Flko) извлеките `LKO-iOS-2.8.3-unsigned.ipa` из артефакта `LKO-iPhone`. Нужна подпись для устройства, например через Sideloadly. Снимки `iPhone-preview` не содержат установщика.
 - На экране входа доступны логин и пароль, сохранение входа, демоверсия и локальный просмотр HAR. Для расписания и журнала используется текущий сеанс ЛКО. Заявления оформляются на официальной странице.
 
 ## Где менять код
@@ -17,7 +17,7 @@
 | Авторизация и автовход | [App.swift](ios/LKO/App.swift) → `authenticate`, `SavedPortal`, `restoreAccount` | Новая установка, перезапуск с сохранением и без него, истечение сеанса и выход |
 | Схема ответа ЛКО | [portal.js](ios/LKO/web/portal.js) → `component`, `schedule`, `journalRows`, `topics` | Переход через границу месяца, несколько оценок за занятие, пропуск, пустой ответ |
 | Состояние экранов | [app.js](ios/LKO/web/app.js) → `act`, `render`, `schedulePaint` | Быстрая смена вкладок, крупный текст, журнал за несколько лет, возврат из подробностей |
-| Планшет и жесты | [style.css](ios/LKO/web/style.css), `weekRail` и `mountRail` | Окно уже и шире 740 CSS-пикселей, поворот iPad, независимая прокрутка дат |
+| Планшет и жесты | [style.css](ios/LKO/web/style.css), `weekRail`, `beginPick`, `pickAt` и `mountRail` | Окно уже и шире 740 CSS-пикселей, поворот iPad, выбор в строке чисел и перелистывание по названиям дней недели |
 | Установка, фон и разрешённые адреса | [Info.plist](ios/LKO/Info.plist), [iphone.yml](.github/workflows/iphone.yml) | Сборка для устройства и симулятора, идентификатор фоновой задачи, домен ATS |
 
 Проверенный срез [dee0691da](https://github.com/vrnvsmu/lkovsmu/tree/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios) включает очистку состояния расписания при обновлении и приоритет видимых данных. Старые варианты с тем же номером могли открывать страницу входа. Для воспроизведения укажите SHA. [Общая документация](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#contract) описывает взаимодействие с порталом и различия платформ.
