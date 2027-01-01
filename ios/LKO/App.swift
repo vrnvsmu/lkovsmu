@@ -474,7 +474,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     SavedPortal.clear()
                     if data["remember"] as? Bool == true {
                         let stored = await persist(login,password)
-                        if !stored { local.evaluateJavaScript("toast('Не удалось сохранить вход на устройстве')") }
+                        if !stored { local.evaluateJavaScript("toast('Не удалось сохранить вход на устройстве')", completionHandler:nil) }
                     }
                 }
                 replyHandler(error, nil)
