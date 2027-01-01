@@ -2,6 +2,7 @@ package ru.vrngmu.lko.ui.theme
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -27,7 +28,7 @@ import kotlin.math.*
 @Composable
 internal fun SlideTrack(
     count: Int, index: Int, modifier: Modifier, compact: Boolean = false,
-    select: (Int) -> Unit, valid: IntRange = 0 until count, cell: @Composable (Int, Boolean) -> Unit
+    select: (Int) -> Unit, valid: IntRange = 0 until count, showRipple: Boolean = true, cell: @Composable (Int, Boolean) -> Unit
 ) {
     val view = LocalView.current
     // Taps and compact switches tick on commit. Dates tick as the finger crosses cells.
@@ -88,7 +89,9 @@ internal fun SlideTrack(
                     return@repeat
                 }
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(if (compact) shape else RoundedCornerShape(10.dp))
-                    .selectable(preview == i, role = Role.RadioButton) { commit(i) },
+                    .selectable(selected = preview == i, role = Role.RadioButton,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = if (showRipple) LocalIndication.current else null) { commit(i) },
                     contentAlignment = Alignment.Center) { cell(i, preview == i) }
             }
         }

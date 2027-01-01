@@ -204,6 +204,13 @@ class PreviewTest {
         ui.mainClock.autoAdvance = true
         ui.onNodeWithContentDescription("Светлая").assertIsSelected()
         capture("light")
+        val tools = ui.onNodeWithText("1д").fetchSemanticsNode().boundsInRoot
+        val week = ui.onNodeWithTag("weekArea").fetchSemanticsNode().boundsInRoot
+        val search = ui.onNodeWithContentDescription("Поиск и фильтры").fetchSemanticsNode().boundsInRoot
+        val lessonBounds = ui.onNodeWithText("Патологическая анатомия").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(search.bottom <= lessonBounds.top && lessonBounds.bottom < week.top && week.bottom <= tools.top)
+        ui.onNodeWithTag("weekArea").performTouchInput { swipeLeft() }
+        ui.onNodeWithText("Расписание").performClick()
         ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
         capture("search")
         ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
