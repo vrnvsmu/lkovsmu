@@ -53,7 +53,11 @@ class PreviewTest {
     @Test @Config(qualifiers = "w1180dp-h820dp-land-mdpi")
     fun landscape() = exercise("landscape")
     @Test fun schedule() = exercise("")
-    private fun exercise(tablet: String) {
+    @Test @Config(qualifiers = "w800dp-h1100dp-port-mdpi")
+    fun portraitProfile() = exercise("portrait", true)
+    @Test @Config(qualifiers = "w1180dp-h820dp-land-mdpi")
+    fun landscapeProfile() = exercise("landscape", true)
+    private fun exercise(tablet: String, profilePhoto: Boolean = false) {
         val date = LocalDate.now(ZoneId.of("Europe/Moscow"))
         val month = YearMonth.from(date)
         val group = "Лечебное дело · 301"
@@ -157,6 +161,12 @@ class PreviewTest {
             val calendar = ui.onNodeWithText("30д").fetchSemanticsNode().boundsInRoot
             val lesson = ui.onAllNodesWithText("Патологическая анатомия").onFirst().fetchSemanticsNode().boundsInRoot
             org.junit.Assert.assertTrue(calendar.right < lesson.left)
+            if (profilePhoto) {
+                ui.onAllNodesWithText("Личный кабинет").onFirst().performClick()
+                ui.onNodeWithText("Услуги").assertIsDisplayed()
+                capture(tablet+"Profile")
+                return
+            }
             capture(tablet)
             ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
             ui.mainClock.advanceTimeBy(800)
@@ -165,7 +175,6 @@ class PreviewTest {
             ui.onAllNodesWithText("Личный кабинет").onFirst().performClick()
             ui.mainClock.advanceTimeBy(800)
             ui.onNodeWithText("Услуги").assertIsDisplayed()
-            capture(tablet+"Profile")
             ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
             ui.onNodeWithText("Журнал").assertIsDisplayed()
             capture(tablet+"Journal")
