@@ -247,7 +247,8 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
             }
         }
     }
-    ScheduleLayout(list, listGeneration to tasks.map { it.id }, full, header = {
+    val bottom = plan?.bottomControls == true
+    ScheduleLayout(list, listGeneration to tasks.map { it.id }, full, bottom, header = {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
             .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).heightIn(min = 48.dp)
@@ -273,7 +274,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     }
                 }
                 Text(heading, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
-                    fontSize = if (full) 22.sp else 28.sp, lineHeight = 30.sp,
+                    fontSize = if (full && bottom) 18.sp else if (bottom || full) 22.sp else 28.sp, lineHeight = 26.sp,
                     color = ink, letterSpacing = (-1).sp)
                 val angle by animateFloatAsState(if (full) 180f else 0f, tween(300), label = "calendarArrow")
                 Icon(Icons.Outlined.KeyboardArrowDown, action,
@@ -285,6 +286,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     if (editingDates) "Готово" else "Отметить дни", editingDates
                 ) { editingDates = !editingDates }
             }
+            if (bottom) ThemeMenu()
             CircleAction(Icons.Outlined.Search, "Поиск и фильтры", search || filtered, toggleSearch)
             BellButton()
         }
@@ -347,10 +349,10 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         }
         if (loading || checkingMarks) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
     }, controls = {
-        Divider(color = ink.copy(alpha = .09f))
+        if (bottom) Divider(color = ink.copy(alpha = .09f))
         calendar.AnimatedVisibility(visible = { !it.first },
-            enter = expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(250)) + fadeIn(tween(190)),
-            exit = shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(210)) + fadeOut(tween(140))
+            enter = expandVertically(expandFrom = if (bottom) Alignment.Bottom else Alignment.Top, animationSpec = tween(250)) + fadeIn(tween(190)),
+            exit = shrinkVertically(shrinkTowards = if (bottom) Alignment.Bottom else Alignment.Top, animationSpec = tween(210)) + fadeOut(tween(140))
         ) {
             Box(Modifier.testTag("weekArea")) { dates(false) }
         }
@@ -358,7 +360,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
             verticalAlignment = Alignment.CenterVertically) {
             ScheduleModes(mode) { setMode(it) }
             Spacer(Modifier.weight(1f))
-            ThemeMenu()
+            if (!bottom) ThemeMenu()
             Spacer(Modifier.weight(1f))
             CircleAction(Icons.Outlined.KeyboardArrowLeft, "Назад") { move(-1) }
             CircleAction(Icons.Outlined.KeyboardArrowRight, "Вперёд") { move(1) }
@@ -657,7 +659,7 @@ private fun ScheduleModes(mode: String, onMode: (String) -> Unit) {
 
 // Keep day stepping in thumb reach. On tablets, both controls share the left pane.
 @Composable
-private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolean,
+private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolean, bottom: Boolean,
                            header: @Composable ColumnScope.() -> Unit,
                            controls: @Composable ColumnScope.() -> Unit,
                            lessons: LazyListScope.() -> Unit) {
@@ -673,6 +675,10 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
                     verticalArrangement = Arrangement.spacedBy(11.dp), content = lessons)
             }
         }
+        val top: @Composable ColumnScope.() -> Unit = {
+            header()
+            if (!bottom) controls()
+        }
         val dock: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth().heightIn(max = height * .48f)
                 .verticalScroll(rememberScrollState(), reverseScrolling = true), content = controls)
@@ -680,17 +686,17 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
         if (wide) {
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
                 Column(Modifier.width(paneWidth).fillMaxHeight()) {
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), content = header)
-                    dock()
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), content = top)
+                    if (bottom) dock()
                 }
                 schedule(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxWidth().heightIn(max = height * (if (monthly) .69f else .38f))
-                    .verticalScroll(scroll), content = header)
+                Column(Modifier.fillMaxWidth().heightIn(max = height * (if (monthly) .78f else if (bottom) .42f else .58f))
+                    .verticalScroll(scroll), content = top)
                 schedule(Modifier.weight(1f).fillMaxWidth())
-                dock()
+                if (bottom) dock()
             }
         }
     }

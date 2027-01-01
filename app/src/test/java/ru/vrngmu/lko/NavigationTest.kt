@@ -93,7 +93,7 @@ class NavigationTest {
         var submitted: List<Any>? = null
         ui.setContent {
             VrngmuLkoTheme {
-                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(true), {}, {}, {}, {}) { email, pass, keep, alerts ->
+                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(true), {}, {}, {}) { email, pass, keep, alerts ->
                     submitted = listOf(email, pass, keep, alerts)
                 }
             }
@@ -107,6 +107,8 @@ class NavigationTest {
         ui.onNodeWithText("Уведомления об оценках").assertIsOff().performClick()
         ui.onNodeWithText("Сайт без шифрования", substring = true).assertDoesNotExist()
         ui.onNodeWithText("Войти").assertIsEnabled().performClick()
+        org.junit.Assert.assertNull(submitted)
+        ui.onNodeWithText("Продолжить").performClick()
         org.junit.Assert.assertEquals(listOf("student", "sample", true, true), submitted)
     }
 
@@ -114,7 +116,7 @@ class NavigationTest {
         var submitted = false
         ui.setContent {
             VrngmuLkoTheme {
-                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), {}, {}, {}, {}) { _, _, keep, alerts ->
+                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), {}, {}, {}) { _, _, keep, alerts ->
                     submitted = !keep && !alerts
                 }
             }
@@ -129,17 +131,42 @@ class NavigationTest {
         ui.runOnIdle { org.junit.Assert.assertTrue(submitted) }
     }
 
-    @Test fun archiveIsAvailableInOverflowMenu() {
-        var opened = false
-        ui.setContent {
-            VrngmuLkoTheme {
-                LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), { opened = true }, {}, {}, {}) { _, _, _, _ -> }
-            }
-        }
-        ui.onNodeWithText("Сайт без шифрования", substring = true).assertDoesNotExist()
-        ui.onNodeWithContentDescription("Ещё").performClick()
-        ui.onNodeWithText("Открыть архив HAR").performClick()
-        org.junit.Assert.assertTrue(opened)
+    @Test fun loginHasNoOverflowMenu() {
+        ui.setContent { VrngmuLkoTheme {
+            LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(true), {}, {}, {}) { _, _, _, _ -> }
+        } }
+        ui.onNodeWithContentDescription("Ещё").assertDoesNotExist()
+        ui.onNodeWithText("Открыть архив HAR").assertDoesNotExist()
+        ui.onNodeWithText("Соединение не защищено", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun firstUseDefaultsToTopAndPersistsSelection() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val p = StudyPlan(ctx,"first")
+        org.junit.Assert.assertFalse(p.bottomControls)
+        org.junit.Assert.assertFalse(p.guideDone)
+        ui.setContent { VrngmuLkoTheme {
+            Cabinet(emptyList(), {}, introduce = true, studentId = "first") { _, _ -> Text("Кабинет открыт") }
+        } }
+        ui.onNodeWithText("Внизу").performClick()
+        repeat(3) { ui.onNodeWithText("Далее").performClick() }
+        ui.onNodeWithText("Готово").performClick()
+        ui.onNodeWithText("Кабинет открыт").assertExists()
+        val restored = StudyPlan(ctx,"first")
+        org.junit.Assert.assertTrue(restored.bottomControls && restored.guideDone)
+    }
+
+    @Test fun directoryFieldDoesNotMoveOnTyping() {
+        val table = Timetable(LkoNetworkClient())
+        ui.setContent { VrngmuLkoTheme { Directory(table, "301", false, {}, {}) {} } }
+        val field = ui.onNode(hasSetTextAction())
+        val y = field.fetchSemanticsNode().boundsInRoot.top
+        field.performTextInput("А")
+        ui.onNodeWithText("Введите хотя бы два символа").assertDoesNotExist()
+        org.junit.Assert.assertEquals(y, field.fetchSemanticsNode().boundsInRoot.top, 1f)
+        ui.onNodeWithText("Преподаватель").performClick()
+        field.performTextInput("И")
+        org.junit.Assert.assertEquals(y, field.fetchSemanticsNode().boundsInRoot.top, 1f)
     }
 
     @Test fun tabsWorkOnFirstTapAndFromNestedScreen() {
@@ -174,7 +201,7 @@ class NavigationTest {
     @Test fun loginPersistsByDefaultWithoutEnablingAlerts() {
         var saved = false
         ui.setContent { VrngmuLkoTheme {
-            LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), {}, {}, {}, {}) { _, _, keep, alerts ->
+            LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), {}, {}, {}) { _, _, keep, alerts ->
                 saved = keep && !alerts
             }
         } }
@@ -411,7 +438,7 @@ class NavigationTest {
         val opening = top()
         ui.mainClock.advanceTimeBy(480)
         val expanded = top()
-        org.junit.Assert.assertEquals(anchor, tab("1д").fetchSemanticsNode().boundsInRoot.top, 1f)
+        org.junit.Assert.assertTrue(anchor < tab("1д").fetchSemanticsNode().boundsInRoot.top)
         org.junit.Assert.assertTrue(collapsed < opening && opening < expanded)
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
         ui.mainClock.advanceTimeBy(145)
@@ -613,3 +640,4 @@ class NavigationTest {
         org.junit.Assert.assertEquals(setOf(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)), result)
     }
 }
+

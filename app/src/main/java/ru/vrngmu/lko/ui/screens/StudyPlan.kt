@@ -48,6 +48,19 @@ internal class StudyPlan(context: Context, owner: String) {
     var showRatings by mutableStateOf(prefs.getBoolean("ratings:$account", false))
         private set
 
+    var bottomControls by mutableStateOf(prefs.getBoolean("bottom_controls", false))
+        private set
+    var guideDone by mutableStateOf(prefs.getBoolean("guide_done", false))
+        private set
+    fun placeControls(bottom: Boolean) {
+        bottomControls = bottom
+        prefs.edit().putBoolean("bottom_controls", bottom).apply()
+    }
+    fun completeGuide() {
+        guideDone = true
+        prefs.edit().putBoolean("guide_done", true).apply()
+    }
+
     private val datesKey = "red_dates:$account"
     var redDates by mutableStateOf(prefs.getStringSet(datesKey, emptySet()).orEmpty()
         .mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet())

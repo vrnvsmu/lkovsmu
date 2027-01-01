@@ -42,6 +42,7 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
             history: List<String> = emptyList(), unread: Boolean = false,
             showInbox: Boolean = false, onRead: () -> Unit = {},
             studentName: String = "", studentGroup: String = "", studentId: String = "",
+            introduce: Boolean = false,
             content: @Composable (String, (String) -> Unit) -> Unit) {
     var route by rememberSaveable { mutableStateOf("schedule") }
     val today = remember { kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
@@ -57,6 +58,10 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     val context = LocalContext.current
     val plan = remember(studentId, studentName) {
         StudyPlan(context, studentId.ifBlank { studentName + "|" + studentGroup })
+    }
+    if (introduce && !plan.guideDone) {
+        FirstRun(plan, plan::completeGuide)
+        return
     }
     val bell = InboxAction(unread || !notifications.isNullOrEmpty()) { inbox = true; onRead(); refresh() }
     val labels = listOf("Расписание", "Успеваемость", "Личный кабинет")

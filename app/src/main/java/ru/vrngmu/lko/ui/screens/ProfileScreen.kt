@@ -18,6 +18,12 @@ import ru.vrngmu.lko.ui.theme.*
 fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
                   remembered: Boolean, alerts: Boolean, allowed: Boolean, status: String,
                   onAlerts: (Boolean) -> Unit, onPoll: () -> Unit, settings: () -> Unit) {
+    var tutorial by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val preferences = LocalStudyPlan.current
+    if (tutorial && preferences != null) {
+        FirstRun(preferences) { tutorial = false }
+        return
+    }
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pageInsets), verticalArrangement = gaps) {
         Heading("Профиль", "Личный кабинет")
@@ -54,6 +60,14 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
         }
         InfoRow("Частота экрана", ru.vrngmu.lko.displayReading(), Icons.Outlined.Info)
         LocalStudyPlan.current?.let { plan ->
+            Glass(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = gaps) {
+                    Title("Управление расписанием")
+                    LayoutPicker(plan)
+                    Text("Как пользоваться приложением", Modifier.fillMaxWidth()
+                        .clickable { tutorial = true }.padding(vertical = 10.dp), color = accent)
+                }
+            }
             Glass(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().toggleable(plan.showBreaks, role = androidx.compose.ui.semantics.Role.Switch,
                     onValueChange = plan::displayBreaks).padding(horizontal = 16.dp, vertical = 13.dp),

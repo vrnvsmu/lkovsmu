@@ -53,8 +53,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (uiState !is UiState.Success) {
                     LoginScreen(uiState = uiState, onRetry = viewModel::resumeAccount, onLoginClick = viewModel::loginAndLoadData,
-                        prepare = viewModel::prepareLogin, onCancel = viewModel::logout,
-                        onOpenArchive = { picker.launch(arrayOf("*/*")) })
+                        prepare = viewModel::prepareLogin, onCancel = viewModel::logout)
                     return@VrngmuLkoTheme
                 }
 
@@ -99,7 +98,7 @@ class MainActivity : ComponentActivity() {
 
                 val sections by viewModel.sectionStates.collectAsState()
                 val dashboardFailed by viewModel.dashboardFailed.collectAsState()
-                Cabinet(notifications, viewModel::refreshNotifications,
+                Cabinet(notifications, viewModel::refreshNotifications, introduce = true,
                     studentName = userProfile?.fullName.orEmpty(), studentGroup = userProfile?.group.orEmpty(),
                     studentId = userProfile?.personalNumber.orEmpty(),
                     history = history, unread = unread, showInbox = showInbox, onRead = {

@@ -52,24 +52,44 @@ fun Directory(store: Timetable, home: String, initial: Boolean, dismiss: () -> U
         catch (_: SessionExpired) { logout() }
         catch (_: Exception) { status = "Ошибка поиска. Повторить" }
     }
-    Detail("Выбор расписания", dismiss) {
-        Options(listOf("Группа", "Преподаватель"), if (teacher) "Преподаватель" else "Группа") {
-            teacher = it == "Преподаватель"
-        }
-        Field(query, if (teacher) "Фамилия преподавателя" else "Номер группы", { query = it }) { attempt++ }
-        if (home.isNotBlank()) TextButton(onClick = { choose(DirectoryItem(home, home)) }) {
-            Text("Моя группа · $home")
-        }
-        if (query.trim().length < 2) Note("Введите хотя бы два символа")
-        else if (status.startsWith("Ошибка")) TextButton(onClick = { attempt++ }) { Text(status) }
-        else Note(status)
-        if (choices.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-            items(choices) { option ->
-                Column(Modifier.fillMaxWidth().clickable { choose(option) }.padding(vertical = 12.dp)) {
-                    Title(option.title)
-                    Note(option.department)
+    androidx.compose.ui.window.Dialog(onDismissRequest = dismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 620.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Title("Выбор расписания", Modifier.weight(1f))
+                        CircleAction(Icons.Outlined.Close, "Закрыть", action = dismiss)
+                    }
+                    LensBar(listOf("Группа", "Преподаватель"), if (teacher) 1 else 0) {
+                        teacher = it == 1
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Field(query, if (teacher) "Фамилия преподавателя" else "Номер группы", { query = it }) { attempt++ }
+                    val results = rememberLazyListState()
+                    LaunchedEffect(query, teacher) { results.scrollToItem(0) }
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f), state = results,
+                        contentPadding = PaddingValues(vertical = 8.dp)) {
+                        if (home.isNotBlank()) item {
+                            TextButton(onClick = { choose(DirectoryItem(home, home)) }) {
+                                Text("Моя группа · $home")
+                            }
+                        }
+                        if (status.isNotBlank()) item {
+                            if (status.startsWith("Ошибка")) TextButton(onClick = { attempt++ }) { Text(status) }
+                            else Note(status)
+                        }
+                        items(choices) { option ->
+                            Column(Modifier.fillMaxWidth().clickable { choose(option) }.padding(vertical = 12.dp)) {
+                                Title(option.title)
+                                Note(option.department)
+                            }
+                            Divider(color = ink.copy(.08f))
+                        }
+                    }
                 }
-                Divider(color = ink.copy(.08f))
             }
         }
     }

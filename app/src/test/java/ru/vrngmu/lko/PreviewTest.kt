@@ -52,12 +52,36 @@ class PreviewTest {
     fun portrait() = exercise("portrait")
     @Test @Config(qualifiers = "w1180dp-h820dp-land-mdpi")
     fun landscape() = exercise("landscape")
-    @Test fun schedule() = exercise("")
+    @Test fun schedule() {
+        StudyPlan(ui.activity, "preview").placeControls(true)
+        exercise("")
+    }
+    @Test fun topLayout() = exercise("", upper = true)
+    @Test fun guide() {
+        val plan = StudyPlan(ui.activity, "preview")
+        ui.setContent { VrngmuLkoTheme { FirstRun(plan) {} } }
+        capture("intro")
+        ui.onNodeWithText("Далее").performClick()
+        capture("legend")
+    }
+    @Test fun signIn() {
+        ui.setContent { VrngmuLkoTheme {
+            LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), {}, {}, {}) { _,_,_,_ -> }
+        } }
+        capture("login")
+    }
+    @Test fun opening() {
+        ui.setContent { VrngmuLkoTheme {
+            LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Loading, {}, {}, {}) { _,_,_,_ -> }
+        } }
+        capture("opening")
+    }
+
     @Test @Config(qualifiers = "w800dp-h1100dp-port-mdpi")
     fun portraitProfile() = exercise("portrait", true)
     @Test @Config(qualifiers = "w1180dp-h820dp-land-mdpi")
     fun landscapeProfile() = exercise("landscape", true)
-    private fun exercise(tablet: String, profilePhoto: Boolean = false) {
+    private fun exercise(tablet: String, profilePhoto: Boolean = false, upper: Boolean = false) {
         val date = LocalDate.now(ZoneId.of("Europe/Moscow"))
         val month = YearMonth.from(date)
         val group = "Лечебное дело · 301"
@@ -154,6 +178,13 @@ class PreviewTest {
             }
         } }
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
+        if (upper) {
+            val top = ui.onNodeWithText("1д").fetchSemanticsNode().boundsInRoot.bottom
+            val lesson = ui.onNodeWithText("Патологическая анатомия").fetchSemanticsNode().boundsInRoot.top
+            org.junit.Assert.assertTrue(top < lesson)
+            capture("top")
+            return
+        }
         if (tablet.isNotEmpty()) {
             ui.onNodeWithContentDescription("Добавить дело").assertDoesNotExist()
             ui.onNodeWithText("30д").performClick()
@@ -288,3 +319,4 @@ class PreviewTest {
         ui.onNodeWithText("Дальше").assertDoesNotExist()
     }
 }
+
