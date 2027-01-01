@@ -9,7 +9,7 @@ import ru.vrngmu.lko.data.model.ScheduleEntry
 data class DirectoryItem(val id: String, val title: String, val department: String = "", val teacher: Boolean = false)
 data class JournalKey(val date: LocalDate, val subject: String)
 data class ResultMark(val values: List<String>, val daily: Boolean)
-data class ScoreDetail(val value: String, val topic: String, val start: String)
+data class ScoreDetail(val value: String, val topic: String, val start: String, val teacher: String = "")
 
 private fun JsonObject.text(name: String) = get(name)?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
 
@@ -76,9 +76,42 @@ internal fun portalNotices(html: String): List<String>? {
 
 internal fun ScheduleEntry.journalKey() = localDate()?.let { key(it, discipline) }
 
+// Only read instructor fields from the actual lesson or mark. A bare "fio" in
+// the enclosing record can identify the student instead.
+private fun teacherNames(value: JsonElement?): List<String> {
+    if (value == null || value.isJsonNull) return emptyList()
+    if (value.isJsonArray) return value.asJsonArray.flatMap { teacherNames(it) }
+    if (value.isJsonPrimitive) {
+        val name = value.asString.trim()
+        return listOfNotNull(name.takeIf { it.any(Char::isLetter) && it.none(Char::isDigit) && it != "null" })
+    }
+    val person = value.asJsonObject
+    val name = person.text("fio").ifBlank { person.text("full_name") }.ifBlank {
+        listOf("last_name", "first_name", "middle_name").map { person.text(it) }
+            .filter { it.isNotBlank() }.joinToString(" ")
+    }.ifBlank { person.text("name") }
+    if (name.isNotBlank()) return listOf(name)
+    return person.entrySet().filter { (key, child) ->
+        key.toIntOrNull() != null || child.isJsonObject || key == "user"
+    }.flatMap { teacherNames(it.value) }
+}
+
+private fun JsonObject.teacherLabel(): String {
+    for (field in listOf("teachers", "teacher", "teacher_fio", "teacherFio", "teacher_name",
+            "teacherName", "teacher_full_name", "lecturer", "employee_fio")) {
+        val names = teacherNames(get(field)).distinct()
+        if (names.isNotEmpty()) return names.joinToString(", ")
+    }
+    val employee = listOf("emp_last", "emp_first", "emp_middle")
+        .map { text(it) }.filter { it.isNotBlank() }.joinToString(" ")
+    if (employee.isNotBlank()) return employee
+    return listOf("teacher_last_name", "teacher_first_name", "teacher_middle_name")
+        .map { text(it) }.filter { it.isNotBlank() }.joinToString(" ")
+}
+
 internal fun scoreDetails(subject: JsonObject, date: LocalDate, details: JsonArray): List<ScoreDetail> {
     val topics = details.map { it.asJsonObject }.filter { it.text("start_date").take(10) == date.toString() }
-        .associateBy { it.text("id") }
+        .filter { it.text("id").isNotBlank() }.associateBy { it.text("id") }
     val events = subject.getAsJsonObject("items").getAsJsonArray(date.toString())
     return events.flatMap { event ->
         val item = event.asJsonObject
@@ -87,8 +120,13 @@ internal fun scoreDetails(subject: JsonObject, date: LocalDate, details: JsonArr
             val grade = mark.asJsonObject
             val value = grade.text("mark_value_standard").ifBlank { return@mapNotNull null }
             val info = topics[grade.text("id")] ?: topics[item.text("id")]
-            ScoreDetail(value, info?.text("subject").orEmpty(),
-                info?.text("start_date")?.drop(11)?.take(5).orEmpty())
+                ?: topics[grade.text("lesson_id")] ?: topics[item.text("lesson_id")]
+                ?: topics.values.singleOrNull()?.takeIf { events.size() == 1 }
+            val teacher = info?.teacherLabel().orEmpty().ifBlank { grade.teacherLabel() }
+                .ifBlank { item.teacherLabel() }
+            val start = info?.text("start_date").orEmpty().ifBlank { grade.text("start_date") }
+                .ifBlank { item.text("start_date") }
+            ScoreDetail(value, info?.text("subject").orEmpty(), start.drop(11).take(5), teacher)
         }
     }
 }

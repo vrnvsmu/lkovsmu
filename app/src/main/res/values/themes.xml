@@ -1,6 +1,6 @@
 <resources>
     <style name="LkoTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#EBF2F6</item>
-        <item name="android:colorAccent">#1256A1</item>
+        <item name="android:windowBackground">#F6F7F9</item>
+        <item name="android:colorAccent">#296B56</item>
     </style>
 </resources>

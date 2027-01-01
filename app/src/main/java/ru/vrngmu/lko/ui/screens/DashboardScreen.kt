@@ -24,7 +24,7 @@ import ru.vrngmu.lko.ui.theme.*
 @Composable
 fun Avatar(name: String, url: String, size: Dp = 46.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
-        .border(1.dp, Color.White.copy(.65f), CircleShape), contentAlignment = Alignment.Center) {
+        .border(1.dp, rule, CircleShape), contentAlignment = Alignment.Center) {
         Text(name.split(" ").take(2).joinToString("") { it.take(1) }.uppercase(),
             color = accent, fontWeight = FontWeight.Bold)
         if (url.isNotBlank()) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -34,7 +34,7 @@ fun Avatar(name: String, url: String, size: Dp = 46.dp) {
 @Composable
 fun DashboardScreen(
     userProfile: UserProfile?, news: List<NewsItem>, groupMates: List<GroupMate>,
-    onOpenGrades: () -> Unit, onOpenServices: () -> Unit,
+    onOpenServices: () -> Unit,
     onOpenOrders: () -> Unit, onProfile: () -> Unit, retry: (() -> Unit)? = null
 ) {
     var article by remember { mutableStateOf<NewsItem?>(null) }
@@ -42,32 +42,40 @@ fun DashboardScreen(
     var section by rememberSaveable { mutableStateOf("Новости") }
     var query by rememberSaveable { mutableStateOf("") }
     Box {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
+        PaneLists(rememberLazyListState(), pageInsets, gaps, leading = {
             item {
-                InfoRow(userProfile?.fullName.orEmpty(), userProfile?.group.orEmpty(), leading = {
-                    Avatar(userProfile?.fullName.orEmpty(), userProfile?.avatarUrl.orEmpty())
-                }, onClick = onProfile)
+                Glass(Modifier.fillMaxWidth(), onClick = onProfile) {
+                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = gaps) {
+                        val name = userProfile?.fullName.orEmpty().ifBlank { "Профиль" }
+                        Avatar(name, userProfile?.avatarUrl.orEmpty(), 54.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(name, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 25.sp, letterSpacing = (-.5).sp)
+                            Note(listOfNotNull(userProfile?.group?.takeIf { it.isNotBlank() },
+                                userProfile?.course?.takeIf { it > 0 }?.let { "$it курс" }).joinToString(" · "))
+                        }
+                        Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
+                    }
+                }
             }
             item {
-                Glass(Modifier.fillMaxWidth()) {
-                    Column {
-                        listOf(
-                            Triple("Зачётная книжка", Icons.Outlined.CheckCircle, onOpenGrades),
-                            Triple("Услуги", Icons.Outlined.Create, onOpenServices),
-                            Triple("Приказы", Icons.Outlined.List, onOpenOrders)
-                        ).forEachIndexed { index, (title, icon, click) ->
-                            if (index > 0) Divider(Modifier.padding(start = 54.dp), color = ink.copy(.07f))
-                            Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gaps) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = gaps) {
+                    listOf(Triple("Услуги", Icons.Outlined.Create, onOpenServices),
+                        Triple("Приказы", Icons.Outlined.List, onOpenOrders)).forEach { (title, icon, click) ->
+                        Glass(Modifier.weight(1f), onClick = click) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = gaps) {
                                 Icon(icon, null, tint = accent)
-                                Title(title, Modifier.weight(1f))
-                                Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
+                                Text(title, fontSize = 18.sp, fontWeight = FontWeight.Medium, lineHeight = 25.sp, letterSpacing = (-.4).sp)
                             }
                         }
                     }
                 }
             }
-            item { Options(listOf("Новости", "Моя группа"), section) { section = it } }
+        }) {
+            item {
+                val tabs = listOf("Новости", "Моя группа")
+                LensBar(tabs, tabs.indexOf(section)) { section = tabs[it] }
+            }
             if (retry != null) item { InfoRow("Не удалось загрузить новости и группу", "Повторить", onClick = retry) }
             else if (section == "Новости") {
                 if (news.isEmpty()) item { InfoRow("Новостей пока нет") }
@@ -76,7 +84,7 @@ fun DashboardScreen(
                         if (n.imageUrl.isBlank()) Orb(Icons.Outlined.Notifications)
                         else Box(contentAlignment = Alignment.Center) {
                             Orb(Icons.Outlined.Notifications)
-                            AsyncImage(n.imageUrl, null, Modifier.size(74.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                            AsyncImage(n.imageUrl, null, Modifier.size(74.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
                         }
                     }) { article = n }
                 }
@@ -93,7 +101,7 @@ fun DashboardScreen(
     article?.let { n ->
         Detail(n.title, { article = null }) {
             Note(n.date)
-            if (n.imageUrl.isNotBlank()) AsyncImage(n.imageUrl, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)))
+            if (n.imageUrl.isNotBlank()) AsyncImage(n.imageUrl, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)))
             Text(n.fullText)
         }
     }

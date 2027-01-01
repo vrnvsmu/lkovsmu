@@ -7,6 +7,54 @@ import ru.vrngmu.lko.data.parser.*
 
 data class PageKey(val teacher: Boolean, val id: String, val month: YearMonth)
 
+internal data class JournalDay(val key: JournalKey, val title: String, val values: List<String>,
+                               val teachers: List<String> = emptyList(),
+                               val rating: String = "",
+                               val starts: List<String> = emptyList()) {
+    // In journal/get two topics from one class can have *different* record IDs.
+    // The detail response supplies the actual start times for this discipline/date.
+    fun groups(): List<List<Int>> = values.indices.groupBy {
+        starts.getOrNull(it).orEmpty().takeUnless { start -> start == "00:00" }.orEmpty()
+    }.values.toList()
+
+    fun groupFor(index: Int) = groups().first { index in it }
+}
+
+internal data class GradeLesson(val score: ScoreDetail, val lesson: ScheduleEntry?,
+                                val dayScores: List<ScoreDetail> = emptyList())
+
+internal fun selectGrade(day: JournalDay, index: Int, scores: List<ScoreDetail>,
+                         entries: List<ScheduleEntry>): GradeLesson {
+    // The order of marks is the journal's event order, even for equal scores.
+    // Never choose a different occurrence by matching its numerical value alone.
+    val score = if (scores.map { it.value } == day.values) scores[index]
+        else ScoreDetail(day.values[index], "", "")
+    val lessons = entries.filter { it.journalKey() == day.key }
+    val start = score.start.takeUnless { it.isBlank() || it == "00:00" }
+    val row = if (start == null) lessons.singleOrNull()
+        else lessons.singleOrNull { it.time.substringBefore(" - ").trim().padStart(5, '0') == start }
+    return GradeLesson(score, row, scores.takeIf { it.map { s -> s.value } == day.values }.orEmpty())
+}
+
+internal fun journalDays(period: YearMonth, rows: Map<JournalKey, List<String>>,
+                         subjects: Map<JournalKey, com.google.gson.JsonObject>): List<JournalDay> =
+    rows.mapNotNull { (key, marks) ->
+        if (YearMonth.from(key.date) != period) return@mapNotNull null
+        val values = marks.flatMap { it.split(", ") }.filter { it.isNotBlank() }
+        if (values.isEmpty()) return@mapNotNull null
+        val name = subjects[key]?.get("title")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+        val source = subjects[key]
+        val records = if (source == null) emptyList() else
+            scoreDetails(source, key.date, com.google.gson.JsonArray())
+                .takeIf { list -> list.map { it.value } == values }.orEmpty()
+        // The portal's subject rating is independent of its average mark. Keep real zeros.
+        val rating = source?.get("rating")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
+            ?.replace(',', '.')?.toBigDecimalOrNull()?.takeIf { it.signum() >= 0 && it <= 100.toBigDecimal() }
+            ?.stripTrailingZeros()?.toPlainString()?.replace('.', ',').orEmpty()
+        JournalDay(key, name.ifBlank { key.subject.replaceFirstChar { it.uppercase() }.ifBlank { "Без названия" } },
+            values, records.map { it.teacher }, rating, records.map { it.start })
+    }
+
 class Timetable(private val client: LkoNetworkClient, private val scope: CoroutineScope? = null) {
     private val states = mutableMapOf<PageKey, LivewireComponentState>()
     private val warming = mutableMapOf<PageKey, Deferred<List<ScheduleEntry>?>>()
@@ -39,6 +87,12 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
 
     // All mutable state belongs to this login and is accessed on the main dispatcher.
     private val cache = linkedMapOf<PageKey, List<ScheduleEntry>>()
+    // Let a week crossing a month boundary show counts as soon as prefetch completes.
+    // Peeking does not navigate the active Livewire component or initiate another request.
+    private val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    internal val cacheRevision: kotlinx.coroutines.flow.StateFlow<Long> = changes
+    internal fun cached(target: DirectoryItem, period: YearMonth): List<ScheduleEntry> =
+        cache[PageKey(target.teacher, target.id, period)].orEmpty()
     private val searchStates = mutableMapOf<Boolean, LivewireComponentState>()
     private var prepared: LivewireComponentState? = null
     private var current: LivewireComponentState? = null
@@ -137,18 +191,41 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
             cache.remove(oldest)
             states.remove(oldest)
         }
+        changes.value++
         return entries
     }
 
     private val subjects = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
     private val topics = mutableMapOf<JournalKey, List<ScoreDetail>>()
 
-    suspend fun details(row: ScheduleEntry): List<ScoreDetail> {
-        val key = row.journalKey() ?: return emptyList()
+    suspend fun details(row: ScheduleEntry): List<ScoreDetail> =
+        row.journalKey()?.let { detailsFor(it) }.orEmpty()
+
+    internal suspend fun gradeLesson(day: JournalDay, index: Int, group: String): GradeLesson {
+        val scores = detailsFor(day.key)
+        val rows = cache[PageKey(false, group, YearMonth.from(day.key.date))].orEmpty()
+        val selected = selectGrade(day, index, scores, rows)
+        // Keep the original grades if the portal changed its order during loading.
+        return if (selected.dayScores.isNotEmpty()) selected else selected.copy(
+            dayScores = day.values.map { ScoreDetail(it, "", "") })
+    }
+
+    // Only keep the last opened historical month in full, separate from the schedule's cache.
+    private var archive = emptyMap<JournalKey, com.google.gson.JsonObject>()
+
+    private suspend fun detailsFor(key: JournalKey): List<ScoreDetail> {
         topics[key]?.let { return it }
-        val subject = subjects[key] ?: return emptyList()
+        val period = YearMonth.from(key.date)
+        val subject = subjects[key] ?: archive[key] ?: withContext(Dispatchers.IO) {
+            val names = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
+            journalRows(client.journal(period), names)
+            names.filterKeys { YearMonth.from(it.date) == period }
+        }.also { archive = it }[key] ?: return emptyList()
         val result = scoreDetails(subject, key.date, client.lessonDetails(subject, key.date))
-        if (subjects[key] === subject) topics[key] = result
+        if (result.any { it.topic.isNotBlank() } && (subjects[key] === subject || archive[key] === subject)) {
+            if (topics.size >= 256) topics.remove(topics.keys.first())
+            topics[key] = result
+        }
         return result
     }
 
@@ -158,6 +235,58 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
     }
 
     private val journals = linkedMapOf<YearMonth, Pair<Long, Map<JournalKey, List<String>>>>()
+
+    // Retain just the marks for previous years. Fetching history must not evict the
+    // full journal entries used by the schedule to resolve individual lesson topics.
+    private val history = linkedMapOf<YearMonth, Pair<Long, List<JournalDay>>>()
+
+    private fun saveHistory(period: YearMonth, days: List<JournalDay>): List<JournalDay> {
+        history.remove(period)
+        history[period] = System.nanoTime() to days
+        if (history.size > 120) history.remove(history.keys.first())
+        return days
+    }
+
+    internal suspend fun gradeMonth(period: YearMonth, refresh: Boolean): List<JournalDay> {
+        if (!refresh) {
+            val now = System.nanoTime()
+            val active = journals[period]
+            val saved = history[period]
+            if (active != null && (saved == null || active.first > saved.first) && now - active.first < 60_000_000_000L) {
+                val known = journalDays(period, active.second, subjects)
+                if (known.isNotEmpty()) return saveHistory(period, known)
+            }
+            val recent = period >= YearMonth.now(java.time.ZoneId.of("Europe/Moscow")).minusMonths(1)
+            val lifetime = when {
+                saved?.second?.isEmpty() == true -> 15_000_000_000L
+                recent -> 60_000_000_000L
+                else -> 3_600_000_000_000L
+            }
+            if (saved != null && now - saved.first < lifetime) return saved.second
+        }
+        suspend fun fetchMonth() = withContext(Dispatchers.IO) {
+            val names = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
+            val rows = journalRows(client.journal(period), names)
+            // Calendar spillover is normal. An entirely unrelated response is not.
+            if (rows.isNotEmpty() && rows.keys.none {
+                    it.date >= period.atDay(1).minusDays(6) && it.date <= period.atEndOfMonth().plusDays(6)
+                }) throw java.io.IOException("Журнал вернул другой месяц")
+            journalDays(period, rows, names)
+        }
+        val first = fetchMonth()
+        // The portal occasionally gives a successful but empty response after a switch.
+        // Confirm this once before replacing marks or caching an empty month.
+        val days = if (first.isEmpty()) {
+            delay(180)
+            fetchMonth()
+        } else first
+        currentCoroutineContext().ensureActive()
+        // Do not reuse stale lesson identifiers after an update in the journal.
+        clearMonth(period)
+        journals.remove(period)
+        if (archive.keys.any { YearMonth.from(it.date) == period }) archive = emptyMap()
+        return saveHistory(period, days)
+    }
 
     suspend fun marks(period: YearMonth, refresh: Boolean): Map<JournalKey, List<String>> {
         val cached = journals[period]

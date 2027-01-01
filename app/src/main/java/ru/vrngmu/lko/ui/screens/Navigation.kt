@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -25,64 +26,90 @@ import ru.vrngmu.lko.ui.theme.*
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.selection.selectableGroup
 
 internal val LocalTodayRequests = compositionLocalOf<kotlinx.coroutines.flow.Flow<Unit>> {
     kotlinx.coroutines.flow.emptyFlow()
 }
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
             history: List<String> = emptyList(), unread: Boolean = false,
             showInbox: Boolean = false, onRead: () -> Unit = {},
+            studentName: String = "", studentGroup: String = "", studentId: String = "",
             content: @Composable (String, (String) -> Unit) -> Unit) {
     var route by rememberSaveable { mutableStateOf("schedule") }
     val today = remember { kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val pages = rememberSaveableStateHolder()
     val open: (String) -> Unit = remember { { page -> route = page } }
     BackHandler(enabled = route != "schedule") {
-        open(if (route == "dashboard") "schedule" else "dashboard")
+        open(if (route == "dashboard" || route == "progress") "schedule" else "dashboard")
     }
     var inbox by remember { mutableStateOf(false) }
     LaunchedEffect(showInbox) {
         if (showInbox) { inbox = true; onRead() }
     }
-    val schedule = route == "schedule"
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.widthIn(max = 820.dp).fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            if (!schedule && route != "dashboard") {
-                IconButton(onClick = { open("dashboard") }) { Icon(Icons.Outlined.ArrowBack, "В кабинет") }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(if (schedule) "Расписание" else "Личный кабинет", fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
-            }
-            if (schedule || route == "dashboard") {
-                ThemeMenu()
-                Spacer(Modifier.width(8.dp))
-            }
-            Glass(Modifier.size(46.dp), onClick = { inbox = true; onRead(); refresh() }) {
-                Box(Modifier.align(Alignment.Center)) {
-                    Icon(Icons.Outlined.Notifications, "Уведомления")
-                    if (unread || !notifications.isNullOrEmpty()) Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(accent, CircleShape))
+    val context = LocalContext.current
+    val plan = remember(studentId, studentName) {
+        StudyPlan(context, studentId.ifBlank { studentName + "|" + studentGroup })
+    }
+    val bell = InboxAction(unread || !notifications.isNullOrEmpty()) { inbox = true; onRead(); refresh() }
+    val labels = listOf("Расписание", "Успеваемость", "Личный кабинет")
+    val routes = listOf("schedule", "progress", "dashboard")
+    val index = routes.indexOf(route).takeIf { it >= 0 } ?: 2
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 1240.dp).fillMaxSize()) {
+            // Header and body travel together. The dock stays mounted at a fixed height.
+            AnimatedContent(route, Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter, transitionSpec = {
+                val direction = if (routes.indexOf(targetState) > routes.indexOf(initialState)) 1 else -1
+                val enter = fadeIn(tween(190, 50)) + slideInHorizontally(tween(280)) { direction * it / 9 }
+                val exit = fadeOut(tween(145)) + slideOutHorizontally(tween(210)) { -direction * it / 12 }
+                (enter togetherWith exit).using(null)
+            }, label = "page") { page ->
+                Column(Modifier.widthIn(max = if (page in routes) 1240.dp else 780.dp).fillMaxSize()) {
+                    val pageIndex = routes.indexOf(page).takeIf { it >= 0 } ?: 2
+                    if (page != "schedule") {
+                        val root = page in routes
+                        Row(Modifier.fillMaxWidth().padding(start = if (root) 18.dp else 12.dp, end = 12.dp,
+                            top = 9.dp, bottom = 5.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (!root) CircleAction(Icons.Outlined.ArrowBack, "В кабинет") { open("dashboard") }
+                            Text(labels[pageIndex], Modifier.weight(1f).padding(end = 4.dp),
+                                fontSize = if (root) 26.sp else 20.sp, lineHeight = 30.sp,
+                                letterSpacing = (-.8).sp, fontWeight = FontWeight.Bold)
+                            ThemeMenu()
+                            Spacer(Modifier.width(5.dp))
+                            BellButton(bell)
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        pages.SaveableStateProvider(page) {
+                            CompositionLocalProvider(LocalTodayRequests provides today, LocalStudyPlan provides plan,
+                                LocalInbox provides bell) { content(page, open) }
+                        }
+                    }
                 }
             }
-        }
-        Crossfade(route, Modifier.weight(1f).widthIn(max = 820.dp).fillMaxWidth(),
-            animationSpec = tween(210), label = "page") { page ->
-            pages.SaveableStateProvider(page) {
-                CompositionLocalProvider(LocalTodayRequests provides today) { content(page, open) }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center) {
+                val selectTab: (Int) -> Unit = {
+                    if (route == "schedule" && it == 0) today.tryEmit(Unit) else open(routes[it])
+                }
+                if (maxWidth >= 560.dp) {
+                    LensBar(labels, index, Modifier.widthIn(max = 620.dp).fillMaxWidth(), selectTab)
+                } else BottomTabs(labels, index, selectTab)
             }
         }
-        LensBar(listOf("Расписание", "Личный кабинет"), if (schedule) 0 else 1,
-            Modifier.padding(horizontal = 16.dp, vertical = 9.dp).widthIn(max = 440.dp),
-            listOf(Icons.Outlined.DateRange, Icons.Outlined.Person)) {
-            if (schedule && it == 0) today.tryEmit(Unit)
-            else open(if (it == 0) "schedule" else "dashboard")
+        plan.draft?.let { task ->
+            TaskEditor(task, plan, onClose = { plan.draft = null }) { saved ->
+                plan.jump = saved.day
+                plan.draft = null
+                open("schedule")
+            }
         }
     }
     if (inbox) Detail("Уведомления", { inbox = false }) {
@@ -100,26 +127,115 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     }
 }
 
+internal class InboxAction(val unread: Boolean, val open: () -> Unit)
+internal val LocalInbox = compositionLocalOf { InboxAction(false) {} }
+
+@Composable
+internal fun CircleAction(icon: ImageVector, label: String, on: Boolean = false, action: () -> Unit) {
+    Box(Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button, onClick = action),
+        contentAlignment = Alignment.Center) {
+        val fill by animateColorAsState(if (on) actionInk else panel, tween(180), label = "button")
+        val color by animateColorAsState(if (on) inverseInk else ink, tween(180), label = "buttonIcon")
+        Box(Modifier.size(40.dp).background(fill, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, label, Modifier.size(21.dp), tint = color)
+        }
+    }
+}
+
+@Composable
+internal fun BellButton(bell: InboxAction = LocalInbox.current) {
+    Box {
+        CircleAction(Icons.Outlined.Notifications, "Уведомления", action = bell.open)
+        if (bell.unread) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp)
+            .background(accent, CircleShape).border(1.dp, panel, CircleShape))
+    }
+}
+
+@Composable
+private fun BottomTabs(labels: List<String>, index: Int, select: (Int) -> Unit) {
+    val icons = listOf(Icons.Outlined.DateRange, Icons.Outlined.Star, Icons.Outlined.Person)
+    val choose by rememberUpdatedState(select)
+    val current by rememberUpdatedState(index)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val position by animateFloatAsState(drag ?: index.toFloat(),
+        spring(.89f, if (drag == null) 380f else 1550f, .001f), label = "dockPosition")
+    BoxWithConstraints(Modifier.widthIn(max = 262.dp).fillMaxWidth()
+        .shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(.13f), spotColor = Color.Black.copy(.12f))
+        .background(panel, CircleShape).padding(4.dp).selectableGroup()) {
+        val cell = minOf(48.dp, maxWidth / 5)
+        val extra = maxWidth - cell * labels.size
+        val pill = cell + extra
+        val labelSize = if (pill < 140.dp) 12.sp else 14.sp
+        // Map a drag against the positions at touch down. Animated labels must never
+        // move the hit boundaries under a stationary finger.
+        Box(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).pointerInput(cell, extra) {
+            var anchor = 0
+            fun track(x: Float) {
+                val w = cell.toPx()
+                val remaining = extra.toPx()
+                fun center(i: Int) = w * (i + .5f) + when {
+                    i < anchor -> 0f
+                    i == anchor -> remaining / 2
+                    else -> remaining
+                }
+                drag = when {
+                    x <= center(0) -> 0f
+                    x >= center(2) -> 2f
+                    x < center(1) -> (x - center(0)) / (center(1) - center(0))
+                    else -> 1f + (x - center(1)) / (center(2) - center(1))
+                }
+            }
+            detectHorizontalDragGestures(
+                onDragStart = { anchor = current; track(it.x) },
+                onDragCancel = { drag = null },
+                onDragEnd = {
+                    val choice = drag?.let { (it + .5f).toInt() }
+                    drag = null
+                    if (choice != null && choice != current) choose(choice)
+                }
+            ) { change, _ -> change.consume(); track(change.position.x) }
+        }) {
+            val x = position.coerceIn(0f, labels.lastIndex.toFloat())
+            Box(Modifier.width(pill).fillMaxHeight().graphicsLayer { translationX = cell.toPx() * x }
+                .background(tile, CircleShape))
+            Row(Modifier.fillMaxSize()) {
+                labels.forEachIndexed { i, label ->
+                    val fraction = (1f - kotlin.math.abs(x - i)).coerceAtLeast(0f)
+                    val selected = index == i
+                    Row(Modifier.width(cell + extra * fraction).fillMaxHeight().clip(CircleShape)
+                        .selectable(selected, role = Role.Tab) { choose(i) }
+                        .semantics { text = AnnotatedString(label) },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Icon(icons[i], null, Modifier.size(20.dp), tint = lerp(muted, ink, fraction))
+                        Box(Modifier.widthIn(max = (pill - 31.dp) * fraction).clipToBounds()
+                            .graphicsLayer { alpha = fraction * fraction }) {
+                            Text(label, Modifier.clearAndSetSemantics {}.padding(start = 6.dp)
+                                .wrapContentWidth(Alignment.Start, unbounded = true),
+                                fontWeight = FontWeight.SemiBold, fontSize = labelSize, lineHeight = 17.sp,
+                                maxLines = 1, letterSpacing = (-.25).sp, color = ink)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modifier,
-                     icons: List<ImageVector> = emptyList(), open: (Int) -> Unit) {
+                     open: (Int) -> Unit) {
     val count = labels.size
-    val dock = icons.isNotEmpty()
     val sources = remember(count) { List(count) { MutableInteractionSource() } }
     val presses = sources.map { it.collectIsPressedAsState().value }
-    val dim = night
-    val blue = accent
-    val surface = if (dim) Color(0xFF282D35) else Color.White
+    val fill = selectionBrush
+    val shape = CircleShape
     val navigate by rememberUpdatedState(open)
     val activeIndex by rememberUpdatedState(index)
     var drag by remember { mutableStateOf<Float?>(null) }
     val position by animateFloatAsState(drag ?: index.toFloat(), spring(.78f, if (drag == null) 380f else 1600f), label = "lens")
-    val tail by animateFloatAsState(drag ?: index.toFloat(), spring(.83f, 175f), label = "trailing edge")
-    val lift by animateFloatAsState(if (drag == null && !presses.any { it }) 0f else 1f, spring(.65f, 450f), label = "lift")
-    Box(modifier.fillMaxWidth()
-        .shadow(if (dock) 7.dp else 0.dp, CircleShape, spotColor = ink.copy(.15f)).clip(CircleShape)
-        .background(Brush.linearGradient(listOf(surface.copy(.68f), surface.copy(.28f), surface.copy(.60f))))
-        .border(1.dp, Color.White.copy(if (dim) .17f else .85f), CircleShape)
+    val track = Modifier.clip(shape).background(panel).padding(4.dp)
+    Box(modifier.fillMaxWidth().then(track)
         .pointerInput(count) {
             detectHorizontalDragGestures(
                 onDragStart = { drag = (it.x * count / size.width - .5f).coerceIn(0f, count - 1f) },
@@ -132,41 +248,49 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
                 change.consume()
                 drag = (change.position.x * count / size.width - .5f).coerceIn(0f, count - 1f)
             }
-        }.padding(5.dp)) {
-        Canvas(Modifier.matchParentSize()) {
-            val w = size.width / count
-            val h = size.height
-            val stretch = kotlin.math.abs(position - tail).coerceAtMost(.35f)
-            val left = w * minOf(position, tail) - 3.dp.toPx() * lift
-            val right = w * (1 + maxOf(position, tail)) + 3.dp.toPx() * lift
-            val inset = h * (.16f * stretch - .04f * lift)
-            val origin = Offset(left, inset)
-            val extent = Size(right-left, h-2*inset)
-            val round = CornerRadius(extent.height/2)
-            val end = Offset(right, h)
-            drawRoundRect(Brush.linearGradient(listOf(blue.copy(.28f), surface.copy(.67f), blue.copy(.26f)),
-                origin, end), origin, extent, round)
-            val shine = Offset(left + w * (.2f + .52f * position / (count-1)), 0f)
-            drawRoundRect(Brush.radialGradient(listOf(Color.White.copy(if (dim) .17f else .65f), Color.Transparent),
-                shine, w * .5f), origin, extent, round)
-            drawRoundRect(Brush.linearGradient(listOf(Color.White.copy(.88f), blue.copy(.19f), Color.White.copy(.58f)),
-                origin, end), origin, extent, round, style = Stroke(1.dp.toPx()))
+        }) {
+        Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position / count }
+            .wrapContentWidth(Alignment.Start)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(1f / count).clip(shape).background(fill))
         }
         Row(Modifier.fillMaxWidth()) {
             labels.forEachIndexed { i, label ->
-                val color by animateColorAsState(if (index == i) blue else muted, label = "tab")
+                val active = (drag?.let { (it + .5f).toInt() } ?: index) == i
+                val color by animateColorAsState(if (active) inverseInk else ink, label = "tab")
                 val scale by animateFloatAsState(if (presses[i]) .91f else 1f,
                     spring(.57f, 520f), label = "touch")
                 Column(Modifier.weight(1f)
                     .selectable(index == i, sources[i], indication = null, role = Role.Tab) { open(i) }
-                    .heightIn(min = if (dock) 56.dp else 44.dp)
+                    .heightIn(min = 41.dp).padding(horizontal = 4.dp)
                     .graphicsLayer { scaleX = scale; scaleY = scale },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    if (dock) Icon(icons[i], null, Modifier.size(23.dp), tint = color)
-                    Text(label, fontWeight = FontWeight.SemiBold, color = color,
-                        style = if (dock) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+                    Text(label, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, color = color,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge)
                 }
             }
+        }
+    }
+}
+
+
+// Keep the calendar and profile controls reachable while scrolling the right pane.
+@Composable
+internal fun PaneLists(state: LazyListState, padding: PaddingValues, spacing: Arrangement.Vertical,
+                       leading: LazyListScope.() -> Unit, body: LazyListScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val split = maxWidth >= 740.dp && maxHeight >= 330.dp
+        if (split) {
+            val leftWidth = (maxWidth * .42f).coerceIn(370.dp, 484.dp)
+            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                LazyColumn(Modifier.width(leftWidth).fillMaxHeight(),
+                    contentPadding = padding, verticalArrangement = spacing, content = leading)
+                LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(top = 14.dp), state = state,
+                    contentPadding = padding, verticalArrangement = spacing, content = body)
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = padding,
+                verticalArrangement = spacing) { leading(); body() }
         }
     }
 }

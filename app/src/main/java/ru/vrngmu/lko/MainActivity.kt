@@ -100,12 +100,14 @@ class MainActivity : ComponentActivity() {
                 val sections by viewModel.sectionStates.collectAsState()
                 val dashboardFailed by viewModel.dashboardFailed.collectAsState()
                 Cabinet(notifications, viewModel::refreshNotifications,
+                    studentName = userProfile?.fullName.orEmpty(), studentGroup = userProfile?.group.orEmpty(),
+                    studentId = userProfile?.personalNumber.orEmpty(),
                     history = history, unread = unread, showInbox = showInbox, onRead = {
                         viewModel.openInbox.value = false
                         viewModel.markRead()
                     }) { route, open ->
                     val state = sections[route]
-                    if (route in listOf("grades", "orders", "services")) {
+                    if (route in listOf("orders", "services")) {
                         LaunchedEffect(route) { viewModel.loadSection(route) }
                     }
                     val retry = { viewModel.loadSection(route, true) }
@@ -117,14 +119,21 @@ class MainActivity : ComponentActivity() {
                                 groupMates = groupMates,
                                 onProfile = { open("profile") },
                                 retry = if (dashboardFailed) viewModel::refreshDashboard else null,
-                                onOpenGrades = { open("grades") },
                                 onOpenServices = { open("services") },
                                 onOpenOrders = { open("orders") }
                             )
                         }
 
-                        "grades" -> {
-                            SectionContent(state, "Зачётная книжка", retry) { GradesScreen(semesterGrades) }
+                        "progress" -> {
+                            ProgressScreen(userProfile?.course ?: 0, viewModel.timetable::gradeMonth,
+                                loadLesson = { day, index ->
+                                    viewModel.timetable.gradeLesson(day, index, userProfile?.group.orEmpty())
+                                }) {
+                                LaunchedEffect(Unit) { viewModel.loadSection("grades") }
+                                SectionContent(sections["grades"], "Зачётная книжка", { viewModel.loadSection("grades", true) }) {
+                                    GradesScreen(semesterGrades, showAll = true) { viewModel.loadSection("grades", true) }
+                                }
+                            }
                         }
 
                         "schedule" -> {

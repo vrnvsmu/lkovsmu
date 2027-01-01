@@ -6,7 +6,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,9 +15,9 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
@@ -27,55 +27,67 @@ import kotlin.math.*
 @Composable
 internal fun SlideTrack(
     count: Int, index: Int, modifier: Modifier, compact: Boolean = false,
-    select: (Int) -> Unit, cell: @Composable (Int, Boolean) -> Unit
+    select: (Int) -> Unit, valid: IntRange = 0 until count, cell: @Composable (Int, Boolean) -> Unit
 ) {
-    val commit by rememberUpdatedState(select)
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    // Taps and compact switches tick on commit. Dates tick as the finger crosses cells.
+    val pickDate by rememberUpdatedState(select)
+    val commit by rememberUpdatedState<(Int) -> Unit>({ picked ->
+        if (picked in valid) {
+            if (picked != index) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            select(picked)
+        }
+    })
     var drag by remember { mutableStateOf<Float?>(null) }
+    val currentIndex by rememberUpdatedState(index)
     val thumb = remember { Animatable(index.coerceAtLeast(0).toFloat()) }
     val preview by remember(index) { derivedStateOf { drag?.roundToInt() ?: index } }
-    val currentPreview by rememberUpdatedState(preview)
-    val pressed = drag != null
-    val scale = animateFloatAsState(if (pressed) 1.09f else 1f, spring(.74f, 600f), label = "lift")
     LaunchedEffect(index, drag) {
+        if (!compact) return@LaunchedEffect
         val x = drag
         if (x != null) thumb.snapTo(x)
         else if (index >= 0) thumb.animateTo(index.toFloat(), spring(.82f, 520f, .001f))
     }
-    val blue = accent
-    val surface = MaterialTheme.colorScheme.surface
-    val dim = night
-    Box(modifier.selectableGroup().pointerInput(count) {
+    val fill = selectionBrush
+    val shape = RoundedCornerShape(50)
+    Box(modifier.selectableGroup().pointerInput(count, valid) {
+        var lastDay = -1
         fun track(x: Float) {
             val next = (x * count / size.width - .5f).coerceIn(0f, count - 1f)
-            if (next.roundToInt() != currentPreview) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val day = next.roundToInt()
+            if (!compact && day in valid && day != lastDay) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                lastDay = day
+            }
             drag = next
         }
         detectHorizontalDragGestures(
-            onDragStart = { track(it.x) },
+            onDragStart = { lastDay = currentIndex; track(it.x) },
             onDragCancel = { drag = null },
             onDragEnd = {
-                val picked = drag?.roundToInt()
+                val picked = drag?.roundToInt()?.takeIf { it in valid }
                 drag = null
-                if (picked != null) commit(picked)
+                if (picked != null) {
+                    if (!compact) pickDate(picked) else if (picked != currentIndex) commit(picked)
+                }
             }
         ) { change, _ -> change.consume(); track(change.position.x) }
     }) {
-        Canvas(Modifier.matchParentSize()) {
-            if (index < 0 && !pressed) return@Canvas
-            val step = size.width / count
-            val radius = minOf(step - 3.dp.toPx(), size.height - 8.dp.toPx()) * .5f * scale.value
-            val center = Offset(((drag ?: thumb.value) + .5f) * step, size.height / 2)
-            val color = if (compact) surface else androidx.compose.ui.graphics.lerp(surface, blue, if (dim) .22f else .20f)
-            drawCircle(Color.Black.copy(.11f), radius, center + Offset(0f, 1.5.dp.toPx()))
-            drawCircle(color, radius, center)
-            drawCircle(Brush.linearGradient(listOf(Color.White.copy(if (dim) .18f else .26f),
-                Color.Transparent), center - Offset(0f, radius), center), radius, center)
-            drawCircle(Color.White.copy(if (dim) .24f else .52f), radius, center, style = Stroke(1.dp.toPx()))
+        if (compact) {
+            Box(Modifier.matchParentSize().graphicsLayer {
+                translationX = (drag ?: thumb.value) * size.width / count
+            }.wrapContentWidth(Alignment.Start)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(1f / count).padding(vertical = 8.dp)
+                    .clip(shape).background(fill))
+            }
         }
         Row(Modifier.fillMaxWidth()) {
             repeat(count) { i ->
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                if (i !in valid) {
+                    Spacer(Modifier.weight(1f))
+                    return@repeat
+                }
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(if (compact) shape else RoundedCornerShape(10.dp))
                     .selectable(preview == i, role = Role.RadioButton) { commit(i) },
                     contentAlignment = Alignment.Center) { cell(i, preview == i) }
             }
@@ -87,15 +99,14 @@ internal fun SlideTrack(
 internal fun ThemeSwitch(mode: String, select: (String) -> Unit) {
     val keys = listOf("light", "dark")
     val names = listOf("Светлая", "Тёмная")
-    Box(Modifier.width(78.dp).height(48.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxWidth().height(38.dp).clip(CircleShape)
-            .background(ink.copy(.075f)).border(1.dp, Color.White.copy(.34f), CircleShape))
+    Box(Modifier.width(72.dp).height(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(32.dp).background(panel, RoundedCornerShape(50)))
         SlideTrack(2, if (night) 1 else 0, Modifier.fillMaxSize()
             .semantics {
                 contentDescription = "Тема"
                 stateDescription = if (mode == "system") "Как в системе" else names[keys.indexOf(mode)]
             }, true, { select(if (mode == keys[it]) "system" else keys[it]) }) { i, selected ->
-            val tint = if (selected) accent else muted
+            val tint = if (selected) inverseInk else muted
             Canvas(Modifier.size(18.dp).semantics { contentDescription = names[i] }) {
                 val w = size.width
                 val stroke = w * .09f

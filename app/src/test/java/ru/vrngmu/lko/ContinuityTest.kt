@@ -113,4 +113,42 @@ class ContinuityTest {
         assertTrue(sync("5").isEmpty())
         assertEquals(1, recordChanges(state, "2026-03", listOf(GradeLine("new", "Физика", "5"))).size)
     }
+
+    @Test fun journalPreservesMultipleMarksWithoutPullingInSpilloverOrEmptyDays() {
+        val raw = """{"lessons":{"17":{"title":"Патологическая анатомия","items":{
+            "2026-10-31":[{"marks":[{"mark_value_standard":"3"}]}],
+            "2026-11-02":[{"marks":[{"mark_value_standard":"5"},{"mark_value_standard":"4"}]},
+                          {"marks":[{"mark_value_standard":"5"}]}],
+            "2026-11-04":[{"marks":[]}]}}}}"""
+        val names = mutableMapOf<ru.vrngmu.lko.data.parser.JournalKey, JsonObject>()
+        val rows = journalRows(raw, names)
+        val day = journalDays(YearMonth.of(2026, 11), rows, names).single()
+        assertEquals("Патологическая анатомия", day.title)
+        assertEquals(listOf("5", "4", "5"), day.values)
+        assertEquals(2, day.key.date.dayOfMonth)
+    }
+
+    @Test fun schoolYearStartsInSeptemberAndHistoryNeverIncludesFutureMonths() {
+        val now = YearMonth.of(2027, 1)
+        val periods = ru.vrngmu.lko.ui.screens.journalPeriods(now, 2025, 2026)
+        assertEquals(now, periods.first())
+        assertEquals(YearMonth.of(2025, 9), periods.last())
+        assertEquals(17, periods.distinct().size)
+        assertEquals(YearMonth.of(2026, 8), ru.vrngmu.lko.ui.screens.journalPeriods(now, 2025, 2025).first())
+    }
+
+    @Test fun teachersKeepEveryNameAcrossPortalFormats() {
+        val raw = """[
+          {"discipline":"А","teachers":{"fio":"Лебедева Анна Андреевна"}},
+          {"discipline":"Б","teachers":[{"last_name":"Иванова-Воскресенская","first_name":"Екатерина",
+                "middle_name":"Александровна","department":"Кафедра"}, "Петров П. П."]},
+          {"discipline":"В","teachers":{"1":{"fio":"Смирнова К. А."},"2":"Петров П. П."}},
+          {"discipline":"Г","teachers":"Петров П. П."}
+        ]"""
+        val entries = ru.vrngmu.lko.data.parser.LkoParser.parseScheduleEvents(com.google.gson.JsonParser.parseString(raw))
+        assertEquals(listOf("Лебедева Анна Андреевна",
+            "Иванова-Воскресенская Екатерина Александровна, Петров П. П.",
+            "Смирнова К. А., Петров П. П.", "Петров П. П."), entries.map { it.teacher })
+        assertEquals("Кафедра", entries[1].department)
+    }
 }
