@@ -161,12 +161,14 @@ class PreviewTest {
             ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
             ui.mainClock.advanceTimeBy(800)
             ui.onNodeWithText("Журнал").assertIsDisplayed()
-            capture(tablet+"Journal")
             ui.mainClock.advanceTimeBy(100)
             ui.onAllNodesWithText("Личный кабинет").onFirst().performClick()
             ui.mainClock.advanceTimeBy(800)
             ui.onNodeWithText("Услуги").assertIsDisplayed()
             capture(tablet+"Profile")
+            ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
+            ui.onNodeWithText("Журнал").assertIsDisplayed()
+            capture(tablet+"Journal")
             return
         }
         capture("day")
