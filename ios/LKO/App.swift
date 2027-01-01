@@ -120,11 +120,11 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--preview") {
                 Task {
-                    let field = try? await formToken("<form><input value='test' name='_token'><input name=password></form>")
-                    let meta = try? await formToken("<meta content='backup' name='csrf-token'>")
-                    let empty = try? await formToken("<html></html>")
+                    let field = formToken("<form><input value='test' name='_token'><input name=password></form>")
+                    let meta = formToken("<meta content='backup' name='csrf-token'>")
+                    let empty = formToken("<html></html>")
                     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                    let summary = "Fixtures: field=\(field ?? "nil"), meta=\(meta ?? "nil"), empty=\(empty ?? "nil")"
+                    let summary = "Fixtures: field=\(field), meta=\(meta), empty=\(empty)"
                     try? summary.write(to: docs.appendingPathComponent("parser.txt"), atomically: true, encoding: .utf8)
                     guard field == "test", meta == "backup", empty == "" else {
                         try? summary.write(to: docs.appendingPathComponent("failure.txt"), atomically: true, encoding: .utf8)
@@ -251,16 +251,24 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         } else { closeSite() }
     }
 
-    private func formToken(_ html: String) async throws -> String {
-        let value = try await local.callAsyncJavaScript("""
-            const doc = new DOMParser().parseFromString(source, 'text/html')
-            const form = doc.querySelector('input[name=password]')?.form
-            const candidates = [form?.querySelector('input[name="_token"]')?.value,
-                ...Array.from(doc.querySelectorAll('input[name="_token"]'), el => el.value),
-                doc.querySelector('meta[name="csrf-token"]')?.content]
-            return candidates.find(v => v?.trim())?.trim() || ''
-            """, arguments: ["source":html], in: nil, in: .defaultClient)
-        return value as? String ?? ""
+    private func formToken(_ html: String) -> String {
+        // Read Laravel's hidden field or meta tag without a WebKit round trip.
+        let tags = html.matches(of: #/<(?:input|meta)\b(?:[^>"']|"[^"]*"|'[^']*')*>/#.ignoresCase())
+        var fallback = ""
+        for tag in tags {
+            let raw = String(tag.output)
+            var attrs: [String:String] = [:]
+            for attr in raw.matches(of: #/\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/#) {
+                let key = String(attr.1).lowercased()
+                let value = attr.2 ?? attr.3 ?? attr.4 ?? ""
+                attrs[key] = String(value).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if raw.lowercased().hasPrefix("<input"), attrs["name"] == "_token",
+               let value = attrs["value"], !value.isEmpty { return value }
+            if raw.lowercased().hasPrefix("<meta"), attrs["name"] == "csrf-token",
+               let value = attrs["content"], !value.isEmpty { fallback = value }
+        }
+        return fallback
     }
 
     private func authenticate(_ login: String, _ password: String) async -> String {
@@ -282,9 +290,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             }
             guard !page.isEmpty else { return "Вход: сервер вернул пустую страницу." }
             let html = String(decoding: page, as: UTF8.self)
-            let token: String
-            do { token = try await formToken(html) }
-            catch { return "Не удалось прочитать страницу входа (WebKit \((error as NSError).code))." }
+            let token = formToken(html)
             guard !token.isEmpty else {
                 let kind = html.lowercased().contains("password") ? "Нет поля _token" : "Нет формы входа"
                 return "\(kind) · HTTP \(http.statusCode) · \(page.count) байт. Пароль не отправлялся."
