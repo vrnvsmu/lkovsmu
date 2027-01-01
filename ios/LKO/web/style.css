@@ -152,3 +152,28 @@ dialog:has(#lookup){height:78dvh;overflow:hidden}
 #signin .primary{margin:4px 0 0;width:100%}
 .login small[role=status]{color:var(--red);margin-top:10px}
 
+
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable=true]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+body{overflow-x:clip}
+.calendar,.lessons{touch-action:pan-y;transition:translate .18s ease-out}
+.dragging{transition:none!important}
+.lessons{min-height:32dvh}
+.subjectTitle,.story{justify-content:space-between;text-align:left;width:100%;padding:0}
+.subjectTitle strong{margin-right:auto}
+.subjectTitle svg,.story svg{flex:none;color:var(--sub)}
+.story{padding:16px;overflow-wrap:anywhere}
+.story small{display:block;color:var(--sub);font-weight:400}
+.previewMarks{display:flex;gap:5px;margin-top:12px;align-items:center;flex-wrap:wrap}
+.previewMarks .grade,.previewMarks b{font-size:14px;min-width:28px;height:29px;border-radius:9px;display:grid;place-items:center}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.quick button{padding:18px 14px;justify-content:start}
+.grades .exam{align-items:flex-start;margin:5px 0}
+.grades .exam p{font-size:14px;color:var(--sub)}
+.grades .chips button:not(.on){background:var(--card)}
+.grades .chips .round{flex:none}
+@media(prefers-reduced-motion:no-preference){
+ dialog[open]{animation:rise .26s cubic-bezier(.2,.8,.25,1)}
+ @keyframes rise{from{transform:translateY(80%);opacity:.4}}
+ .subject .result{animation:fade .18s}
+}

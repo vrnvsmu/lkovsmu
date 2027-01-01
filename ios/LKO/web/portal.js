@@ -145,18 +145,49 @@ async function topics(row){
  })
 }
 function bookRows(html){
- const doc=parse(html),result=[]
- for(const course of all(doc,'div[x-show*="-course"]')){
-  const year=Number(course.getAttribute('x-show').match(/(\d+)-course/)?.[1]||1)
-  for(const block of all(course,'div[x-data*="open"]')){
-   const half=block.textContent.match(/(\d+)\s*семестр/i)?.[1]
-   if(!half)continue
-   for(const tr of all(block,'table tbody tr')){
-    const cols=all(tr,'td').map(c=>c.textContent.trim())
-    const [title,type,hours,credits,date,value,teacher]=cols
-    if(title&&cols.length>=6)result.push({title,type,hours,credits,date,value,teacher,term:(year-1)*2+Number(half)})
-   }
+ const doc=parse(html),rows=[],seen=new Set()
+ const clean=node=>node?.textContent.replace(/\s+/g,' ').trim()||''
+ for(const table of all(doc,'table')){
+  const course=table.closest('[x-show*="-course"]')
+  const year=Number(course?.getAttribute('x-show').match(/(\d+)-course/)?.[1]||1)
+  const block=table.closest('[x-data*="open"]')||table.parentElement
+  const label=all(block,'.cursor-pointer,h2,h3,h4,summary,caption,button').map(clean).find(t=>/семестр/i.test(t))||clean(table.previousElementSibling)||clean(block).slice(0,120)
+  const half=Number(label.match(/(\d+)\s*(?:-?[йы]+)?\s*семестр/i)?.[1]||label.match(/семестр\s*№?\s*(\d+)/i)?.[1]||1)
+  const term=half>2?half:(year-1)*2+half
+  for(const tr of table.rows){
+   const cols=Array.from(tr.cells,clean)
+   if(tr.querySelector('th')||cols.length<6)continue
+   if(cols.length>=8&&/^\d+\.?$/.test(cols[0]))cols.shift()
+   const [title,type,hours,credits,date,value,teacher='']=cols
+   if(!title||/^дисциплина$/i.test(title)||(!course&&!/семестр/i.test(label)&&!/зач[её]т|экзамен|практик|курсов/i.test(type)))continue
+   const id=JSON.stringify([term,...cols])
+   if(!seen.has(id)){seen.add(id);rows.push({title,type,hours,credits,date,value,teacher,term})}
   }
  }
- return result
+ if(!rows.length&&!/нет записей|нет данных|записей нет|данные отсутствуют/i.test(doc.body.textContent))
+  throw Error('Зачётка: не удалось прочитать таблицы ('+all(doc,'table').length+' шт.)')
+ return rows
+}
+
+function dashboard(html){
+ const doc=parse(html),news=[],seen=new Set()
+ let mates=[],notices=null
+ for(const el of all(doc,'*').filter(node=>node.hasAttribute('wire:initial-data'))){
+  const raw=el.getAttribute('wire:initial-data')
+  if(raw.includes('user-notifications-menu')){
+   const area=el.querySelector('.overflow-y-auto')
+   if(area)notices=Array.from(area.children,n=>n.textContent.trim()).filter(t=>t&&!/^нет уведомлений/i.test(t))
+  }
+  if(raw.includes('groupMates'))try{
+   const obj=JSON.parse(raw),list=(obj.serverMemo?.data||obj.data)?.groupMates
+   if(Array.isArray(list))mates=list.map(m=>m.full_name).filter(Boolean)
+  }catch{}
+ }
+ for(const a of all(doc,'a[href*="/news/show/"]')){
+  const id=a.getAttribute('href').match(/\/news\/show\/(\d+)/)?.[1]
+  if(!id||seen.has(id))continue
+  seen.add(id)
+  news.push({id,title:txt(a,'p')||a.textContent.trim(),date:txt(a,'.text-slate-900.text-xs')})
+ }
+ return {news,mates,notices}
 }

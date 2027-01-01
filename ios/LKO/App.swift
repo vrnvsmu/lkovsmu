@@ -183,6 +183,12 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     } else {
                         verify(document.querySelector('.tools').getBoundingClientRect().right <= document.querySelector('.lessons').getBoundingClientRect().left)
                     }
+                    verify(getComputedStyle(document.querySelector('.card')).webkitUserSelect==='none')
+                    const before=s.day
+                    tap('move:1')
+                    verify(before!==s.day)
+                    tap('move:-1')
+                    verify(before===s.day)
                     tap('lesson:2')
                     verify(document.querySelectorAll('dialog .grade').length===4)
                     tap('close')
@@ -194,13 +200,24 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('edit')
                     tap('tab:1')
                     tap('rating')
+                    tap('subject:0')
                     tap('result:0')
                     verify(document.querySelector('dialog[open]'))
                     tap('close')
                     tap('book:1')
+                    verify(bookRows('<div x-show="3-course"><div x-data="open"><table><tr><td>Анатомия</td><td>Экзамен</td><td>72</td><td>2</td><td>12.12</td><td>Отлично</td></tr></table></div></div>')[0].term===5)
+                    verify(dashboard('<div wire:initial-data="user-notifications-menu"><div class="overflow-y-auto"><p>Тест</p></div></div>').notices[0]==='Тест')
+                    tap('notices')
+                    verify(document.querySelector('dialog[open]').textContent.includes('Нет уведомлений'))
+                    tap('close')
                     tap('exam:0')
                     tap('close')
                     tap('tab:2')
+                    tap('feed:1')
+                    verify(document.querySelector('.services').textContent.includes('Анна Смирнова'))
+                    tap('orders')
+                    verify(document.querySelector('dialog[open]'))
+                    tap('close')
                     tap('theme:dark')
                     tap('theme:light')
                     tap('tab:0')
@@ -332,6 +349,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
               local.url?.isFileURL == true, let data = message.body as? [String:Any],
               let op = data["op"] as? String else { replyHandler(nil,"Недоступно"); return }
         let path = data["path"] as? String ?? ""
+        let newsPath = path.range(of: #"^news/show/[0-9]{1,18}$"#, options: .regularExpression) != nil
         switch op {
         case "login":
             guard !signingIn, site == nil, let login = data["login"] as? String,
@@ -353,10 +371,10 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                 replyHandler(true,nil)
             }
             return
-        case "site" where pages.contains(path):
+        case "site" where pages.contains(path) || newsPath:
             displayPortal()
             visit(path)
-        case "request" where pages.contains(path) || posts.contains(path):
+        case "request" where pages.contains(path) || posts.contains(path) || newsPath:
             guard allowed(portal.url) else { replyHandler(nil,"Войдите снова"); return }
             let body = posts.contains(path) ? data["body"] as? String ?? "" : ""
             portal.callAsyncJavaScript("""
