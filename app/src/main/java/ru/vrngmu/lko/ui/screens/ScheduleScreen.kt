@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.*
@@ -306,10 +305,12 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     Modifier.size(21.dp).graphicsLayer { rotationZ = angle }, tint = muted)
             }
             if (full) {
-                if (plan != null) Box(Modifier.highlightHint(Hint.Pencil, CircleShape)) { CircleAction(
-                    if (editingDates) Icons.Outlined.Check else Icons.Outlined.Create,
-                    if (editingDates) "Готово" else "Отметить дни", editingDates
-                ) { editingDates = !editingDates } }
+                if (plan != null) Box(Modifier.highlightHint(Hint.Pencil, CircleShape)) {
+                    CircleAction(
+                        if (editingDates) Icons.Outlined.Check else Icons.Outlined.Create,
+                        if (editingDates) "Готово" else "Отметить дни", editingDates
+                    ) { editingDates = !editingDates }
+                }
             }
             if (bottom) ThemeMenu()
             Box(Modifier.highlightHint(Hint.Find, CircleShape)) {
@@ -704,28 +705,24 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
         val height = maxHeight
         val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.toPx() }
         var hideWeek by remember(bottom, monthly, wide, hint) { mutableStateOf(false) }
-        val followScroll = remember(list, threshold, bottom, monthly, wide, hint) {
-            object : NestedScrollConnection {
-                private var travel = 0f
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (bottom && !monthly && !wide && hint == null && source == NestedScrollSource.Drag) {
-                        val delta = consumed.y
-                        if (delta * travel < 0f) travel = 0f
-                        travel += delta
-                        if (travel > threshold) hideWeek = false
-                        if (travel < -threshold) hideWeek = true
+        // Follow actual list motion, including flings. Do not treat a drag
+        // on a short, non-scrolling day as a request to hide the week.
+        LaunchedEffect(list, threshold, bottom, monthly, wide, hint) {
+            if (!bottom || monthly || wide || hint != null) return@LaunchedEffect
+            var anchor = list.firstVisibleItemIndex
+            var offset = list.firstVisibleItemScrollOffset
+            snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+                .collect { (index, pixels) ->
+                    val moved = pixels - offset
+                    when {
+                        index == 0 && pixels == 0 -> hideWeek = false
+                        index > anchor || (index == anchor && moved > threshold) -> hideWeek = true
+                        index < anchor || (index == anchor && moved < -threshold) -> hideWeek = false
+                        else -> return@collect
                     }
-                    return Offset.Zero
+                    anchor = index
+                    offset = pixels
                 }
-            }
-        }
-        val atStart by remember(list) { derivedStateOf {
-            list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
-        } }
-        // A short list can fit once the week disappears. Wait for the gesture
-        // to end before restoring it, so layout changes never oscillate.
-        LaunchedEffect(atStart, list.isScrollInProgress, hideWeek) {
-            if (atStart && !list.isScrollInProgress) hideWeek = false
         }
         val top: @Composable ColumnScope.() -> Unit = {
             header()
@@ -733,7 +730,7 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
         }
         val schedule: @Composable (Modifier) -> Unit = { modifier ->
             key(generation) {
-                LazyColumn(modifier.testTag("scheduleList").nestedScroll(followScroll), state = list,
+                LazyColumn(modifier.testTag("scheduleList"), state = list,
                     contentPadding = PaddingValues(top = if (wide) 9.dp else 0.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     if (!wide) item(key = "calendar") {

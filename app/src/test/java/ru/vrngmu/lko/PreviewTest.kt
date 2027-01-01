@@ -82,7 +82,9 @@ class PreviewTest {
     fun landscapeProfile() = exercise("landscape", true)
     private fun exercise(tablet: String, profilePhoto: Boolean = false, upper: Boolean = false,
                          tour: Boolean = false, scrollTest: Boolean = false) {
-        val date = LocalDate.now(ZoneId.of("Europe/Moscow"))
+        // Keep the scroll fixture away from the month boundary so all seven
+        // days are cached and the list really overflows on every test date.
+        val date = if (scrollTest) LocalDate.of(2026, 11, 17) else LocalDate.now(ZoneId.of("Europe/Moscow"))
         val month = YearMonth.from(date)
         val group = "Лечебное дело · 301"
         val table = Timetable(LkoNetworkClient())
@@ -207,11 +209,15 @@ class PreviewTest {
             if (bottom) {
                 ui.onNodeWithText("7д").performClick()
                 ui.onNodeWithTag("weekArea").assertIsDisplayed()
+                ui.onNodeWithContentDescription("Развернуть календарь").assertIsDisplayed()
                 list.performTouchInput { swipeUp() }
                 ui.waitForIdle()
+                capture("scrolledWeek")
+                ui.onNodeWithContentDescription("Развернуть календарь").assertIsNotDisplayed()
                 ui.onNodeWithTag("weekArea").assertDoesNotExist()
                 ui.onNodeWithText("7д").assertIsDisplayed()
-                list.performScrollToIndex(0)
+                list.performTouchInput { swipeDown() }
+                ui.waitForIdle()
                 ui.onNodeWithTag("weekArea").assertIsDisplayed()
             }
             return

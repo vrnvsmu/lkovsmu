@@ -5,7 +5,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -46,8 +45,12 @@ internal fun BoxWithConstraintsScope.ScheduleHint(plan: StudyPlan, step: Hint, w
     val guide = LocalGuide.current
     val steps = Hint.values()
     var compact by rememberSaveable(step) { mutableStateOf(false) }
-    val aboveDock = plan.bottomControls && (step == Hint.Week || step == Hint.Layout)
-    val below = if (!wide && aboveDock && maxHeight >= 450.dp) 136.dp else 0.dp
+    val aboveDock = plan.bottomControls && !wide
+    val below = when {
+        !aboveDock || maxHeight < 450.dp -> 0.dp
+        step == Hint.Pencil -> 50.dp
+        else -> 126.dp
+    }
     BackHandler { if (compact) compact = false else guide.show(steps.getOrNull(step.ordinal - 1)) }
     val place = when {
         wide && step == Hint.Notes -> Alignment.BottomStart
