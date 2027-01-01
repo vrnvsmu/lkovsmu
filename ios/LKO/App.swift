@@ -277,7 +277,11 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                         document.documentElement.style.width=''
                     }
                     const tap = a => document.querySelector('[data-a="' + a + '"]').click()
-                    const verify = ok => { if (!ok) throw Error('UI check failed') }
+                    let checkNumber=0
+                    const verify = ok => {
+                        checkNumber++
+                        if(!ok)throw Error('UI check '+checkNumber+' failed, mode='+s.mode+', tab='+s.tab+', filter='+s.filter+', width='+innerWidth+', origin='+new Error().stack)
+                    }
                     verify(document.querySelector('.hint'))
                     const attendance = journalRows({lessons:[{items:{'2027-01-03':[
                         {marks:[],absent:'Н'}, {marks:[],absent:false},
@@ -333,6 +337,9 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     verify(s.day===shift(today(),1) && !document.querySelector('dialog[open]'))
                     swipePeriod(document.querySelector('.lessons'),110)
                     verify(s.day===today())
+                    // The returning column starts one viewport to the left.
+                    // Measure its final bounds only after the slide finishes.
+                    await Promise.allSettled(document.querySelector('.lessons').getAnimations().map(anim=>anim.finished))
                     if (innerWidth<740) {
                         await testWidth(375)
                         await testWidth(430)
@@ -480,7 +487,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                         try? "ok".write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("smoke.txt"), atomically: true, encoding: .utf8)
                     } else {
                         try? String(describing: result).write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("failure.txt"), atomically: true, encoding: .utf8)
-                        self.local.evaluateJavaScript("document.body.innerText='Preview failed'")
+                        self.local.evaluateJavaScript("document.title='Preview failed'")
                     }
                 }
     }
