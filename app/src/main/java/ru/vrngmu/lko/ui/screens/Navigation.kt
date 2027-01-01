@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -62,15 +63,15 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     val routes = listOf("schedule", "progress", "dashboard")
     val index = routes.indexOf(route).takeIf { it >= 0 } ?: 2
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 820.dp).fillMaxSize()) {
+        Column(Modifier.widthIn(max = 1240.dp).fillMaxSize()) {
             // Header and body travel together. The dock stays mounted at a fixed height.
-            AnimatedContent(route, Modifier.weight(1f).fillMaxWidth(), transitionSpec = {
+            AnimatedContent(route, Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter, transitionSpec = {
                 val direction = if (routes.indexOf(targetState) > routes.indexOf(initialState)) 1 else -1
                 val enter = fadeIn(tween(190, 50)) + slideInHorizontally(tween(280)) { direction * it / 9 }
                 val exit = fadeOut(tween(145)) + slideOutHorizontally(tween(210)) { -direction * it / 12 }
                 (enter togetherWith exit).using(null)
             }, label = "page") { page ->
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.widthIn(max = if (page in routes) 1240.dp else 780.dp).fillMaxSize()) {
                     val pageIndex = routes.indexOf(page).takeIf { it >= 0 } ?: 2
                     if (page != "schedule") {
                         val root = page in routes
@@ -93,19 +94,14 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f, fill = false)) {
-                    BottomTabs(labels, index) {
-                        if (route == "schedule" && it == 0) today.tryEmit(Unit) else open(routes[it])
-                    }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center) {
+                val selectTab: (Int) -> Unit = {
+                    if (route == "schedule" && it == 0) today.tryEmit(Unit) else open(routes[it])
                 }
-                Spacer(Modifier.width(12.dp))
-                Box(Modifier.size(54.dp).clip(CircleShape).background(actionInk)
-                    .clickable(role = Role.Button) { plan.create(route == "schedule") },
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Add, "Добавить дело", Modifier.size(26.dp), tint = inverseInk)
-                }
+                if (maxWidth >= 560.dp) {
+                    LensBar(labels, index, Modifier.widthIn(max = 620.dp).fillMaxWidth(), selectTab)
+                } else BottomTabs(labels, index, selectTab)
             }
         }
         plan.draft?.let { task ->
@@ -273,6 +269,28 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
                         style = MaterialTheme.typography.labelLarge)
                 }
             }
+        }
+    }
+}
+
+
+// Keep the calendar and profile controls reachable while scrolling the right pane.
+@Composable
+internal fun PaneLists(state: LazyListState, padding: PaddingValues, spacing: Arrangement.Vertical,
+                       leading: LazyListScope.() -> Unit, body: LazyListScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val split = maxWidth >= 740.dp && maxHeight >= 330.dp
+        if (split) {
+            val leftWidth = (maxWidth * .42f).coerceIn(370.dp, 484.dp)
+            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                LazyColumn(Modifier.width(leftWidth).fillMaxHeight(),
+                    contentPadding = padding, verticalArrangement = spacing, content = leading)
+                LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(top = 14.dp), state = state,
+                    contentPadding = padding, verticalArrangement = spacing, content = body)
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = padding,
+                verticalArrangement = spacing) { leading(); body() }
         }
     }
 }

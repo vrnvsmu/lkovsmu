@@ -289,17 +289,16 @@ class NavigationTest {
         ui.onNodeWithText("Тема 2").assertExists()
     }
 
-    @Test fun personalStudyTaskCanBeCreatedEditedAndRemoved() {
+    @Test fun existingStudyTaskCanBeEditedAndRemoved() {
         val table = Timetable(LkoNetworkClient())
+        StudyPlan(org.robolectric.RuntimeEnvironment.getApplication(), "test-student").put(
+            StudyTask("saved", java.time.LocalDate.now(campusZone).toEpochDay(), 540, 45, "Практикум", "", false))
         ui.setContent { VrngmuLkoTheme {
             Cabinet(emptyList(), {}, studentId = "test-student") { _, _ ->
                 ScheduleScreen(table, "", {})
             }
         } }
-        ui.onNodeWithContentDescription("Добавить дело").performClick()
-        ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Практикум")
-        ui.onNodeWithText("45 мин").performClick()
-        ui.onNodeWithText("Добавить на ", substring = true).performClick()
+        ui.onNodeWithContentDescription("Добавить дело").assertDoesNotExist()
         ui.onNodeWithText("Практикум").assertExists().performClick()
         ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Коллоквиум")
         ui.onNodeWithText("Сохранить").performClick()
@@ -317,8 +316,7 @@ class NavigationTest {
     @Test fun tasksPersistSeparatelyForEachProfile() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         val first = StudyPlan(ctx, "one")
-        first.create(false)
-        val example = first.draft!!.copy(title = "Репетиция", notes = "Прочитать текст")
+        val example = StudyTask("id", 1L, 540, 30, "Репетиция", "Прочитать текст", false)
         first.put(example)
         org.junit.Assert.assertEquals(listOf(example), StudyPlan(ctx, "one").tasks)
         org.junit.Assert.assertTrue(StudyPlan(ctx, "two").tasks.isEmpty())
