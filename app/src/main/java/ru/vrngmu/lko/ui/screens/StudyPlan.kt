@@ -72,14 +72,6 @@ internal class StudyPlan(context: Context, owner: String) {
     var draft by mutableStateOf<StudyTask?>(null)
     var jump by mutableStateOf<Long?>(null)
 
-    fun create(schedule: Boolean) {
-        val now = LocalDateTime.now(campusZone)
-        val day = if (schedule) date else now.toLocalDate().toEpochDay()
-        val suggested = (now.hour * 60 + now.minute + 15) / 15 * 15
-        val start = if (day == now.toLocalDate().toEpochDay()) minOf(1425, suggested) else 540
-        draft = StudyTask(UUID.randomUUID().toString(), day, start, 30, "", "", false)
-    }
-
     fun put(task: StudyTask, remove: Boolean = false) {
         val other = tasks.filterNot { it.id == task.id }
         tasks = (if (remove) other else other + task).sortedBy { it.start }
@@ -111,7 +103,7 @@ internal fun TaskRow(task: StudyTask, plan: StudyPlan) {
 @Composable
 internal fun TaskEditor(task: StudyTask, plan: StudyPlan, onClose: () -> Unit, onSave: (StudyTask) -> Unit) {
     val context = LocalContext.current
-    val existing = plan.tasks.any { it.id == task.id }
+    if (plan.tasks.none { it.id == task.id }) return
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
     var notes by rememberSaveable(task.id) { mutableStateOf(task.notes) }
     var start by rememberSaveable(task.id) { mutableStateOf(task.start) }
@@ -129,9 +121,9 @@ internal fun TaskEditor(task: StudyTask, plan: StudyPlan, onClose: () -> Unit, o
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleAction(Icons.Outlined.Close, "Закрыть дело", action = onClose)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text(if (existing) "Моё дело" else "Новое дело", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Моё дело", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
-                if (existing) CircleAction(Icons.Outlined.Delete, "Удалить дело") { confirm = true }
+                CircleAction(Icons.Outlined.Delete, "Удалить дело") { confirm = true }
                 else CircleAction(Icons.Outlined.DateRange, "Дата дела") {
                     android.app.DatePickerDialog(context, { _, y, m, d ->
                         day = LocalDate.of(y, m + 1, d).toEpochDay()
@@ -184,7 +176,7 @@ internal fun TaskEditor(task: StudyTask, plan: StudyPlan, onClose: () -> Unit, o
                             }
                         }
                         Divider(color = rule)
-                        val here = StudyTask(task.id, day, start, duration, title.ifBlank { "Новое дело" }, "", false)
+                        val here = StudyTask(task.id, day, start, duration, title.ifBlank { "Моё дело" }, "", false)
                         val before = other.lastOrNull { it.start <= start }
                         val after = other.firstOrNull { it.start > start }
                         listOfNotNull(before, here, after).forEach { line ->
@@ -221,7 +213,7 @@ internal fun TaskEditor(task: StudyTask, plan: StudyPlan, onClose: () -> Unit, o
                 onSave(saved)
             }, enabled = title.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = actionInk,
                 contentColor = inverseInk), modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 54.dp)) {
-                Text(if (existing) "Сохранить" else "Добавить на " + date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))),
+                Text("Сохранить",
                     fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             }
         }

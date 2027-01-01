@@ -212,8 +212,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         }
     }
     key(listGeneration, tasks.map { it.id }) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        PaneLists(list, PaddingValues(bottom = 20.dp), Arrangement.spacedBy(11.dp), leading = {
             item(key = "calendar") {
                 Column {
                     val full = mode == "Месяц"
@@ -363,6 +362,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     if (loading || checkingMarks) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp).height(2.dp))
                 }
             }
+        }) {
             if (error.isNotBlank()) item {
                 Box(Modifier.padding(horizontal = 17.dp)) {
                     InfoRow(error, icon = Icons.Outlined.Refresh) { if (id.isBlank()) picker = true else { force = true; refresh++ } }

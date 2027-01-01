@@ -48,7 +48,12 @@ class PreviewTest {
         File(dir, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun schedule() {
+    @Test @Config(qualifiers = "w800dp-h1100dp-port-mdpi")
+    fun portrait() = exercise("portrait")
+    @Test @Config(qualifiers = "w1180dp-h820dp-land-mdpi")
+    fun landscape() = exercise("landscape")
+    @Test fun schedule() = exercise("")
+    private fun exercise(tablet: String) {
         val date = LocalDate.now(ZoneId.of("Europe/Moscow"))
         val month = YearMonth.from(date)
         val group = "Лечебное дело · 301"
@@ -145,6 +150,20 @@ class PreviewTest {
             }
         } }
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
+        if (tablet.isNotEmpty()) {
+            ui.onNodeWithContentDescription("Добавить дело").assertDoesNotExist()
+            ui.onNodeWithText("30д").performClick()
+            ui.onNode(hasText(date.dayOfMonth.toString()) and SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton)).performClick()
+            val calendar = ui.onNodeWithText("30д").fetchSemanticsNode().boundsInRoot
+            val lesson = ui.onAllNodesWithText("Патологическая анатомия").onFirst().fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertTrue(calendar.right < lesson.left)
+            capture(tablet)
+            ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
+            capture(tablet+"Journal")
+            ui.onAllNodesWithText("Личный кабинет").onFirst().performClick()
+            capture(tablet+"Profile")
+            return
+        }
         capture("day")
         ui.onNodeWithText("30д").performClick()
         ui.onNode(hasText(date.dayOfMonth.toString()) and SemanticsMatcher.expectValue(
@@ -187,18 +206,14 @@ class PreviewTest {
         ui.onNodeWithText("Расписание").performClick()
         ui.onNodeWithContentDescription("Развернуть календарь").performClick()
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
-        ui.onNodeWithContentDescription("Добавить дело").performClick()
-        ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Подготовиться к коллоквиуму")
-        ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("Повторить темы 12–16")
-        capture("task")
-        ui.onNodeWithContentDescription("Закрыть дело").performClick()
+        ui.onNodeWithContentDescription("Добавить дело").assertDoesNotExist()
         ui.runOnIdle { show.value = true }
         ui.onNodeWithText("Подробнее").assertDoesNotExist()
         ui.onNodeWithText("ПРЕПОДАВАТЕЛЬ").assertDoesNotExist()
         ui.onNodeWithContentDescription("Преподаватель").assertExists()
         capture("details")
         ui.runOnIdle { show.value = false }
-        ui.onNodeWithText("Успеваемость").performClick()
+        ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
         capture("grades")
         ui.onNodeWithText("Рейтинг").performClick()

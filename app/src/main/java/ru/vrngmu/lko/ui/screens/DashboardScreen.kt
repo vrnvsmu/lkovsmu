@@ -42,7 +42,7 @@ fun DashboardScreen(
     var section by rememberSaveable { mutableStateOf("Новости") }
     var query by rememberSaveable { mutableStateOf("") }
     Box {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = pageInsets, verticalArrangement = gaps) {
+        PaneLists(rememberLazyListState(), pageInsets, gaps, leading = {
             item {
                 Glass(Modifier.fillMaxWidth(), onClick = onProfile) {
                     Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
@@ -71,6 +71,7 @@ fun DashboardScreen(
                     }
                 }
             }
+        }) {
             item {
                 val tabs = listOf("Новости", "Моя группа")
                 LensBar(tabs, tabs.indexOf(section)) { section = tabs[it] }

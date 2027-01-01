@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -233,15 +233,15 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
         // Toggling semester ratings changes the identity and number of subject rows.
         // Discard the old slots, including their accessibility actions.
         key(periods, showRating) {
-            val list = rememberLazyListState()
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp),
+            val list = rememberLazyGridState()
+            LazyVerticalGrid(GridCells.Adaptive(360.dp), Modifier.fillMaxSize(), horizontalArrangement = gaps, state = list, contentPadding = PaddingValues(bottom = 32.dp),
                 verticalArrangement = gaps) {
-                if (failed.isNotEmpty()) item {
+                if (failed.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     val label = failed.take(3).joinToString(", ") { it.format(monthFormat) } +
                         if (failed.size > 3) " и ещё ${failed.size - 3}" else ""
                     InfoRow("Не удалось обновить $label", "Повторить", Icons.Outlined.Refresh) { request++ }
                 }
-                if (!loading && filtered.isEmpty() && failed.isEmpty()) item {
+                if (!loading && filtered.isEmpty() && failed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     InfoRow(if (query.isBlank()) "За этот период оценок нет" else "Предмет не найден")
                 }
                 items(filtered, key = { subjectId(it.first()) }) { days ->
