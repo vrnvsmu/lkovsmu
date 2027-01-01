@@ -59,9 +59,12 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     val plan = remember(studentId, studentName) {
         StudyPlan(context, studentId.ifBlank { studentName + "|" + studentGroup })
     }
-    if (introduce && !plan.guideDone) {
-        FirstRun(plan, plan::completeGuide)
-        return
+    var step by rememberSaveable(studentId) {
+        mutableStateOf(if (introduce && !plan.guideDone) Hint.Layout else null)
+    }
+    val guide = Guide(step) { next ->
+        step = next
+        if (next == null) plan.completeGuide() else open("schedule")
     }
     val bell = InboxAction(unread || !notifications.isNullOrEmpty()) { inbox = true; onRead(); refresh() }
     val labels = listOf("Расписание", "Успеваемость", "Личный кабинет")
@@ -94,7 +97,7 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         pages.SaveableStateProvider(page) {
                             CompositionLocalProvider(LocalTodayRequests provides today, LocalStudyPlan provides plan,
-                                LocalInbox provides bell) { content(page, open) }
+                                LocalInbox provides bell, LocalGuide provides guide) { content(page, open) }
                         }
                     }
                 }

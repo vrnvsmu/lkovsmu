@@ -18,12 +18,7 @@ import ru.vrngmu.lko.ui.theme.*
 fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
                   remembered: Boolean, alerts: Boolean, allowed: Boolean, status: String,
                   onAlerts: (Boolean) -> Unit, onPoll: () -> Unit, settings: () -> Unit) {
-    var tutorial by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val preferences = LocalStudyPlan.current
-    if (tutorial && preferences != null) {
-        FirstRun(preferences) { tutorial = false }
-        return
-    }
+    val guide = LocalGuide.current
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pageInsets), verticalArrangement = gaps) {
         Heading("Профиль", "Личный кабинет")
@@ -65,7 +60,7 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
                     Title("Управление расписанием")
                     LayoutPicker(plan)
                     Text("Как пользоваться приложением", Modifier.fillMaxWidth()
-                        .clickable { tutorial = true }.padding(vertical = 10.dp), color = accent)
+                        .clickable { guide.show(Hint.Layout) }.padding(vertical = 10.dp), color = accent)
                 }
             }
             Glass(Modifier.fillMaxWidth()) {

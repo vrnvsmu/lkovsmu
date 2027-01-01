@@ -57,12 +57,11 @@ class PreviewTest {
         exercise("")
     }
     @Test fun topLayout() = exercise("", upper = true)
-    @Test fun guide() {
-        val plan = StudyPlan(ui.activity, "preview")
-        ui.setContent { VrngmuLkoTheme { FirstRun(plan) {} } }
-        capture("intro")
-        ui.onNodeWithText("Далее").performClick()
-        capture("legend")
+    @Test fun guide() = exercise("", tour = true)
+    @Test fun monthScrollTop() = exercise("", scrollTest = true)
+    @Test fun monthScrollBottom() {
+        StudyPlan(ui.activity, "preview").placeControls(true)
+        exercise("", scrollTest = true)
     }
     @Test fun signIn() {
         ui.setContent { VrngmuLkoTheme {
@@ -81,7 +80,8 @@ class PreviewTest {
     fun portraitProfile() = exercise("portrait", true)
     @Test @Config(qualifiers = "w1180dp-h820dp-land-mdpi")
     fun landscapeProfile() = exercise("landscape", true)
-    private fun exercise(tablet: String, profilePhoto: Boolean = false, upper: Boolean = false) {
+    private fun exercise(tablet: String, profilePhoto: Boolean = false, upper: Boolean = false,
+                         tour: Boolean = false, scrollTest: Boolean = false) {
         val date = LocalDate.now(ZoneId.of("Europe/Moscow"))
         val month = YearMonth.from(date)
         val group = "Лечебное дело · 301"
@@ -130,7 +130,7 @@ class PreviewTest {
         val exam = mutableStateOf(false)
         val sample = LkoParser.parseScheduleEvents(rows).first { it.localDate() == date }
         ui.setContent { VrngmuLkoTheme {
-            Cabinet(emptyList(), {}, studentName = "Анна Морозова", studentGroup = "301") { page, _ ->
+            Cabinet(emptyList(), {}, introduce = tour, studentName = "Анна Морозова", studentGroup = "301") { page, _ ->
                 if (page == "schedule") ScheduleScreen(table, group, {},
                     Clock.fixed(date.atTime(9, 15).atZone(campusZone).toInstant(), campusZone))
                 else if (page == "progress") ProgressScreen(3, { p, _ ->
@@ -178,6 +178,44 @@ class PreviewTest {
             }
         } }
         ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
+        if (tour) {
+            capture("intro")
+            ui.onNodeWithText("Внизу").performClick()
+            ui.onNodeWithText("Далее").performClick()
+            capture("legend")
+            ui.onNodeWithText("Далее").performClick()
+            capture("pencil")
+            ui.onNodeWithText("Далее").performClick()
+            capture("notes")
+            ui.onNodeWithText("Пропустить").performClick()
+            return
+        }
+        if (scrollTest) {
+            val bottom = StudyPlan(ui.activity, "preview").bottomControls
+            val list = ui.onNodeWithTag("scheduleList")
+            ui.onNodeWithText("30д").performClick()
+            ui.onNodeWithTag("monthArea").assertIsDisplayed()
+            list.performTouchInput { swipeUp() }
+            ui.waitForIdle()
+            org.junit.Assert.assertTrue(ui.onAllNodesWithTag("monthArea").fetchSemanticsNodes()
+                .none { it.boundsInRoot.height > 0 })
+            if (bottom) ui.onNodeWithText("30д").assertIsDisplayed().assertIsSelected()
+            capture(if (bottom) "scrollBottom" else "scrollTop")
+            list.performScrollToIndex(0)
+            ui.onNodeWithTag("monthArea").assertIsDisplayed()
+            ui.onNodeWithText("30д").assertIsSelected()
+            if (bottom) {
+                ui.onNodeWithText("7д").performClick()
+                ui.onNodeWithTag("weekArea").assertIsDisplayed()
+                list.performTouchInput { swipeUp() }
+                ui.waitForIdle()
+                ui.onNodeWithTag("weekArea").assertDoesNotExist()
+                ui.onNodeWithText("7д").assertIsDisplayed()
+                list.performScrollToIndex(0)
+                ui.onNodeWithTag("weekArea").assertIsDisplayed()
+            }
+            return
+        }
         if (upper) {
             val top = ui.onNodeWithText("1д").fetchSemanticsNode().boundsInRoot.bottom
             val lesson = ui.onNodeWithText("Патологическая анатомия").fetchSemanticsNode().boundsInRoot.top

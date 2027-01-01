@@ -41,7 +41,6 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var keep by rememberSaveable { mutableStateOf(true) }
     var alerts by rememberSaveable { mutableStateOf(false) }
-    var confirmHttp by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     LaunchedEffect(uiState) {
         if (uiState == UiState.Idle || uiState is UiState.Error) prepare()
@@ -54,27 +53,16 @@ fun LoginScreen(
         is UiState.Ready -> uiState.message
         else -> null
     }
-    fun send() {
+    fun submit() {
         if (!enabled) return
         focus.clearFocus()
         onLoginClick(email.trim(), password, keep, keep && alerts)
         password = ""
     }
 
-    fun submit() {
-        focus.clearFocus()
-        if (ready?.http == true) confirmHttp = true else send()
-    }
     if (uiState == UiState.Loading) {
         SignInProgress()
         return
-    }
-    if (confirmHttp && ready?.http == true) {
-        AlertDialog(onDismissRequest = { confirmHttp = false },
-            title = { Text("Войти через HTTP?") },
-            text = { Text("Университет сейчас не отвечает по HTTPS. При входе через HTTP логин и пароль могут быть перехвачены.") },
-            confirmButton = { TextButton(onClick = { confirmHttp = false; send() }) { Text("Продолжить") } },
-            dismissButton = { TextButton(onClick = { confirmHttp = false }) { Text("Отмена") } })
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 470.dp).fillMaxHeight().verticalScroll(rememberScrollState())
@@ -113,7 +101,6 @@ fun LoginScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                if (keep) Note("Пароль сохранится на этом устройстве в зашифрованном виде.")
                 if (message != null) Text(message, color = MaterialTheme.colorScheme.error)
                 if (uiState == UiState.Unavailable) Note("Кабинет ВГМУ недоступен. Проверьте подключение и повторите попытку.")
                 Spacer(Modifier.height(20.dp))
@@ -124,7 +111,7 @@ fun LoginScreen(
                     Text(when(uiState) {
                         UiState.Unavailable -> "Повторить"
                         is UiState.Checking -> "Проверяем подключение…"
-                        else -> "Войти"
+                        else -> if (ready?.http == true) "Войти по HTTP" else "Войти"
                     }, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 }
             }

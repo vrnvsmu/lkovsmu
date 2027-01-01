@@ -255,7 +255,9 @@ internal fun Lesson(row: ScheduleEntry, mark: ResultMark?, teacher: Boolean,
                     stateDescription = "Осталось " + minutesLabel(remaining)
                 }, color = accent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
                 TimeTile(row.time.substringBefore(" - "), row.time.substringAfter(" - ", ""))
-                ReminderBell(row, remind)
+                Box(Modifier.highlightHint(Hint.Notes, androidx.compose.foundation.shape.CircleShape)) {
+                    ReminderBell(row, remind)
+                }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(row.discipline, fontSize = 16.sp, lineHeight = 19.sp, maxLines = 3,

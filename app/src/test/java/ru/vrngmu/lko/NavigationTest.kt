@@ -100,15 +100,15 @@ class NavigationTest {
         }
         ui.onNodeWithText("Войти по HTTPS").assertDoesNotExist()
         ui.onNodeWithText("Открыть архив HAR").assertDoesNotExist()
-        ui.onNodeWithText("Войти").assertIsNotEnabled()
+        ui.onNodeWithText("Войти по HTTP").assertIsNotEnabled()
         ui.onNodeWithText("E-mail или логин").performTextInput("student")
         ui.onNodeWithText("Пароль").performTextInput("sample")
         ui.onNodeWithText("Запомнить меня").assertIsOn()
         ui.onNodeWithText("Уведомления об оценках").assertIsOff().performClick()
         ui.onNodeWithText("Сайт без шифрования", substring = true).assertDoesNotExist()
-        ui.onNodeWithText("Войти").assertIsEnabled().performClick()
-        org.junit.Assert.assertNull(submitted)
-        ui.onNodeWithText("Продолжить").performClick()
+        ui.onNodeWithText("Войти по HTTP").assertIsEnabled().performClick()
+        ui.onNodeWithText("Продолжить").assertDoesNotExist()
+        ui.onNodeWithText("Войти через HTTP?").assertDoesNotExist()
         org.junit.Assert.assertEquals(listOf("student", "sample", true, true), submitted)
     }
 
@@ -145,13 +145,25 @@ class NavigationTest {
         val p = StudyPlan(ctx,"first")
         org.junit.Assert.assertFalse(p.bottomControls)
         org.junit.Assert.assertFalse(p.guideDone)
+        val table = Timetable(LkoNetworkClient())
         ui.setContent { VrngmuLkoTheme {
-            Cabinet(emptyList(), {}, introduce = true, studentId = "first") { _, _ -> Text("Кабинет открыт") }
+            Cabinet(emptyList(), {}, introduce = true, studentId = "first") { _, _ ->
+                ScheduleScreen(table, "", {})
+            }
         } }
+        ui.onNodeWithTag("weekArea").assertIsDisplayed()
+        tab("1д").assertIsSelected()
         ui.onNodeWithText("Внизу").performClick()
-        repeat(3) { ui.onNodeWithText("Далее").performClick() }
+        ui.onNodeWithText("Далее").performClick()
+        ui.onNodeWithContentDescription("Свернуть подсказку").performClick()
+        ui.onNodeWithContentDescription("Раскрыть подсказку").performClick()
+        ui.onNodeWithText("Далее").performClick()
+        tab("30д").assertIsSelected()
+        ui.onNodeWithContentDescription("Отметить дни").assertIsDisplayed()
+        repeat(2) { ui.onNodeWithText("Далее").performClick() }
         ui.onNodeWithText("Готово").performClick()
-        ui.onNodeWithText("Кабинет открыт").assertExists()
+        tab("1д").assertIsSelected()
+        ui.onNodeWithText("Пропустить").assertDoesNotExist()
         val restored = StudyPlan(ctx,"first")
         org.junit.Assert.assertTrue(restored.bottomControls && restored.guideDone)
     }

@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.*
@@ -164,6 +165,30 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         }.toEpochDay()
     }
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val hint = LocalGuide.current.step
+    // Open the real calendar for the pencil tip. Keep the date, filters and
+    // previously selected range when leaving the guided steps.
+    var savedMode by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedFocus by rememberSaveable { mutableStateOf(false) }
+    var savedSearch by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(hint) {
+        if (hint != null) {
+            if (savedMode == null) {
+                savedMode = mode
+                savedFocus = monthDay
+                savedSearch = search
+            }
+            search = false
+            setMode(if (hint == Hint.Pencil) "Месяц" else "День")
+            list.scrollToItem(0)
+        } else savedMode?.let {
+            setMode(it)
+            monthDay = savedFocus
+            search = savedSearch
+            savedMode = null
+        }
+    }
     val tasks = plan?.tasks.orEmpty()
     val dailyTasks = remember(tasks, query) {
         tasks.filter { it.title.contains(query.trim(), true) || it.notes.contains(query.trim(), true) }
@@ -281,13 +306,15 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     Modifier.size(21.dp).graphicsLayer { rotationZ = angle }, tint = muted)
             }
             if (full) {
-                if (plan != null) CircleAction(
+                if (plan != null) Box(Modifier.highlightHint(Hint.Pencil, CircleShape)) { CircleAction(
                     if (editingDates) Icons.Outlined.Check else Icons.Outlined.Create,
                     if (editingDates) "Готово" else "Отметить дни", editingDates
-                ) { editingDates = !editingDates }
+                ) { editingDates = !editingDates } }
             }
             if (bottom) ThemeMenu()
-            CircleAction(Icons.Outlined.Search, "Поиск и фильтры", search || filtered, toggleSearch)
+            Box(Modifier.highlightHint(Hint.Find, CircleShape)) {
+                CircleAction(Icons.Outlined.Search, "Поиск и фильтры", search || filtered, toggleSearch)
+            }
             BellButton()
         }
         if (!own && title.isNotBlank()) {
@@ -348,17 +375,22 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
             }
         }
         if (loading || checkingMarks) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-    }, controls = {
+    }, controls = { hideWeek ->
         if (bottom) Divider(color = ink.copy(alpha = .09f))
-        calendar.AnimatedVisibility(visible = { !it.first },
+        AnimatedVisibility(visible = !full && !hideWeek,
             enter = expandVertically(expandFrom = if (bottom) Alignment.Bottom else Alignment.Top, animationSpec = tween(250)) + fadeIn(tween(190)),
             exit = shrinkVertically(shrinkTowards = if (bottom) Alignment.Bottom else Alignment.Top, animationSpec = tween(210)) + fadeOut(tween(140))
         ) {
-            Box(Modifier.testTag("weekArea")) { dates(false) }
+            Box(Modifier.testTag("weekArea").highlightHint(Hint.Week)) { dates(false) }
         }
         Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, top = 0.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            ScheduleModes(mode) { setMode(it) }
+            Box(Modifier.highlightHint(Hint.Layout, CircleShape)) {
+                ScheduleModes(mode) { next ->
+                    if (mode == next) scope.launch { list.animateScrollToItem(0) }
+                    setMode(next)
+                }
+            }
             Spacer(Modifier.weight(1f))
             if (!bottom) ThemeMenu()
             Spacer(Modifier.weight(1f))
@@ -510,7 +542,7 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                     val focus = animateFloatAsState(if (selected) 1f else 0f,
                         spring(.79f, 480f, .002f), label = "dateFocus")
                     val sweep = animateFloatAsState(if (count > 0) 90f * count.coerceAtMost(4)
-                        else if (selected || current) 90f else 0f, tween(245), label = "dateArc")
+                        else 0f, tween(245), label = "dateArc")
                     val base = if (night) rule else Color(0xFFE5E5E8)
                     val arc by animateColorAsState(if (red) calendarRed else if (selected || current) Color(0xFF3886FF)
                         else if (night) Color(0xFF557FBE) else Color(0xFFB4D1FF), tween(170), label = "weekRing")
@@ -657,33 +689,67 @@ private fun ScheduleModes(mode: String, onMode: (String) -> Unit) {
     }
 }
 
-// Keep day stepping in thumb reach. On tablets, both controls share the left pane.
+// On phones the header is the first row of the same scrollable list as the
+// classes. On wide screens the calendar has its own column beside the list.
 @Composable
 private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolean, bottom: Boolean,
                            header: @Composable ColumnScope.() -> Unit,
-                           controls: @Composable ColumnScope.() -> Unit,
+                           controls: @Composable ColumnScope.(Boolean) -> Unit,
                            lessons: LazyListScope.() -> Unit) {
+    val plan = LocalStudyPlan.current
+    val hint = LocalGuide.current.step
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 740.dp && maxHeight >= 330.dp
         val paneWidth = (maxWidth * .42f).coerceIn(370.dp, 484.dp)
         val height = maxHeight
-        val scroll = rememberScrollState()
-        LaunchedEffect(monthly) { scroll.scrollTo(0) }
-        val schedule: @Composable (Modifier) -> Unit = { modifier ->
-            key(generation) {
-                LazyColumn(modifier, state = list, contentPadding = PaddingValues(top = 9.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(11.dp), content = lessons)
+        val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.toPx() }
+        var hideWeek by remember(bottom, monthly, wide, hint) { mutableStateOf(false) }
+        val followScroll = remember(list, threshold, bottom, monthly, wide, hint) {
+            object : NestedScrollConnection {
+                private var travel = 0f
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (bottom && !monthly && !wide && hint == null && source == NestedScrollSource.Drag) {
+                        val delta = consumed.y
+                        if (delta * travel < 0f) travel = 0f
+                        travel += delta
+                        if (travel > threshold) hideWeek = false
+                        if (travel < -threshold) hideWeek = true
+                    }
+                    return Offset.Zero
+                }
             }
+        }
+        val atStart by remember(list) { derivedStateOf {
+            list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+        } }
+        // A short list can fit once the week disappears. Wait for the gesture
+        // to end before restoring it, so layout changes never oscillate.
+        LaunchedEffect(atStart, list.isScrollInProgress, hideWeek) {
+            if (atStart && !list.isScrollInProgress) hideWeek = false
         }
         val top: @Composable ColumnScope.() -> Unit = {
             header()
-            if (!bottom) controls()
+            if (!bottom) controls(false)
+        }
+        val schedule: @Composable (Modifier) -> Unit = { modifier ->
+            key(generation) {
+                LazyColumn(modifier.testTag("scheduleList").nestedScroll(followScroll), state = list,
+                    contentPadding = PaddingValues(top = if (wide) 9.dp else 0.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                    if (!wide) item(key = "calendar") {
+                        Column(Modifier.fillMaxWidth(), content = top)
+                    }
+                    lessons()
+                }
+            }
         }
         val dock: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth().heightIn(max = height * .48f)
-                .verticalScroll(rememberScrollState(), reverseScrolling = true), content = controls)
+                .verticalScroll(rememberScrollState(), reverseScrolling = true)) { controls(hideWeek) }
         }
         if (wide) {
+            val scroll = rememberScrollState()
+            LaunchedEffect(monthly, hint) { scroll.scrollTo(0) }
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
                 Column(Modifier.width(paneWidth).fillMaxHeight()) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), content = top)
@@ -693,11 +759,10 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxWidth().heightIn(max = height * (if (monthly) .78f else if (bottom) .42f else .58f))
-                    .verticalScroll(scroll), content = top)
                 schedule(Modifier.weight(1f).fillMaxWidth())
                 if (bottom) dock()
             }
         }
+        if (plan != null && hint != null) ScheduleHint(plan, hint, wide)
     }
 }
