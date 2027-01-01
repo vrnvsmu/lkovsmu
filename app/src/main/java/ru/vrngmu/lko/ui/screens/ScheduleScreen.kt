@@ -5,6 +5,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
@@ -260,6 +262,37 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
             }
         ) { change, dx -> change.consume(); distance += dx }
     }
+    // One recognizer for the entire viewport, including gaps and empty days.
+    // The phone header owns date picking, search chips and segmented controls.
+    val periodSwipe = Modifier.pointerInput(list, mode, date) {
+        val threshold = 42.dp.toPx()
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val header = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "calendar" }
+            if (header != null && down.position.y < header.offset + header.size) return@awaitEachGesture
+            var horizontal = false
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.singleOrNull() ?: break
+                if (change.id != down.id || change.isConsumed) break
+                val delta = change.position - down.position
+                val x = kotlin.math.abs(delta.x)
+                val y = kotlin.math.abs(delta.y)
+                if (!horizontal && maxOf(x, y) >= slop) {
+                    if (x <= 1.25f * y) break
+                    horizontal = true
+                }
+                if (horizontal) change.consume()
+                if (!change.pressed) {
+                    if (horizontal && x > threshold && x > 1.4f * y) {
+                        move(if (delta.x < 0f) 1L else -1L)
+                    }
+                    break
+                }
+            }
+        }
+    }
     LaunchedEffect(epoch, mode, target, monthDay, query, selectedType) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
     val page = (mode == "Месяц") to if (mode == "Месяц") month.atDay(1) else monday
     val calendar = updateTransition(page, label = "calendar")
@@ -311,7 +344,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         }
     }
     val bottom = plan?.bottomControls == true
-    ScheduleLayout(list, listGeneration to tasks.map { it.id }, full, bottom, header = {
+    ScheduleLayout(list, listGeneration to tasks.map { it.id }, full, bottom, periodSwipe, header = {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
             .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).heightIn(min = 48.dp)
@@ -490,7 +523,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                 }
                 itemsIndexed(lessons, key = { index, _ -> "lesson:$slot:$index" },
                     contentType = { _, _ -> "lesson" }) { index, row ->
-                    Column(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         dayBreaks[day]?.get(index)?.let { GapLine(it) }
                         val remaining = if (index == active) row.finish()?.minus(minute) else null
                         key(row) {
@@ -748,7 +781,7 @@ private fun ScheduleModes(mode: String, onMode: (String) -> Unit) {
 // On phones the header is the first row of the same scrollable list as the
 // classes. On wide screens the calendar has its own column beside the list.
 @Composable
-private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolean, bottom: Boolean,
+private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolean, bottom: Boolean, periodSwipe: Modifier,
                            header: @Composable ColumnScope.() -> Unit,
                            controls: @Composable ColumnScope.(Boolean) -> Unit,
                            lessons: LazyListScope.() -> Unit) {
@@ -789,7 +822,7 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
         }
         val schedule: @Composable (Modifier) -> Unit = { modifier ->
             key(generation) {
-                LazyColumn(modifier.testTag("scheduleList"), state = list,
+                LazyColumn(modifier.then(periodSwipe).testTag("scheduleList"), state = list,
                     contentPadding = PaddingValues(top = if (wide) 9.dp else 0.dp, bottom = 12.dp + weekSpace),
                     verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     if (!wide) item(key = "calendar") {

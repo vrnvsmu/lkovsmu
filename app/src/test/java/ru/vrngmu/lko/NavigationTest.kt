@@ -52,6 +52,29 @@ class NavigationTest {
         ui.runOnIdle { org.junit.Assert.assertTrue(tried) }
     }
 
+    @Test fun emptyScheduleViewportSwipesByCurrentPeriod() {
+        val table = Timetable(LkoNetworkClient())
+        val clock = java.time.Clock.fixed(java.time.Instant.parse("2026-06-10T09:00:00Z"), ZoneId.of("Europe/Moscow"))
+        ui.setContent { VrngmuLkoTheme { ScheduleScreen(table, "", {}, clock) } }
+        fun slide(left: Boolean) {
+            ui.onNodeWithTag("scheduleList").performTouchInput {
+                val a = percentOffset(.82f, .94f)
+                val b = percentOffset(.18f, .94f)
+                if (left) swipe(a, b, 300) else swipe(b, a, 300)
+            }
+        }
+        slide(true)
+        ui.onNodeWithText("11").assertIsSelected()
+        tab("7д").performClick()
+        slide(false)
+        ui.onNodeWithText("4").assertIsSelected()
+        tab("30д").performClick()
+        slide(true)
+        ui.onNodeWithText("Июль 2026").assertExists()
+        slide(false)
+        ui.onNodeWithText("Июнь 2026").assertExists()
+    }
+
     @Test fun dragAlongDatesCommitsOnceOnRelease() {
         val day = LocalDate.of(2026, 6, 1)
         val choices = mutableListOf<LocalDate>()

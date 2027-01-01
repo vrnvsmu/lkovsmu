@@ -1,11 +1,12 @@
 # Android · карта изменений
 
-Ветка `verify/unik-android`. [Код 2.8.4, versionCode 26](https://github.com/vrnvsmu/lkovsmu/tree/b79c1e5b524a6a32ed9838445e1714d9c3407343). [Общие требования и различия платформ](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md). Ссылки ниже ведут в эту ветку. Пакет исходников `app/src/main/java/ru/vrngmu/lko/`. Тесты [здесь](../app/src/test/java/ru/vrngmu/lko).
+Ветка `verify/unik-android`. Текущая версия 2.8.5 (27), `.fast285` и `.guide285`. [Предыдущий код 2.8.4, versionCode 26](https://github.com/vrnvsmu/lkovsmu/tree/b79c1e5b524a6a32ed9838445e1714d9c3407343). [Общие требования и различия платформ](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md). Ссылки ниже ведут в эту ветку. Пакет исходников `app/src/main/java/ru/vrngmu/lko/`. Тесты [здесь](../app/src/test/java/ru/vrngmu/lko).
 
 ## Куда идти по симптому
 
 | Сценарий | Файлы и решение | Тест или наблюдение |
 | --- | --- | --- |
+| Свайп по списку занятий | `ScheduleLayout` → `periodSwipe` на всей LazyColumn, кроме календаря и фильтров. Проверить пустую область и правую колонку на планшете | `NavigationTest.emptyScheduleViewportSwipesByCurrentPeriod` |
 | Свайп по числам листает страницу | [ScheduleScreen](../app/src/main/java/ru/vrngmu/lko/ui/screens/ScheduleScreen.kt) → `CalendarGrid` → [SlideTrack](../app/src/main/java/ru/vrngmu/lko/ui/theme/SlideTrack.kt). Родительский `swipe` переключает период, дочерний жест потребляет движение | `NavigationTest.dragAlongDatesCommitsOnceOnRelease`, `onlyDatesOfThisMonthAreSelectable` |
 | При возврате потеряны месяц и число | `ScheduleScreen` → `epoch`, `monthDay`, `compactMode`, `setMode`. Повторный выбор расписания и возврат из другой вкладки имеют разный смысл | `scheduleReselectReturnsTodayButTabSwitchPreservesDateAndMode`, `monthStaysOpenAndRemembersDayWhenSwitchingTabs` |
 | Меню прыгает под пальцем | [Navigation](../app/src/main/java/ru/vrngmu/lko/ui/screens/Navigation.kt) → `BottomTabs`, для переключателей `LensBar`. Границы жеста зависят от исходной вкладки | `bottomDragSelectsOneTabAndCanReturnWithoutMovingTheDock` |
