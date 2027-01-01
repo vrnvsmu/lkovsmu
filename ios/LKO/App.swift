@@ -1,5 +1,6 @@
 import UIKit
 import Security
+import BackgroundTasks
 import UserNotifications
 
 private struct SavedPortal: Codable {
@@ -40,6 +41,13 @@ import EventKit
 final class App: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Cabinet.refreshID, using: .main) { [weak self] task in
+            guard let cabinet = self?.window?.rootViewController as? Cabinet else {
+                task.setTaskCompleted(success:false)
+                return
+            }
+            cabinet.refreshGrades(task)
+        }
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.rootViewController = Cabinet()
         w.makeKeyAndVisible()
@@ -73,6 +81,44 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
     }()
     private let local = WKWebView()
     private let store = EKEventStore()
+    static let refreshID = "ru.vrngmu.lko.gradeRefresh"
+    private var gradeTask: BGTask?
+    private func scheduleGrades(_ enabled:Bool) {
+        UserDefaults.standard.set(enabled,forKey:"gradeRefresh")
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier:Self.refreshID)
+        guard enabled else { return }
+        let request = BGAppRefreshTaskRequest(identifier:Self.refreshID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow:900)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+    private func finishGrades(_ task:BGTask, _ ok:Bool) {
+        guard gradeTask === task else { return }
+        gradeTask = nil
+        task.setTaskCompleted(success:ok)
+    }
+    func refreshGrades(_ task:BGTask) {
+        let enabled = UserDefaults.standard.bool(forKey:"gradeRefresh")
+        scheduleGrades(enabled)
+        guard enabled, SavedPortal.read() != nil else { task.setTaskCompleted(success:false); return }
+        gradeTask = task
+        task.expirationHandler = { [weak self,weak task] in
+            DispatchQueue.main.async {
+                if let task = task { self?.finishGrades(task,false) }
+            }
+        }
+        Task {
+            for _ in 0..<18 {
+                guard gradeTask === task else { return }
+                if !signingIn && allowed(portal.url) && !local.isLoading {
+                    let result = try? await local.callAsyncJavaScript("return await checkGrades()",arguments:[:],in:nil,in:.page)
+                    if result as? Bool == true { finishGrades(task,true); return }
+                }
+                try? await Task.sleep(nanoseconds:1_000_000_000)
+            }
+            finishGrades(task,false)
+        }
+    }
+
     private var signingIn = false
     private var fallback: SavedPortal?
     private func persist(_ login: String, _ password: String) async -> Bool {
@@ -216,6 +262,9 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     const form = document.querySelector("#signin")
                     if (!form || !form.querySelector("input[type=password]") || form.checkValidity()) throw Error("Login UI")
                     if (form.querySelectorAll('button').length !== 1 || form.querySelector('button').textContent !== 'Войти') throw Error("Login button")
+                    if (!form.querySelector('#remember').checked) throw Error('Remember option')
+                    const archiveEntry={request:{url:'http://lko.vrngmu.ru/student/orders'},response:{status:200,content:{text:'<table><tr><td>01.01</td><td>1</td><td>Тест</td></tr></table>'}}}
+                    if(readArchive([archiveEntry])[0].rows[0][0]!=='Тест')throw Error('Offline orders')
                     demo()
                     const testWidth = async width => {
                         document.documentElement.style.width=width+'px'
@@ -461,6 +510,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         switch op {
         case "retryAccount": restoreAccount()
         case "forgetAccount":
+            scheduleGrades(false)
             fallback = nil
             SavedPortal.clear()
         case "login":
@@ -471,6 +521,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             Task {
                 let error = await authenticate(login, password)
                 if error.isEmpty {
+                    scheduleGrades(false)
                     SavedPortal.clear()
                     if data["remember"] as? Bool == true {
                         let stored = await persist(login,password)
@@ -483,6 +534,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             }
             return
         case "logout":
+            scheduleGrades(false)
             signingIn = false
             portal.stopLoading()
             fallback = nil
@@ -545,6 +597,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                 }
             }
             return
+        case "scheduleGrades": scheduleGrades(data["enabled"] as? Bool == true && SavedPortal.read() != nil)
         case "allowGrades":
             guard SavedPortal.read() != nil else { replyHandler(false,nil); return }
             Task {

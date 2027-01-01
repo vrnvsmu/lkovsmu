@@ -295,3 +295,7 @@ footer nav,.seg{touch-action:pan-y}
 footer nav button,.seg button{touch-action:pan-y}
 @media(min-width:740px){footer nav{--slot:175px;width:531px}}
 @media(max-width:375px){footer nav{--slot:39px}footer{padding-inline:9px;gap:6px}footer nav button.active b{font-size:12px}footer .taskButton{width:43px;height:43px}}
+
+.archivePick{display:block;color:var(--blue);font-size:.92rem;padding:10px}
+#archiveFilter{width:100%;font-size:1rem}
+#archiveRows .panel{content-visibility:auto;contain-intrinsic-size:auto 110px}

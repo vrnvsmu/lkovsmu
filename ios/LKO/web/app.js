@@ -19,13 +19,15 @@ const circle=(a,i,label,on=false)=>btn(a,icon(i),'round '+(on?'on':''),label)
 const spinner='<span class="spinner"></span>'
 let timer,session=0,s,config,cache,requests,errors
 function toast(t){clearTimeout(timer);if(sheet.open){let el=sheet.querySelector('.alert')||sheet.appendChild(document.createElement('p'));el.className='alert';el.textContent=t;return}$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',3200)}
+let archive=null
 function login(msg=''){
+ archive=null
  app.className='';s=null;session++;sheet.close();foot.innerHTML=''
  app.innerHTML=`<section class="login"><img class="brand" src="lko_mark.webp" alt="ВГМУ"><h1>Личный кабинет</h1><p>ВГМУ им. Н. Н. Бурденко</p><form id="signin">
  <input required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" placeholder="E-mail" aria-label="E-mail" enterkeyhint="next">
  <input required type="password" autocomplete="current-password" placeholder="Пароль" aria-label="Пароль" enterkeyhint="go">
  <label class="remember"><input id="remember" type="checkbox" checked>Запомнить меня</label>
- <button class="primary" type="submit">Войти</button></form>${btn('demo','Посмотреть демоверсию','link')}<small role="status">${esc(msg)}</small></section>`
+ <button class="primary" type="submit">Войти</button></form>${btn('demo','Посмотреть демоверсию','link')}<label class="archivePick">Открыть архив HAR<input type="file" id="archiveFile" hidden></label><small role="status">${esc(msg)}</small></section>`
  const form=document.querySelector('#signin')
  form.onsubmit=async e=>{
   e.preventDefault()
@@ -72,6 +74,7 @@ function start(me,test){
  config={tasks:[],red:[],breaks:true,rating:false,theme:null,...config}
  theme();if(!config.taught)beginTour();render();scrollTo(0,0)
  if(!test){
+  if(config.alerts)native('scheduleGrades',{enabled:true})
   setTimeout(resumeChecks,2500)
   const id=session
   setTimeout(()=>{
@@ -97,6 +100,8 @@ document.addEventListener('click',e=>{
  if(a==='retryAccount')return native('retryAccount')
  if(a==='forgetAccount')return native('forgetAccount').then(()=>login())
  if(a==='login')return login()
+ if(a==='archiveTab')return showArchive(0)
+ if(a.startsWith('archiveTab:'))return showArchive(Number(a.split(':')[1]))
  if(a==='demo')return demo()
  if(a==='close'){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return sheet.close()
@@ -258,7 +263,12 @@ function grades(){
  }
  const firstTerm=Math.max(1,2*(years.length-1-years.indexOf(s.year))+1)
  const months=(s.all?years:[s.year]).flatMap(y=>range(12).reverse().filter(i=>!s.half||s.half===(i<5?1:2)).map(i=>addMonth(y+'-09',i))).filter(m=>m<=month(today()))
- const rows=months.flatMap(marksFor).sort((a,b)=>b.day.localeCompare(a.day))
+ const rows=months.flatMap(marksFor).flatMap(row=>{
+  if(!row.resolved)return [row]
+  const times=[...new Set(row.marks.map(m=>m.start))]
+  if(times.length<2||times.some(t=>!t))return [row]
+  return times.map(slot=>({...row,slot,marks:row.marks.filter(m=>m.start===slot)}))
+ }).sort((a,b)=>b.day.localeCompare(a.day))
  const map=new Map()
  for(const r of rows){
   const m=+r.day.slice(5,7),y=+r.day.slice(0,4)-(m<9?1:0),term=(years[0]-y)
@@ -274,7 +284,7 @@ function grades(){
  ${Array.from(map.values()).map((g,i)=>{
   const marks=g.rows.flatMap(r=>r.marks).reverse()
   const opened=s.openSubject===g.title+g.sub
-  const lines=!opened?'':g.rows.map(r=>btn('result:'+(s.entries.push(r)-1),`<span>${esc(r.day.split('-').reverse().join('.'))}</span>${r.marks.map(m=>grade(m.value)).join('')}`,'result')).join('')
+  const lines=!opened?'':g.rows.map(r=>btn('result:'+(s.entries.push(r)-1),`<span>${esc(r.day.split('-').reverse().join('.')+(r.slot?' · '+r.slot:''))}</span>${r.marks.map(m=>grade(m.value)).join('')}`,'result')).join('')
   ;(s.groups??=[])[i]=g.title+g.sub
   return `<section class="panel subject" data-match="${esc(g.title)}">${btn('subject:'+i,'<strong>'+esc(g.title)+'</strong>'+(config.rating?grade(g.rating??'—'):'')+icon(opened?'up':'down'),'subjectTitle')}<small>${esc(g.sub)}</small>
    ${opened?lines:'<div class="previewMarks">'+marks.slice(0,6).map(m=>grade(m.value)).join('')+(marks.length>6?'<b>+'+(marks.length-6)+'</b>':'')+'</div>'}</section>`
@@ -284,7 +294,7 @@ const setting=(a,t,enabled)=>btn(a,esc(t)+`<i class="toggle ${enabled?'yes':''}"
 function gradeOptions(){
  if(s.test)return ''
  const status=s.checkStatus||(config.lastCheck?new Date(config.lastCheck).toLocaleString('ru-RU'):'')
- return '<section class="panel">'+setting('gradeAlerts','Уведомления об оценках',config.alerts)+'<small>Проверка при открытии и каждые 15 минут в активном приложении.</small>'+(config.alerts?btn('checkGrades',s.checking?'Проверяем…':'Проверить сейчас','link')+'<small>'+esc(status)+'</small>':'')+'</section>'
+ return '<section class="panel">'+setting('gradeAlerts','Уведомления об оценках',config.alerts)+'<small>Проверка при открытии и каждые 15 минут в приложении. Время фонового обновления определяет iOS.</small>'+(config.alerts?btn('checkGrades',s.checking?'Проверяем…':'Проверить сейчас','link')+'<small>'+esc(status)+'</small>':'')+'</section>'
 }
 async function checkGrades(){
  if(!s||s.test||!config.alerts||s.checking)return
@@ -307,7 +317,8 @@ async function checkGrades(){
   s.checkStatus=''
   cache['j'+current]=a;cache['j'+prev]=b;cache.b=book
   save()
-  if(changes.length){native('gradeChange');toast('Обновлены оценки')}
+  if(changes.length){await native('gradeChange');toast('Обновлены оценки')}
+  return true
  }catch{owner.checkStatus='Не удалось проверить оценки'}
  finally{owner.checking=false;if(owner===s&&s.tab!==0)schedulePaint('grades')}
 }
@@ -347,7 +358,7 @@ async function accountPage(kind,v){
  }catch(err){body='<p>'+esc(err.message)+'</p>'}
  if(id!==session||!sheet.open||!view.isConnected)return
  if(kind==='news'&&cache.feed.news[+v].image)body='<img class="newsImage" alt="" data-pic="'+Number(v)+'">'+body
- if(kind==='services'&&body){s.serviceQuery='';body=searchBox('serviceQuery','Найти услугу')+body}
+ if(kind==='services'&&body){s.serviceQuery='';body=btn('site:services/my/requests','Подать заявление','primary')+searchBox('serviceQuery','Найти услугу')+body}
  modal(title,(body||'<p>Нет доступных записей</p>')+(s.test?'':btn('external:'+kind+','+v,'Открыть на сайте ВГМУ','link')))
  loadImages(sheet)
 }
@@ -576,17 +587,24 @@ function modal(title,body){
 const field=(label,value)=>value?`<div class="field"><small>${esc(label)}</small>${esc(value)}</div>`:''
 function detail(e){
  const r=e.row||(e.marks?e:null)
- const matched=e.start?e:(cache['s'+month(e.day)]||[]).find(x=>x.day===e.day&&key(x.title)===key(e.title))
+ const matched=e.start?e:(cache['s'+month(e.day)]||[]).find(x=>x.day===e.day&&key(x.title)===key(e.title)&&(!e.slot||x.start===e.slot))
  const time=matched?`<div class="lessonTime"><strong>${esc(matched.start)}</strong> до ${esc(matched.end)}<div>${badge(matched.type)} ${duration(minutes(matched.end)-minutes(matched.start))}</div></div>`:''
  const info=(marks,loading=false,error='')=>`<p>${esc(dateText(e.day,{day:'numeric',month:'long',year:'numeric'}))}</p>${time}
  ${field('Аудитория',[matched?.room,matched?.address].filter(Boolean).join(', '))}${field('Преподаватель',matched?.teacher||e.teacher)}${field('Заметка',e.note)}
  ${(marks||[]).map(m=>`<div class="field row">${grade(m.value)}<div><small>Тема</small>${loading?spinner:esc(m.topic||'Не указана')}${m.teacher!==matched?.teacher?'<small>'+esc(m.teacher)+'</small>':''}${!matched?esc(m.start):''}</div></div>`).join('')}
- ${esc(error)}${matched?btn('remind','Добавить в календарь','primary'):''}${e.personal?btn('remove','Удалить событие','link alert'):''}`
+ ${error?btn('retryTopic',esc(error)+' · Повторить','link'):''}${matched?btn('remind','Добавить в календарь','primary'):''}${e.personal?btn('remove','Удалить событие','link alert'):''}`
  s.detail=matched
- const loading=r&&!s.test
+ s.topicSource=e
+ const loading=r&&!s.test&&!r.resolved
  modal(e.title,info(r?.marks,loading))
  const token=sheet.firstChild
- if(loading)topics(r).then(m=>{if(sheet.open&&token===sheet.firstChild)modal(e.title,info(m))}).catch(()=>{if(sheet.open&&token===sheet.firstChild)modal(e.title,info(r.marks,false,'Темы пока недоступны'))})
+ if(loading)topics(r).then(m=>{
+  r.marks=m;r.resolved=true
+  if(sheet.open&&token===sheet.firstChild){
+   modal(e.title,info(m))
+   if(s.tab===1)render()
+  }
+ }).catch(()=>{if(sheet.open&&token===sheet.firstChild)modal(e.title,info(r.marks,false,'Темы пока недоступны'))})
 }
 function modalError(text){
  if(!sheet.querySelector('.alert'))sheet.insertAdjacentHTML('beforeend','<p class="alert"></p>')
@@ -641,7 +659,7 @@ async function act(a,v){
   const enabled=!config.alerts
   if(enabled&&!await native('allowGrades'))return toast('Включите «Запомнить меня» при входе и разрешите уведомления')
   if(id!==session)return
-  config.alerts=enabled;save();if(enabled)checkGrades();break
+  config.alerts=enabled;save();native("scheduleGrades",{enabled});if(enabled)checkGrades();break
  }
  case 'checkGrades':checkGrades();break
  case 'notices':return notices()
@@ -672,6 +690,7 @@ async function act(a,v){
  case 'years':s.all=!s.all;s.half=0;break
  case 'gradeSearch':s.gradeSearch=!s.gradeSearch;s.subjects='';break
  case 'rating':case 'breaks':config[a]=!config[a];save();break
+ case 'retryTopic':return detail(s.topicSource)
  case 'lesson':case 'result':return detail(e)
  case 'exam':return modal(e.title,badge(e.value)+field('Форма контроля',e.type)+field('Преподаватель',e.teacher)+field('Дата сдачи',e.date)+field('Часы',e.hours)+field('Зачётные единицы',e.credits))
  case 'alarm':return reminder(e)
@@ -778,3 +797,83 @@ async function checkAccount(){
   if(id===session)start(me,false)
  }catch{if(id===session)login('Войдите в личный кабинет повторно')}
 }
+
+function readArchive(entries){
+ const sections=new Map()
+ function add(label,title,body){
+  if(!title)return
+  if(!sections.has(label))sections.set(label,new Map())
+  const rows=sections.get(label)
+  if(rows.size>=3000)return
+  const row=[String(title).slice(0,240),body.filter(Boolean).join(' · ').slice(0,600)]
+  rows.set(JSON.stringify(row),row)
+ }
+ for(const entry of entries){
+  try{
+   const url=new URL(entry.request.url),content=entry.response.content
+   if(!['http://lko.vrngmu.ru','https://lko.vrngmu.ru'].includes(url.origin)||entry.response.status!==200||!content?.text||content.text.length>5000000)continue
+   const path=url.pathname
+   if(!/^\/(journal\/get|student\/book\/list|student\/orders|services\/my\/requests|schedule\/(groups|teachers)\/list|livewire\/message\/schedule-(group|teacher)-main)$/.test(path))continue
+   const raw=content.encoding==='base64'?new TextDecoder().decode(Uint8Array.from(atob(content.text),c=>c.charCodeAt(0))):content.text
+   if(path==='/journal/get'){
+    const data=JSON.parse(raw)
+    for(const lesson of values(data.lessons)){
+     for(const [day,items] of Object.entries(lesson.items||{})){
+      for(const row of journalRows({lessons:[{...lesson,items:{[day]:items}}]},month(day)))add('Журнал',row.title,[day,row.marks.map(m=>m.value).join(', ')])
+     }
+    }
+   }else if(path==='/student/book/list'){
+    for(const r of bookRows(raw))add('Зачётка',r.title,[r.term+' семестр',r.date,r.type,r.value,r.teacher])
+   }else if(path==='/student/orders'){
+    for(const tr of all(parse(raw),'tbody tr')){
+     const c=Array.from(tr.cells,x=>x.textContent.trim())
+     add('Приказы',c[2],[c[0],c[1],c[3]])
+    }
+   }else if(path==='/services/my/requests'){
+    for(const el of all(parse(raw),'.py-5.border-b[x-data]'))add('Услуги',txt(el,'.cursor-pointer .font-semibold'),[el.textContent.trim()])
+   }else{
+    const components=path.startsWith('/livewire/')?[JSON.parse(raw)]:all(parse(raw),'[wire\\:initial-data]').map(el=>JSON.parse(el.getAttribute('wire:initial-data')))
+    for(const c of components){
+     const rows=c.serverMemo?.data?.events
+     if(rows)for(const e of events(rows))add(path.includes('teacher')?'Преподаватели':'Расписание',e.title,[e.day,e.start,e.end,e.room,e.teacher,e.group])
+    }
+   }
+  }catch{}
+ }
+ return [...sections].map(([label,rows])=>({label,rows:[...rows.values()]}))
+}
+function showArchive(index){
+ if(!archive)return
+ const sec=archive[index]
+ app.innerHTML='<header><h2>Архив HAR</h2>'+btn('login','Закрыть','link')+'</header><div class="chips">'+archive.map((x,i)=>btn('archiveTab:'+i,x.label,i===index?'on':'')).join('')+'</div><input id="archiveFilter" type="search" placeholder="Поиск"><section id="archiveRows"></section>'
+ const input=$('#archiveFilter')
+ input.oninput=()=>{
+  const q=key(input.value),list=sec.rows.filter(r=>key(r.join(' ')).includes(q))
+  const root=$('#archiveRows')
+  root.innerHTML=''
+  let n=0
+  function append(){
+   root.querySelector('button')?.remove()
+   root.insertAdjacentHTML('beforeend',list.slice(n,n+50).map(([title,t])=>'<section class="panel"><strong>'+esc(title)+'</strong><p>'+esc(t)+'</p></section>').join(''))
+   n+=50
+   if(n<list.length){const more=document.createElement('button');more.textContent='Показать ещё';more.onclick=append;root.append(more)}
+  }
+  append()
+ }
+ input.oninput()
+ scrollTo(0,0)
+}
+document.addEventListener('change',async e=>{
+ if(e.target.id!=='archiveFile'||!e.target.files.length)return
+ const file=e.target.files[0]
+ if(file.size>80000000)return login('Архив больше 80 МБ')
+ const id=++session
+ app.innerHTML=opening()
+ try{
+  const data=JSON.parse(await file.text())
+  if(id!==session)return
+  archive=readArchive(data.log.entries)
+  if(!archive.length)throw Error()
+  showArchive(0)
+ }catch{login('Не найдены поддерживаемые данные ВГМУ в HAR')}
+})
