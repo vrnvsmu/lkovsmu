@@ -109,10 +109,17 @@ function journalRows(data,ym){
   for(const [day,items] of Object.entries(source.items||{})){
    if(month(day)!==ym)continue
    const marks=[]
-   for(const event of values(items))for(const m of values(event.marks)){
-    if(m.mark_value_standard!=null&&String(m.mark_value_standard).trim())marks.push({value:String(m.mark_value_standard),ids:[m.id,event.id,m.lesson_id,event.lesson_id].filter(v=>v!=null).map(String),teacher:teacherLabel(m)||teacherLabel(event),start:event.start_date?.slice(11,16)})
-   }
-   if(marks.length)rows.push({source,day,marks,title:source.title,rating:source.rating})
+   const events=values(items)
+   events.forEach((event,index)=>{
+    const add=(m,value)=>marks.push({value,index,ids:[m.id,event.id,m.lesson_id,event.lesson_id].filter(v=>v!=null).map(String),teacher:teacherLabel(m)||teacherLabel(event),start:event.start_date?.slice(11,16)})
+    for(const m of values(event.marks)){
+     const raw=String(m?.mark_value_standard??'').trim()
+     if(raw)add(m,/^(н|нб|н\/б|отсутствие|отсутствовала?)$/iu.test(raw)?'Н':raw)
+    }
+    const flag=String(event.absent??'').trim()
+    if((Number(flag)>0||/^(true|да|н|нб|н\/б|absent|отсутствие|отсутствовала?)$/iu.test(flag))&&!marks.some(m=>m.index===index&&m.value==='Н'))add(event,'Н')
+   })
+   if(marks.length)rows.push({source,day,marks,eventCount:events.length,title:source.title,rating:source.rating})
   }
  }
  return rows.sort((a,b)=>b.day.localeCompare(a.day))

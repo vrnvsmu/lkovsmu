@@ -107,3 +107,41 @@ dialog{max-width:560px}
 }
 .full .marked.selected span{color:var(--red)}
 @media(min-width:740px){.single>.wideTitle+h3{display:none}}
+
+/* The clock and reminder sit directly on the lesson card. */
+.time,aside .round{background:transparent}
+aside .round{width:44px;height:40px}
+.grade.absent{color:var(--red);background:var(--rose)}
+.brand{background:transparent;border-radius:22px}
+.crest{width:min(65vw,310px);max-height:53dvh;object-fit:contain;animation:fade .5s}
+.login progress{width:135px;height:4px;accent-color:var(--blue);margin-top:20px}
+dialog:has(#lookup){height:78dvh;overflow:hidden}
+#hits{height:calc(100% - 234px);overflow-y:auto;overscroll-behavior:contain}
+.tools.lower header{gap:4px}.tools.lower .title{font-size:clamp(16px,5vw,22px);flex-wrap:wrap}
+.lower header .row{gap:4px}.lower .seg button{padding:0 6px}
+.preferences .seg{margin:12px 0}
+.hint{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:5;width:min(92vw,425px);background:var(--card);border-radius:24px;box-shadow:0 6px 32px #0002;border:1px solid var(--blue);padding:10px 16px;max-height:47dvh;overflow:auto}
+.hint .row{margin-top:7px}.hint p{font-size:14px;line-height:1.42;margin:6px 0 10px}
+.hint .spacer{flex:1}.hint .seg{background:var(--light)}.fold{gap:9px;padding:4px 0;width:100%;text-align:left}
+.fold small{color:var(--blue);font-weight:bold}.fold strong{flex:1}
+.pointed{outline:2px solid var(--blue);outline-offset:2px}.calendar.pointed{border-radius:16px}
+@media(max-width:739px){
+ .bottom .dock{position:fixed;bottom:calc(74px + env(safe-area-inset-bottom));z-index:3;left:0;right:0;pointer-events:none}
+ .bottom .dock>*{pointer-events:auto;background:var(--bg);padding:8px 16px;margin:0}
+ .bottom .dock .calendar{transition:transform .23s ease,opacity .18s}
+ .bottom .bar{position:relative;padding-top:5px}
+ .bottom.hideWeek .dock .calendar{transform:translateY(100%);opacity:0;pointer-events:none}
+ .bottom.week{padding-bottom:calc(222px + env(safe-area-inset-bottom))}
+ .bottom.month{padding-bottom:calc(148px + env(safe-area-inset-bottom))}
+ .bottom.week .hint{bottom:calc(220px + env(safe-area-inset-bottom))}
+ .bottom.month .hint{bottom:calc(145px + env(safe-area-inset-bottom))}
+ .bottom .tools{padding-bottom:5px}
+ .bottom header .round{width:36px;height:36px}
+}
+@media(min-width:740px){
+ .lower{display:flex;flex-direction:column;min-height:calc(100dvh - 144px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+ .lower .dock{margin-top:auto}
+ .hint{left:auto;right:4%;transform:none;width:min(43%,430px)}
+ .hint.step3{right:auto;left:4%;width:min(38%,380px)}
+}
+@media(max-height:520px){.bottom.week .hint,.bottom.month .hint,.hint{top:12px;bottom:auto;max-height:43dvh}}

@@ -119,7 +119,23 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     }
                     const tap = a => document.querySelector('[data-a="' + a + '"]').click()
                     const verify = ok => { if (!ok) throw Error('UI check failed') }
+                    verify(document.querySelector('.hint'))
+                    const attendance = journalRows({lessons:[{items:{'2027-01-03':[
+                        {marks:[],absent:'Н'}, {marks:[],absent:false},
+                        {marks:[{mark_value_standard:'4'}],absent:''}
+                    ]}}]}, '2027-01')
+                    verify(attendance[0].marks.map(m=>m.value).join(',')==='Н,4')
+                    tap('layout:1')
+                    verify(document.querySelector('.lower .dock'))
+                    tap('tip:1')
+                    tap('tip:2')
+                    verify(document.querySelector('.calendar.full'))
+                    tap('tip:5')
+                    tap('tab:2')
+                    tap('layout:0')
+                    tap('tab:0')
                     verify(document.querySelectorAll('.card').length===3)
+                    verify(document.querySelector('.absent'))
                     verify(!document.querySelector('[data-a="add"]'))
                     if (innerWidth<740) {
                         await testWidth(375)
