@@ -195,6 +195,31 @@ class TimetableTest {
         assertEquals(2, requests)
     }
 
+    @Test fun scheduleAndJournalShareFreshMarksAndRespectExplicitRefresh() = runBlocking {
+        val period = YearMonth.now(java.time.ZoneId.of("Europe/Moscow"))
+        var requests = 0
+        val mock = OkHttpClient.Builder().addInterceptor { chain ->
+            requests++
+            val score = 3 + requests
+            val raw = """{"lessons":{"a":{"title":"Анатомия","items":{"${period.atDay(2)}":[{"marks":[{"mark_value_standard":$score}]}]}}}}"""
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(raw.toResponseBody()).build()
+        }
+        val table = Timetable(LkoNetworkClient(false, mock))
+        assertEquals(listOf("4"), table.gradeMonth(period, false).single().values)
+        repeat(3) {
+            assertEquals(listOf("4"), table.marks(period, false).values.single())
+            assertEquals(listOf("4"), table.gradeMonth(period, false).single().values)
+        }
+        assertEquals(1, requests)
+        assertEquals(listOf("5"), table.gradeMonth(period, true).single().values)
+        assertEquals(listOf("5"), table.marks(period, false).values.single())
+        assertEquals(2, requests)
+        assertEquals(listOf("6"), table.marks(period, true).values.single())
+        assertEquals(listOf("6"), table.gradeMonth(period, false).single().values)
+        assertEquals(3, requests)
+    }
+
     @Test fun semesterFiltersSplitAtFebruaryAndSeptember() {
         val now = YearMonth.of(2026, 12)
         fun term(n: Int) = ru.vrngmu.lko.ui.screens.journalPeriods(now, 2025, 2025, n)

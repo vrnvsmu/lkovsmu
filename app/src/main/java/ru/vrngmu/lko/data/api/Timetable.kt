@@ -272,20 +272,24 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
             if (rows.isNotEmpty() && rows.keys.none {
                     it.date >= period.atDay(1).minusDays(6) && it.date <= period.atEndOfMonth().plusDays(6)
                 }) throw java.io.IOException("Журнал вернул другой месяц")
-            journalDays(period, rows, names)
+            Triple(journalDays(period, rows, names), rows, names)
         }
         val first = fetchMonth()
         // The portal occasionally gives a successful but empty response after a switch.
         // Confirm this once before replacing marks or caching an empty month.
-        val days = if (first.isEmpty()) {
+        val (days, rows, names) = if (first.first.isEmpty()) {
             delay(180)
             fetchMonth()
         } else first
         currentCoroutineContext().ensureActive()
-        // Do not reuse stale lesson identifiers after an update in the journal.
-        clearMonth(period)
-        journals.remove(period)
-        if (archive.keys.any { YearMonth.from(it.date) == period }) archive = emptyMap()
+        // A trip to the journal and back should not download this month's grades twice.
+        // Historical pages outside the active schedule keep only the lightweight summaries.
+        val current = YearMonth.now(java.time.ZoneId.of("Europe/Moscow"))
+        if (period == current || period in journals || window.any { it.month == period }) {
+            storeJournal(period, rows, names)
+        } else {
+            invalidateDetails(period)
+        }
         return saveHistory(period, days)
     }
 
@@ -294,14 +298,28 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
         if (!refresh && cached != null && System.nanoTime() - cached.first < 60_000_000_000L) return cached.second
         val loaded = mutableMapOf<JournalKey, com.google.gson.JsonObject>()
         val rows = withContext(Dispatchers.IO) { journalRows(client.journal(period), loaded) }
+        currentCoroutineContext().ensureActive()
+        storeJournal(period, rows, loaded)
+        return rows
+    }
+
+    private fun invalidateDetails(period: YearMonth) {
         clearMonth(period)
-        subjects.putAll(loaded)
+        if (archive.keys.any { YearMonth.from(it.date) == period }) archive = emptyMap()
+    }
+
+    private fun storeJournal(period: YearMonth, rows: Map<JournalKey, List<String>>,
+                             loaded: Map<JournalKey, com.google.gson.JsonObject>) {
+        invalidateDetails(period)
+        history.remove(period)
+        journals.remove(period)
+        // Adjacent months can overlap in a calendar response.
+        for ((key, name) in loaded) if (YearMonth.from(key.date) == period) subjects[key] = name
         journals[period] = System.nanoTime() to rows
         if (journals.size > 4) {
             val first = journals.keys.first()
             journals.remove(first)
             clearMonth(first)
         }
-        return rows
     }
 }
