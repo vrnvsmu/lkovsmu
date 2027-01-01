@@ -299,3 +299,10 @@ footer nav button,.seg button{touch-action:pan-y}
 .archivePick{display:block;color:var(--blue);font-size:.92rem;padding:10px}
 #archiveFilter{width:100%;font-size:1rem}
 #archiveRows .panel{content-visibility:auto;contain-intrinsic-size:auto 110px}
+
+@supports (content-visibility:auto) {
+ .grades>.subject,.grades>.exam,.services>.story,.services>[data-match] {
+  content-visibility:auto;
+  contain-intrinsic-size:auto 115px;
+ }
+}

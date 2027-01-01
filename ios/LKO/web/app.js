@@ -22,6 +22,7 @@ function toast(t){clearTimeout(timer);if(sheet.open){let el=sheet.querySelector(
 let archive=null
 function login(msg=''){
  archive=null
+ monthSeeds.clear()
  app.className='';s=null;session++;sheet.close();foot.innerHTML=''
  app.innerHTML=`<section class="login"><img class="brand" src="lko_mark.webp" alt="ВГМУ"><h1>Личный кабинет</h1><p>ВГМУ им. Н. Н. Бурденко</p><form id="signin">
  <input required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" placeholder="E-mail" aria-label="E-mail" enterkeyhint="next">
@@ -68,7 +69,7 @@ async function connected(){
 }
 function demo(){start({name:'Анна Смирнова',group:'П-301',faculty:'Педиатрический факультет',course:3},true)}
 function start(me,test){
- session++;cache={};requests={};errors={}
+ monthSeeds.clear();session++;cache={};requests={};errors={}
  s={me,test,account:test?'example':'student:'+ (me.number||me.name+' '+me.group),target:{title:me.group,id:me.group},tab:0,day:today(),mode:1,filter:'',q:'',year:academic(),half:0,book:false,term:0}
  config=JSON.parse(localStorage.getItem(s.account)||'{}')
  config={tasks:[],red:[],breaks:true,rating:false,theme:null,...config}
@@ -141,7 +142,8 @@ function examples(ym){
 let queue=[],running=0
 function pump(){
  while(queue.length&&running<2){
-  const job=queue.shift()
+  const wanted=queue.findIndex(job=>job.id===session&&s?.wanted?.has(job.k))
+  const job=queue.splice(wanted<0?0:wanted,1)[0]
   if(job.id!==session)continue
   running++;job.run().finally(()=>{running--;pump()})
  }
@@ -150,7 +152,7 @@ function loadData(k,fn){
  if(cache[k]||requests[k]||errors[k])return
  const id=session,token=requests[k]={}
  const active=()=>session===id&&requests[k]===token
- queue[k==='b'||k==='feed'?'unshift':'push']({id,async run(){
+ queue[k==='b'||k==='feed'?'unshift':'push']({id,k,async run(){
   if(!active())return
   try{
    let result
@@ -158,7 +160,14 @@ function loadData(k,fn){
     if(!k.startsWith('j')||!active())throw err
     await new Promise(r=>setTimeout(r,900));result=await fn(active)
    }
-   if(active())cache[k]=result
+   if(active()){
+    cache[k]=result
+    if(k.startsWith('s')){
+     const pages=Object.keys(cache).filter(x=>/^s\d/.test(x))
+     const expired=pages.find(x=>x!==k&&!s.wanted?.has(x))
+     if(pages.length>10&&expired)delete cache[expired]
+    }
+   }
   }catch(err){if(active())errors[k]=err.message||'Нет связи с ЛКО'}
   if(active()){delete requests[k];if(!document.activeElement?.matches('#query,.inlineSearch input'))schedulePaint(k)
    else document.activeElement.addEventListener('blur',()=>setTimeout(()=>{if(s&&id===session)schedulePaint(k)},160),{once:true})}
@@ -225,11 +234,14 @@ function timetable(){
  const months=[...new Set(dates.map(month))]
  const list=months.flatMap(m=>lessons(m,new Set(dates))).filter(e=>dates.includes(e.day))
  const keys=months.flatMap(m=>['s'+m,'j'+m])
+ s.wanted=new Set(keys)
  let title=s.mode===7?'Неделя':full?capital(dateText(s.day,{month:'long'}))+' <em>'+ym.slice(0,4)+'</em>':s.day===today()?'Сегодня':dateText(s.day)
  const types=[...new Set(list.map(e=>e.type).filter(Boolean))]
  const search=s.search?`<div class="row find"><input id="query" placeholder="Поиск по расписанию" value="${esc(s.q)}">${circle('target','user','Группа или преподаватель')}${circle('refresh','refresh','Обновить')}</div><div class="chips">${['',...types].map(t=>btn('filter:'+types.indexOf(t),esc(t||'Все'),s.filter===t?'on':'')).join('')}</div>`:''
  s.types=types
  const shown=list.filter(e=>(s.mode===7||s.whole||e.day===s.day)&&(!s.filter||s.filter===e.type)&&key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
+ const dayCounts=new Map()
+ for(const row of shown)dayCounts.set(row.day,(dayCounts.get(row.day)||0)+1)
  const state=dataStatus(keys)
  const strip=full?calendar(dates,list,true):weekRail(dates,list)
  const bar=`<div class="row bar">${segment([[1,'1д'],[7,'7д'],[30,'30д']],s.mode,'mode')}${config.bottom?'':themes()}${arrows()}</div>`
@@ -241,7 +253,7 @@ function timetable(){
  <div class="row spread">${s.mode===7?'<small>'+dateText(dates[0],{day:'numeric',month:'short'})+' — '+dateText(dates[6],{day:'numeric',month:'short'})+'</small>':''}${full?btn('whole','Весь месяц','link'):''}${s.target.id!==s.me.group?btn('target',esc(s.target.title),'link'):''}${btn('today','Сегодня','link')}</div>
  ${state}${config.bottom?dock:''}</section><section class="lessons ${s.mode===30&&!s.whole?'single':''}"><h2 class="wideTitle">${s.whole?"Занятия за месяц":s.mode===7?"Занятия за неделю":capital(dateText(s.day,{weekday:"long",day:"numeric",month:"long"}))}</h2>${shown.map((e,i)=>{
  const prev=shown[i-1],newDay=prev?.day!==e.day
- const count=newDay?shown.filter(item=>item.day===e.day).length:0
+ const count=newDay?dayCounts.get(e.day):0
  const gap=newDay?0:minutes(e.start)-minutes(prev.end)
  return (newDay&&s.mode!==1?'<h3>'+capital(dateText(e.day,{weekday:'long',day:'numeric',month:'short'}))+'<small>'+count+' '+(count===1?'пара':count<5?'пары':'пар')+'</small></h3>':gap>0&&config.breaks&&!s.filter&&!s.q?'<div class="gap">Перерыв · '+duration(gap)+'</div>':'')+card(e)
  }).join('')||(!state?'<p>Занятий нет</p>':'')}</section>`
@@ -263,6 +275,7 @@ function grades(){
  }
  const firstTerm=Math.max(1,2*(years.length-1-years.indexOf(s.year))+1)
  const months=(s.all?years:[s.year]).flatMap(y=>range(12).reverse().filter(i=>!s.half||s.half===(i<5?1:2)).map(i=>addMonth(y+'-09',i))).filter(m=>m<=month(today()))
+ s.wanted=new Set(months.map(m=>'j'+m))
  const rows=months.flatMap(marksFor).flatMap(row=>{
   if(!row.resolved)return [row]
   const times=[...new Set(row.marks.map(m=>m.start))]
@@ -282,12 +295,18 @@ function grades(){
  return top+`<div class="filters">${select('year',s.all?[[0,'Год'],...years.map(y=>[y,yearLabel(y)])]:years.map(y=>[y,yearLabel(y)]),s.all?0:s.year)}${select('half',[[0,'Семестр'],[1,firstTerm+' семестр'],[2,(firstTerm+1)+' семестр']],s.half)}${btn('years','Все годы',s.all?'on':'')}</div>
  <div class="row summary"><b>Оценки <span class="count">${rows.reduce((n,r)=>n+r.marks.filter(m=>m.value!=='Н').length,0)}</span></b>${'<button data-a="rating" class="ratingToggle" aria-pressed="'+!!config.rating+'"><span>'+icon('check')+'</span>Рейтинг</button>'}${circle('gradeSearch','search','Поиск по предметам',s.gradeSearch)}${circle('refresh','refresh','Обновить')}</div>${s.gradeSearch?searchBox('subjects','Поиск по предметам'):''}${state}
  ${Array.from(map.values()).map((g,i)=>{
-  const marks=g.rows.flatMap(r=>r.marks).reverse()
+  const marks=[]
+  let total=0
+  for(let n=g.rows.length-1;n>=0;n--){
+   const list=g.rows[n].marks
+   total+=list.length
+   for(let p=list.length-1;p>=0&&marks.length<6;p--)marks.push(list[p])
+  }
   const opened=s.openSubject===g.title+g.sub
   const lines=!opened?'':g.rows.map(r=>btn('result:'+(s.entries.push(r)-1),`<span>${esc(r.day.split('-').reverse().join('.')+(r.slot?' · '+r.slot:''))}</span>${r.marks.map(m=>grade(m.value)).join('')}`,'result')).join('')
   ;(s.groups??=[])[i]=g.title+g.sub
   return `<section class="panel subject" data-match="${esc(g.title)}">${btn('subject:'+i,'<strong>'+esc(g.title)+'</strong>'+(config.rating?grade(g.rating??'—'):'')+icon(opened?'up':'down'),'subjectTitle')}<small>${esc(g.sub)}</small>
-   ${opened?lines:'<div class="previewMarks">'+marks.slice(0,6).map(m=>grade(m.value)).join('')+(marks.length>6?'<b>+'+(marks.length-6)+'</b>':'')+'</div>'}</section>`
+   ${opened?lines:'<div class="previewMarks">'+marks.slice(0,6).map(m=>grade(m.value)).join('')+(total>6?'<b>+'+(total-6)+'</b>':'')+'</div>'}</section>`
  }).join('')||(!state?'<p>Нет оценок за этот период</p>':'')}`
 }
 const setting=(a,t,enabled)=>btn(a,esc(t)+`<i class="toggle ${enabled?'yes':''}"></i>`,'setting')
@@ -469,6 +488,7 @@ function showHint(){
 // Browsing a week never changes the selected date or the lesson list.
 function weekRail(dates,list){
  const start=s.browse||dates[0]
+ if(s.browse)for(const d of [start,shift(start,6)]){s.wanted.add('s'+month(d));s.wanted.add('j'+month(d))}
  const pages=[-1,0,1].map(offset=>{
   const span=range(7).map(i=>shift(start,offset*7+i))
   const rows=span[0]===dates[0]?list:[...new Set(span.map(month))].flatMap(m=>{
@@ -505,6 +525,7 @@ function mountRail(){
 }
 function schedulePaint(k){
  if(!s)return
+ if(/^[js]\d/.test(k)&&s.wanted&&!s.wanted.has(k)&&!s.tour)return
  if(k==='feed'?s.tab!==2||s.profileOpen:k==='b'?s.tab!==1||!s.book:k.startsWith('s')?s.tab!==0:k.startsWith('j')&&(s.tab===2||s.book&&s.tab===1))return
  if(paintTimer)return
  const id=session
@@ -523,10 +544,28 @@ function render(){
  if(!s)return
  clearTimeout(paintTimer);paintTimer=null
  s.entries=[]
+ s.wanted=new Set(s.tab===2&&!s.profileOpen?['feed']:s.tab===1&&s.book?['b']:[])
  app.className=['schedule','grades','profile'][s.tab]
  for(const img of all(app,'img[data-pic]'))images.unobserve(img)
  const previous=app.querySelector('.termBar .chips')?.scrollLeft||0
- app.innerHTML=[timetable,grades,cabinet][s.tab]()
+ const html=[timetable,grades,cabinet][s.tab]()
+ // Avoid throwing away every card and its listeners while month responses arrive.
+ if(s.tab===1&&app.querySelector('.filters')&&!s.book){
+  const next=document.createElement('template')
+  next.innerHTML=html
+  const children=Array.from(next.content.children)
+  for(const [index,node] of children.entries()){
+   const old=app.children[index]
+   if(!old)app.append(node)
+   else if(node.tagName==='SELECT'||node.matches('.filters,.inlineSearch')||!old.isEqualNode(node))old.replaceWith(node)
+  }
+  while(app.children.length>children.length)app.lastElementChild.remove()
+ }else app.innerHTML=html
+ queue=queue.filter(job=>{
+  if(job.id!==session)return false
+  if(job.k.startsWith('j')&&!s.wanted.has(job.k)){delete requests[job.k];return false}
+  return true
+ })
  loadImages(app)
  const strip=app.querySelector('.termBar .chips')
  if(strip)strip.scrollLeft=previous

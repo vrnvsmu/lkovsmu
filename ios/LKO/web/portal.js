@@ -34,14 +34,20 @@ function profile(html){
  if(!out.name)throw Error('Не удалось прочитать профиль. Проверьте вход в кабинет.')
  return out
 }
-async function component(path,name){
+async function component(path,name,seed){
+ if(seed)return fromMemo(name,seed)
  const doc=parse(await request(path))
  for(const el of all(doc,'[wire\\:initial-data]')){
   let obj
   try{obj=JSON.parse(el.getAttribute('wire:initial-data'))}catch{continue}
   if(obj.fingerprint?.name!==name)continue
+  return fromMemo(name,obj)
+ }
+ throw Error('Раздел ЛКО недоступен. Проверьте вход.')
+}
+function fromMemo(name,obj){
   let {fingerprint,serverMemo}=obj
-  return {get data(){return serverMemo.data},async call(method,...params){
+  return {snapshot:()=>({fingerprint,serverMemo}),get data(){return serverMemo.data},async call(method,...params){
    const search=method==='search'
    const payload={id:crypto.getRandomValues(new Uint16Array(1))[0].toString(16),...(search?{name:'search',value:params[0]}:{method,params})}
    const r=await request('livewire/message/'+name,{fingerprint,serverMemo,updates:[{type:search?'syncInput':'callMethod',payload}]})
@@ -49,8 +55,6 @@ async function component(path,name){
    serverMemo={...serverMemo,...r.serverMemo,data:{...serverMemo.data,...r.serverMemo.data}}
    return serverMemo.data
   }}
- }
- throw Error('Раздел ЛКО недоступен. Проверьте вход.')
 }
 function events(obj){
  if(!obj||typeof obj!=='object')throw Error('Нет ответа с расписанием')
@@ -72,10 +76,27 @@ async function directory(query,teacher){
  const data=await c.call('search',teacher?query:query.toUpperCase())
  return values(teacher?data.teachersList:data.groupList).map(t=>({teacher,id:teacher?t.id:t.group_title,title:teacher?person(t):t.group_title})).filter(t=>t.title&&t.id)
 }
+// A snapshot is scoped to the current account and schedule. Each request
+// gets its own cursor so concurrent next/previous month reads never share writes.
+const monthSeeds=new Map()
 async function schedule(target,ym,active){
+ const id=JSON.stringify([!!target.teacher,target.id])
+ let closest=null,distance=Infinity
+ for(const entry of monthSeeds.values()){
+  const d=Math.abs(delta(entry.month,ym))
+  if(entry.id===id&&d<distance){closest=entry;distance=d}
+ }
+ try{return await readSchedule(target,ym,active,id,closest?.seed)}
+ catch(error){
+  if(!active()||!closest||error.message.includes('Сеанс'))throw error
+  monthSeeds.delete(closest.month)
+  return readSchedule(target,ym,active,id,null)
+ }
+}
+async function readSchedule(target,ym,active,id,seed){
  const t=target.teacher,field=t?'teacher':'group'
  if(!target.id)throw Error('Выберите группу через поиск')
- const c=await component(t?'schedule/teachers/list':'schedule/groups/list',t?'schedule-teacher-main':'schedule-group-main')
+ const c=await component(t?'schedule/teachers/list':'schedule/groups/list',t?'schedule-teacher-main':'schedule-group-main',seed)
  if(String(c.data[field])!==String(target.id)){
   if(t&&c.data.teacher)await c.call('resetSearch')
   await c.call('search',t?target.title.split(' ')[0]:target.id)
@@ -89,7 +110,12 @@ async function schedule(target,ym,active){
   if(current()===old)throw Error('Месяц недоступен')
  }
  if(String(c.data[field])!==String(target.id))throw Error('Уточните группу или преподавателя')
- return events(c.data.events).filter(e=>month(e.day)===ym&&(t||!e.group||e.group.split(',').some(g=>key(g)===key(target.id))))
+ if(!active())return []
+ const result=events(c.data.events).filter(e=>month(e.day)===ym&&(t||!e.group||e.group.split(',').some(g=>key(g)===key(target.id))))
+ monthSeeds.delete(ym)
+ monthSeeds.set(ym,{id,month:ym,seed:c.snapshot()})
+ if(monthSeeds.size>6)monthSeeds.delete(monthSeeds.keys().next().value)
+ return result
 }
 function teacherLabel(x){
  if(!x)return ''
