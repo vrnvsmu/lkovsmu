@@ -123,8 +123,11 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     let field = try? await formToken("<form><input value='test' name='_token'><input name=password></form>")
                     let meta = try? await formToken("<meta content='backup' name='csrf-token'>")
                     let empty = try? await formToken("<html></html>")
+                    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    let summary = "Fixtures: field=\(field ?? "nil"), meta=\(meta ?? "nil"), empty=\(empty ?? "nil")"
+                    try? summary.write(to: docs.appendingPathComponent("parser.txt"), atomically: true, encoding: .utf8)
                     guard field == "test", meta == "backup", empty == "" else {
-                        print("Login parser failed")
+                        try? summary.write(to: docs.appendingPathComponent("failure.txt"), atomically: true, encoding: .utf8)
                         return
                     }
                     runPreview()
@@ -210,7 +213,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     if case .success(let value) = result, value as? Bool == true {
                         try? "ok".write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("smoke.txt"), atomically: true, encoding: .utf8)
                     } else {
-                        print("Preview failed: ",result)
+                        try? String(describing: result).write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("failure.txt"), atomically: true, encoding: .utf8)
                         self.local.evaluateJavaScript("document.body.innerText='Preview failed'")
                     }
                 }
