@@ -214,9 +214,19 @@ class PreviewTest {
                 list.performTouchInput { swipe(center.copy(y = height * .78f), center.copy(y = height * .10f), 250L) }
                 ui.waitForIdle()
                 capture("scrolledWeek")
-                ui.onNodeWithContentDescription("Развернуть календарь").assertDoesNotExist()
+                // LazyColumn can keep a previously visible header composed for reuse.
+                // Its bounds must be outside the viewport in either case.
+                org.junit.Assert.assertTrue(ui.onAllNodesWithContentDescription("Развернуть календарь")
+                    .fetchSemanticsNodes().all { it.boundsInRoot.bottom <= 0f || it.boundsInRoot.height == 0f })
                 ui.onNodeWithTag("weekArea").assertDoesNotExist()
                 ui.onNodeWithText("7д").assertIsDisplayed()
+                // Reach the last card, wait through the whole dock animation and
+                // verify that resizing did not look like a reverse gesture.
+                list.performTouchInput { swipe(center.copy(y = height * .78f), center.copy(y = height * .10f), 250L) }
+                ui.mainClock.advanceTimeBy(900)
+                ui.waitForIdle()
+                ui.onNodeWithTag("weekArea").assertDoesNotExist()
+                capture("weekEnd")
                 list.performTouchInput { swipe(center.copy(y = height * .10f), center.copy(y = height * .78f), 250L) }
                 ui.waitForIdle()
                 ui.onNodeWithTag("weekArea").assertIsDisplayed()
