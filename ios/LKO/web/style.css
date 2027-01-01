@@ -152,5 +152,3 @@ dialog:has(#lookup){height:78dvh;overflow:hidden}
 #signin .primary{margin:4px 0 0;width:100%}
 .login small[role=status]{color:var(--red);margin-top:10px}
 
-#signin [data-http]{color:var(--red);white-space:normal}
-#signin [hidden]{display:none}

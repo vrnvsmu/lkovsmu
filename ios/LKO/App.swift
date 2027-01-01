@@ -26,25 +26,15 @@ private final class LoginTransport: NSObject, URLSessionTaskDelegate {
 }
 
 final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHandlerWithReply, EKEventEditViewDelegate {
-    private var insecure = false
-    private var origin: String { insecure ? "http://lko.vrngmu.ru" : "https://lko.vrngmu.ru" }
-    private let securePortal: WKWebView = {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "6B289B15-7C40-43D9-90E6-577B05D58FA9")!)
-        return WKWebView(frame: .zero, configuration: config)
-    }()
-    private lazy var temporaryPortal: WKWebView = {
+    private let origin = "http://lko.vrngmu.ru"
+    private let portal: WKWebView = {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.navigationDelegate = self
-        return web
+        return WKWebView(frame: .zero, configuration: config)
     }()
-    private var portal: WKWebView { insecure ? temporaryPortal : securePortal }
     private let local = WKWebView()
     private let store = EKEventStore()
     private var signingIn = false
-    private var restoring = false
     private var site: UINavigationController?
     private let pages = ["user/profile", "dashboard", "student/book/list", "student/orders",
                          "journal","journal/rating","services/my/requests","schedule/groups/list","schedule/teachers/list"]
@@ -72,7 +62,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
 
     private func allowed(_ url: URL?) -> Bool {
         guard let u = url else { return false }
-        return u.scheme == (insecure ? "http" : "https") && u.host == "lko.vrngmu.ru" && (u.port == nil || u.port == (insecure ? 80 : 443))
+        return u.scheme == "http" && u.host == "lko.vrngmu.ru" && (u.port == nil || u.port == 80)
     }
 
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -110,13 +100,11 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         site = nil
         if signingIn { local.evaluateJavaScript("connectionFailed()") }
         signingIn = false
-        restoring = false
         if returning { local.evaluateJavaScript("checkAccount()") }
     }
 
     private func closeSiteAfterLogin() {
         signingIn = false
-        restoring = false
         site?.dismiss(animated: true)
         site = nil
     }
@@ -128,7 +116,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                 local.callAsyncJavaScript("""
                     const form = document.querySelector("#signin")
                     if (!form || !form.querySelector("input[type=password]") || form.checkValidity()) throw Error("Login UI")
-                    if (!form.querySelector('[data-http]')) throw Error("HTTP option")
+                    if (form.querySelectorAll('button').length !== 1 || form.querySelector('button').textContent !== 'Войти') throw Error("Login button")
                     demo()
                     const testWidth = async width => {
                         document.documentElement.style.width=width+'px'
@@ -202,12 +190,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                 return
             }
             #endif
-            if UserDefaults.standard.bool(forKey: "restore") {
-                signingIn = true
-                restoring = true
-                local.evaluateJavaScript("restoringSession()")
-                visit("user/profile")
-            }
+            UserDefaults.standard.removeObject(forKey: "restore")
             return
         }
         guard view === portal, signingIn, allowed(view.url) else { return }
@@ -236,21 +219,8 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
               !(detail.domain == NSURLErrorDomain && detail.code == NSURLErrorCancelled) else { return }
         if signingIn {
             signingIn = false
-            restoring = false
             local.evaluateJavaScript("login('Не удалось загрузить профиль (\(detail.code)). Проверьте подключение.')")
         } else { closeSite() }
-    }
-
-    private func confirmHTTP() async -> Bool {
-        guard presentedViewController == nil else { return false }
-        return await withCheckedContinuation { result in
-            let alert = UIAlertController(title: "Войти без шифрования?",
-                message: "При подключении к lko.vrngmu.ru по HTTP можно перехватить пароль, сеанс и данные кабинета или изменить ответы сервера. Безопаснее дождаться восстановления HTTPS. Этот сеанс не сохранится после закрытия приложения.",
-                preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel) { _ in result.resume(returning: false) })
-            alert.addAction(UIAlertAction(title: "Войти по HTTP", style: .destructive) { _ in result.resume(returning: true) })
-            present(alert, animated: true)
-        }
     }
 
     private func authenticate(_ login: String, _ password: String) async -> String {
@@ -296,7 +266,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             }
             return ""
         } catch {
-            return "ВГМУ недоступен по \(insecure ? "HTTP" : "HTTPS") (\((error as NSError).code))."
+            return "ВГМУ недоступен по HTTP (\((error as NSError).code))."
         }
     }
 
@@ -313,29 +283,15 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                   let password = data["password"] as? String, !login.isEmpty, !password.isEmpty
             else { replyHandler("Проверьте данные для входа.", nil); return }
             signingIn = true
-            restoring = false
             Task {
-                let useHTTP = data["http"] as? Bool == true
-                if useHTTP {
-                    guard await confirmHTTP() else {
-                        signingIn = false
-                        replyHandler("Вход по HTTP отменён.", nil)
-                        return
-                    }
-                }
-                insecure = useHTTP
-                UserDefaults.standard.removeObject(forKey: "restore")
                 let error = await authenticate(login, password)
                 replyHandler(error, nil)
                 if error.isEmpty { visit("user/profile") }
                 else { signingIn = false }
             }
             return
-        case "remember":
-            if !insecure { UserDefaults.standard.set(true, forKey: "restore") }
         case "logout":
             signingIn = false
-            restoring = false
             portal.stopLoading()
             UserDefaults.standard.removeObject(forKey: "restore")
             portal.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
