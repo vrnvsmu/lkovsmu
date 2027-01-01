@@ -154,7 +154,7 @@ function timetable(){
  ${calendar(dates,list,full)}
  <div class="row bar">${segment([[1,'1д'],[7,'7д'],[30,'30д']],s.mode,'mode')}${themes()}${full?controls():arrows()}</div>
  ${search}<div class="row spread">${full?btn('whole','Весь месяц','link'):''}${s.target.id!==s.me.group?btn('target',esc(s.target.title),'link'):''}${btn('today','Сегодня','link')}</div>
- ${state}</section><section class="lessons"><h2 class="wideTitle">${s.whole?"Занятия за месяц":s.mode===7?"Занятия за неделю":capital(dateText(s.day,{weekday:"long",day:"numeric",month:"long"}))}</h2>${shown.map((e,i)=>{
+ ${state}</section><section class="lessons ${s.mode===30&&!s.whole?'single':''}"><h2 class="wideTitle">${s.whole?"Занятия за месяц":s.mode===7?"Занятия за неделю":capital(dateText(s.day,{weekday:"long",day:"numeric",month:"long"}))}</h2>${shown.map((e,i)=>{
  const prev=shown[i-1],newDay=prev?.day!==e.day
  const gap=newDay?0:minutes(e.start)-minutes(prev.end)
  return (newDay&&s.mode!==1?'<h3>'+capital(dateText(e.day,{weekday:'long',day:'numeric',month:'short'}))+'</h3>':gap>0&&config.breaks&&!s.filter&&!s.q?'<div class="gap">Перерыв · '+duration(gap)+'</div>':'')+card(e)
