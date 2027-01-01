@@ -58,7 +58,7 @@ function events(obj){
  function read(row){
   if(!row||typeof row!=='object')return
   if(!row.discipline){values(row).forEach(read);return}
-  let names=row.teachers||[]
+  let names=typeof row.teachers==="string"?[row.teachers]:row.teachers||[]
   if(!Array.isArray(names))names=names.fio||names.last_name?[names]:values(names)
   result.push({title:row.discipline,day:calendarDate(row.date||''),start:row.startTime?.slice(0,5)||'',end:row.endTime?.slice(0,5)||'',
    room:row.classroom||'',address:row.address||'',type:row.groupType||'',group:row.group||'',teacher:names.map(person).filter(Boolean).join(', ')})
@@ -91,6 +91,17 @@ async function schedule(target,ym,active){
  if(String(c.data[field])!==String(target.id))throw Error('Уточните группу или преподавателя')
  return events(c.data.events).filter(e=>month(e.day)===ym&&(t||!e.group||e.group.split(',').some(g=>key(g)===key(target.id))))
 }
+function teacherLabel(x){
+ if(!x)return ''
+ for(const k of ['teachers','teacher','teacher_fio','teacherFio','teacher_name','teacherName','teacher_full_name','lecturer','employee_fio']){
+  const v=x[k]
+  if(v){
+   const labels=(Array.isArray(v)?v:[v]).map(o=>person(o)||o.full_name||o.name||person(o.user)).filter(Boolean)
+   if(labels.length)return labels.join(', ')
+  }
+ }
+ return [x.teacher_last_name,x.teacher_first_name,x.teacher_middle_name].filter(Boolean).join(' ')
+}
 function journalRows(data,ym){
  if(!data.lessons||data.cacheBuilding===true&&!values(data.lessons).length)throw Error('Журнал ещё формируется')
  const rows=[]
@@ -99,7 +110,7 @@ function journalRows(data,ym){
    if(month(day)!==ym)continue
    const marks=[]
    for(const event of values(items))for(const m of values(event.marks)){
-    if(m.mark_value_standard!=null&&String(m.mark_value_standard).trim())marks.push({value:String(m.mark_value_standard),id:m.id||event.id,event:event.id})
+    if(m.mark_value_standard!=null&&String(m.mark_value_standard).trim())marks.push({value:String(m.mark_value_standard),ids:[m.id,event.id,m.lesson_id,event.lesson_id].filter(v=>v!=null).map(String),teacher:teacherLabel(m)||teacherLabel(event),start:event.start_date?.slice(11,16)})
    }
    if(marks.length)rows.push({source,day,marks,title:source.title,rating:source.rating})
   }
@@ -110,15 +121,20 @@ async function journal(ym){
  const start=monday(today()),period=d=>d.split('-').map(Number).reduce((a,b)=>a-b)
  const payload={startPeriod:period(start),endPeriod:period(shift(start,6)),numPeriod:delta(month(today()),ym),
   interval:'month',col:7,search:'',lectures:false,seminars:false,practices:false,laboratories:false}
- return journalRows(await request('journal/get',payload),ym)
+ const first=await request('journal/get',payload)
+ if(!values(first.lessons).length&&ym<=month(today())){
+  await new Promise(resolve=>setTimeout(resolve,700))
+  return journalRows(await request('journal/get',payload),ym)
+ }
+ return journalRows(first,ym)
 }
 async function topics(row){
  const c=await component('journal','journal-grid')
  const data=await c.call('showDayLessons',row.source,row.day)
  const items=values(data.itemElement).filter(i=>i.start_date?.slice(0,10)===row.day)
  return row.marks.map(m=>{
-  const hit=items.find(i=>String(i.id)===String(m.id))||items.find(i=>String(i.id)===String(m.event))
-  return {...m,topic:hit?.subject||'',teacher:person(hit),start:hit?.start_date?.slice(11,16)||''}
+  const hit=m.ids.map(id=>items.find(i=>String(i.id)===id)).find(Boolean)||(items.length===1?items[0]:null)
+  return {...m,topic:hit?.subject||'',teacher:teacherLabel(hit)||m.teacher||person(hit),start:hit?.start_date?.slice(11,16)||m.start||''}
  })
 }
 function bookRows(html){

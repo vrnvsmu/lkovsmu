@@ -18,7 +18,7 @@ const btn=(a,t,c='',label='')=>`<button type="button" class="${c}" data-a="${esc
 const circle=(a,i,label,on=false)=>btn(a,icon(i),'round '+(on?'on':''),label)
 const spinner='<span class="spinner"></span>'
 let timer,session=0,s,config,cache,requests,errors
-function toast(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',3200)}
+function toast(t){clearTimeout(timer);if(sheet.open){let el=sheet.querySelector('.alert')||sheet.appendChild(document.createElement('p'));el.className='alert';el.textContent=t;return}$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',3200)}
 function login(msg=''){
  s=null;session++;sheet.close();foot.innerHTML=''
  app.innerHTML=`<section class="login"><div class="brand">${icon('cal')}</div><h1>ЛКО ВГМУ</h1><p>Расписание, оценки и личный кабинет<br>студента ВГМУ им. Н. Н. Бурденко</p>${btn('login','Войти через ВГМУ','primary')}${btn('demo','Посмотреть демоверсию','link')}<small>${esc(msg||'Вход на сайте lko.vrngmu.ru')}</small></section>`
@@ -93,7 +93,8 @@ function loadData(k,fn){
    }
    if(active())cache[k]=result
   }catch(err){if(active())errors[k]=err.message||'Нет связи с ЛКО'}
-  if(active()){delete requests[k];if(!app.contains(document.activeElement))render()}
+  if(active()){delete requests[k];if(document.activeElement?.id!=='query')render()
+   else document.activeElement.addEventListener('blur',()=>setTimeout(()=>{if(s&&id===session)render()},160),{once:true})}
  }})
  pump()
 }
@@ -111,7 +112,7 @@ function lessons(ym){
  const rows=own?marksFor(ym):[]
  return [...(cache[k]||[]).map(e=>({...e,row:rows.find(r=>r.day===e.day&&key(r.title)===key(e.title))})),...config.tasks.filter(t=>month(t.day)===ym)].sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start))
 }
-function status(keys){
+function dataStatus(keys){
  const err=keys.find(k=>errors[k])
  return err?btn('refresh',esc(errors[err])+' · Повторить','notice'):keys.some(k=>requests[k])?spinner:''
 }
@@ -147,7 +148,7 @@ function timetable(){
  const search=s.search?`<div class="row find"><input id="query" placeholder="Поиск по расписанию" value="${esc(s.q)}">${circle('target','user','Группа или преподаватель')}${circle('refresh','refresh','Обновить')}</div><div class="chips">${['',...types].map(t=>btn('filter:'+types.indexOf(t),esc(t||'Все'),s.filter===t?'on':'')).join('')}</div>`:''
  s.types=types
  const shown=list.filter(e=>(s.mode===7||s.whole||e.day===s.day)&&(!s.filter||s.filter===e.type)&&key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
- const state=status(keys)
+ const state=dataStatus(keys)
  return `<header>${btn('mode:'+(full?1:30),title+icon(full?'up':'down'),'title')}${full?circle('edit',s.edit?'check':'edit','Отметить дни',s.edit)+arrows():controls()}</header>
  ${s.edit?'<p class="alert">Выберите даты для красной отметки</p>':''}
  ${calendar(dates,list,full)}
@@ -171,7 +172,7 @@ function grades(){
   else loadData('b',async()=>bookRows(await request('student/book/list')))
   const all=cache.b||[],terms=[...new Set(all.map(r=>r.term))].sort((a,b)=>b-a)
   const term=s.term||terms[0]
-  return top+'<div class="chips">'+terms.map(t=>btn('term:'+t,t+' семестр',term===t?'on':'')).join('')+'</div>'+status(['b'])+(all.filter(e=>e.term===term).map(e=>btn('exam:'+(s.entries.push(e)-1),`<strong>${esc(e.title)}</strong><p>${esc(e.type)} · ${esc(e.date)}</p>${badge(e.value)}`,'panel exam')).join('')||(!status(['b'])?'<p>Записей пока нет</p>':''))
+  return top+'<div class="chips">'+terms.map(t=>btn('term:'+t,t+' семестр',term===t?'on':'')).join('')+'</div>'+dataStatus(['b'])+(all.filter(e=>e.term===term).map(e=>btn('exam:'+(s.entries.push(e)-1),`<strong>${esc(e.title)}</strong><p>${esc(e.type)} · ${esc(e.date)}</p>${badge(e.value)}`,'panel exam')).join('')||(!dataStatus(['b'])?'<p>Записей пока нет</p>':''))
  }
  const months=(s.all?years:[s.year]).flatMap(y=>range(12).reverse().filter(i=>!s.half||s.half===(i<5?1:2)).map(i=>addMonth(y+'-09',i))).filter(m=>m<=month(today()))
  const rows=months.flatMap(marksFor).sort((a,b)=>b.day.localeCompare(a.day))
@@ -184,7 +185,7 @@ function grades(){
   const group=map.get(k)
   group.rows.push(r);group.rating??=r.rating
  }
- const state=status(months.map(m=>'j'+m))
+ const state=dataStatus(months.map(m=>'j'+m))
  return top+`<div class="filters">${select('year',s.all?[[0,'Год'],...years.map(y=>[y,yearLabel(y)])]:years.map(y=>[y,yearLabel(y)]),s.all?0:s.year)}${select('half',[[0,'Семестр'],[1,'Осенний'],[2,'Весенний']],s.half)}${btn('years','Все годы',s.all?'on':'')}</div>
  <div class="row summary"><b>Оценок · ${rows.reduce((n,r)=>n+r.marks.length,0)}</b>${btn('rating',(config.rating?'☑':'☐')+' Рейтинг','link')}</div>${state}
  ${Array.from(map.values()).map(g=>`<section class="panel"><div class="row summary"><div><strong>${esc(g.title)}</strong><small>${g.sub}</small></div>${config.rating?grade(g.rating??'—'):''}</div>${g.rows.map(r=>btn('result:'+(s.entries.push(r)-1),`<span>${esc(r.day.split('-').reverse().join('.'))}</span>${r.marks.map(m=>grade(m.value)).join('')}`,'result')).join('')}</section>`).join('')||(!state?'<p>Нет оценок за этот период</p>':'')}`
@@ -210,7 +211,7 @@ function modal(title,body){
 }
 const field=(label,value)=>value?`<div class="field"><small>${esc(label)}</small>${esc(value)}</div>`:''
 function detail(e){
- const r=e.row||(e.marks&&!e.type?e:null)
+ const r=e.row||(e.marks?e:null)
  const matched=e.start?e:(cache['s'+month(e.day)]||[]).find(x=>x.day===e.day&&key(x.title)===key(e.title))
  const time=matched?matched.start+' – '+matched.end:''
  const info=(marks,loading=false,error='')=>`${matched?badge(matched.type):''}${field('Дата и время',dateText(e.day,{day:'numeric',month:'long',year:'numeric'})+'  '+time)}
@@ -241,7 +242,7 @@ async function act(a,v){
  let anim=''
  switch(a){
  case 'tab':s.tab=n;scrollTo(0,0);anim='page';break
- case 'theme':config.theme=v;theme();save();anim='page';break
+ case 'theme':config.theme=v;theme();save();anim='wave';break
  case 'search':s.search=!s.search;s.filter='';s.q='';break
  case 'filter':s.filter=s.types[n]||'';break
  case 'mode':s.mode=n;s.whole=n===30;s.edit=false;anim='expand';break
@@ -293,7 +294,7 @@ async function act(a,v){
  }
  }
  render()
- if(anim){const el=anim==='page'?app:$('.calendar');if(el)el.classList.add(anim)}
+ if(anim){app.classList.remove('page','wave');void app.offsetHeight;const el=['page','wave'].includes(anim)?app:$('.calendar');if(el)el.classList.add(anim)}
 }
 document.addEventListener('change',e=>{
  const k=e.target.id
@@ -313,5 +314,16 @@ app.addEventListener('touchend',e=>{
  if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)*1.5)act('move',x<0?1:-1)
  point=null
 },{passive:true})
-setInterval(()=>{if(s?.tab===0&&!sheet.open&&!app.contains(document.activeElement))render()},60000)
+setInterval(()=>{if(s?.tab===0&&!sheet.open&&document.activeElement?.id!=='query')render()},60000)
 
+function restoringSession(){
+ app.innerHTML='<section class="login">'+spinner+'<p>Проверяем вход в ЛКО…</p>'+btn('login','Открыть вход','link')+'</section>'
+}
+async function checkAccount(){
+ if(!s||s.test)return
+ const id=session
+ try{
+  const me=profile(await request('user/profile'))
+  if(id===session)start(me,false)
+ }catch{if(id===session)login('Войдите в личный кабинет повторно')}
+}

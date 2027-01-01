@@ -67,6 +67,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
     private func visit(_ path: String) {
         var request = URLRequest(url: URL(string: origin + "/" + path)!)
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 20
         portal.load(request)
     }
 
@@ -85,11 +86,20 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
 
     @objc private func reloadSite() { portal.reload() }
     @objc private func closeSite() {
+        let returning = site != nil && !signingIn
         site?.dismiss(animated: true)
         site = nil
         if signingIn { local.evaluateJavaScript("connectionFailed()") }
         signingIn = false
         restoring = false
+        if returning { local.evaluateJavaScript("checkAccount()") }
+    }
+
+    private func closeSiteAfterLogin() {
+        signingIn = false
+        restoring = false
+        site?.dismiss(animated: true)
+        site = nil
     }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
@@ -98,9 +108,20 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             if ProcessInfo.processInfo.arguments.contains("--preview") {
                 local.callAsyncJavaScript("""
                     demo()
+                    const testWidth = async width => {
+                        document.documentElement.style.width=width+'px'
+                        const first=document.querySelector('.info strong')
+                        first.textContent='Практика по получению профессиональных умений и навыков диагностического профиля'
+                        verify(first.clientHeight<=58)
+                        verify(document.querySelector('main').scrollWidth<=width)
+                        verify([...document.querySelectorAll('.card')].every(c=>c.clientHeight===document.querySelector('.card').clientHeight))
+                        document.documentElement.style.width=''
+                    }
                     const tap = a => document.querySelector('[data-a="' + a + '"]').click()
                     const verify = ok => { if (!ok) throw Error('UI check failed') }
                     verify(document.querySelectorAll('.card').length===3)
+                    await testWidth(375)
+                    await testWidth(430)
                     tap('lesson:2')
                     verify(document.querySelectorAll('dialog .grade').length===4)
                     tap('close')
@@ -140,6 +161,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             if UserDefaults.standard.bool(forKey: "restore") {
                 signingIn = true
                 restoring = true
+                local.evaluateJavaScript("restoringSession()")
                 visit("user/profile")
             }
             return
@@ -151,8 +173,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                 if self.restoring { self.closeSite() }
                 return
             }
-            self.signingIn = false
-            self.closeSite()
+            self.closeSiteAfterLogin()
             self.local.evaluateJavaScript("connected()")
         }
     }
@@ -160,7 +181,6 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
     func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if view === portal && (error as NSError).code != NSURLErrorCancelled {
             closeSite()
-            local.evaluateJavaScript("connectionFailed()")
         }
     }
 
