@@ -201,9 +201,29 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
     }
 
     func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if view === portal && (error as NSError).code != NSURLErrorCancelled {
-            closeSite()
-        }
+        handlePortalFailure(view, error)
+    }
+
+    func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        handlePortalFailure(view, error)
+    }
+
+    private func handlePortalFailure(_ view: WKWebView, _ error: Error) {
+        let detail = error as NSError
+        guard view === portal,
+              !(detail.domain == NSURLErrorDomain && detail.code == NSURLErrorCancelled) else { return }
+        guard signingIn, !restoring else { closeSite(); return }
+        guard let nav = site, nav.presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Не удалось открыть вход ВГМУ",
+            message: "\(detail.localizedDescription)\n\(detail.domain) (\(detail.code))",
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Повторить", style: .default) { [weak self] _ in
+            self?.visit("login")
+        })
+        alert.addAction(UIAlertAction(title: "Закрыть", style: .cancel) { [weak self] _ in
+            self?.closeSite()
+        })
+        nav.present(alert, animated: true)
     }
 
     // Only the bundled UI owns this bridge. The university login uses a separate web view.
@@ -218,7 +238,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             restoring = false
             signingIn = true
             displayPortal()
-            visit("user/profile")
+            visit("login")
         case "remember":
             UserDefaults.standard.set(true, forKey: "restore")
         case "logout":
