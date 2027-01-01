@@ -667,7 +667,9 @@ private fun BottomSchedule(list: LazyListState, controls: @Composable ColumnScop
         }
         if (wide) {
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                Box(Modifier.width(paneWidth).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) { dock() }
+                LazyColumn(Modifier.width(paneWidth).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
+                    item(key = "calendar") { Column(content = controls) }
+                }
                 schedule(Modifier.weight(1f).fillMaxHeight())
             }
         } else {

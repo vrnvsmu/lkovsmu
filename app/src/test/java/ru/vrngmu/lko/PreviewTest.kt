@@ -159,8 +159,13 @@ class PreviewTest {
             org.junit.Assert.assertTrue(calendar.right < lesson.left)
             capture(tablet)
             ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
+            ui.mainClock.advanceTimeBy(800)
+            ui.onNodeWithText("Журнал").assertIsDisplayed()
             capture(tablet+"Journal")
+            ui.mainClock.advanceTimeBy(100)
             ui.onAllNodesWithText("Личный кабинет").onFirst().performClick()
+            ui.mainClock.advanceTimeBy(800)
+            ui.onNodeWithText("Услуги").assertIsDisplayed()
             capture(tablet+"Profile")
             return
         }
