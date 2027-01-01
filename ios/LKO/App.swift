@@ -1,4 +1,37 @@
 import UIKit
+import Security
+import UserNotifications
+
+private struct SavedPortal: Codable {
+    let login: String
+    let password: String
+    let cookies: [String:String]
+    private static var query: [String:Any] {
+        [kSecClass as String:kSecClassGenericPassword,
+         kSecAttrService as String:(Bundle.main.bundleIdentifier ?? "LKO")+".portal",
+         kSecAttrAccount as String:"active"]
+    }
+    static func read() -> SavedPortal? {
+        var request = query
+        request[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return try? JSONDecoder().decode(Self.self, from: data)
+    }
+    static func clear() {
+        SecItemDelete(query as CFDictionary)
+    }
+    func save() -> Bool {
+        guard let data = try? JSONEncoder().encode(self) else { return false }
+        let attrs: [String:Any] = [kSecValueData as String:data,
+            kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let result = SecItemUpdate(Self.query as CFDictionary, attrs as CFDictionary)
+        if result == errSecSuccess { return true }
+        guard result == errSecItemNotFound else { return false }
+        return SecItemAdd(Self.query.merging(attrs) { _,rhs in rhs } as CFDictionary,nil) == errSecSuccess
+    }
+}
 import WebKit
 import EventKitUI
 import EventKit
@@ -41,6 +74,42 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
     private let local = WKWebView()
     private let store = EKEventStore()
     private var signingIn = false
+    private var fallback: SavedPortal?
+    private func persist(_ login: String, _ password: String) async -> Bool {
+        let cookies = await portal.configuration.websiteDataStore.httpCookieStore.allCookies()
+        var values: [String:String] = [:]
+        for c in cookies where !c.isSecure && c.path == "/" && c.domain.trimmingCharacters(in: CharacterSet(charactersIn:".")) == "lko.vrngmu.ru" {
+            values[c.name] = c.value
+        }
+        return SavedPortal(login:login,password:password,cookies:values).save()
+    }
+    private func restoreAccount() {
+        guard !signingIn, let account = SavedPortal.read() else { return }
+        signingIn = true
+        local.evaluateJavaScript("showOpening()")
+        Task {
+            if account.cookies.isEmpty { await renew(account); return }
+            fallback = account
+            let store = portal.configuration.websiteDataStore.httpCookieStore
+            for (name,value) in account.cookies {
+                if let cookie = HTTPCookie(properties:[.name:name,.value:value,.path:"/",.domain:"lko.vrngmu.ru"]) {
+                    await store.setCookie(cookie)
+                }
+            }
+            visit("user/profile")
+        }
+    }
+    private func renew(_ account: SavedPortal) async {
+        fallback = nil
+        let error = await authenticate(account.login,account.password)
+        if error.isEmpty {
+            _ = await persist(account.login,account.password)
+            visit("user/profile")
+        } else {
+            signingIn = false
+            local.callAsyncJavaScript("restoreFailed(message)", arguments:["message":error], in:nil, in:.page, completionHandler:nil)
+        }
+    }
     private var site: UINavigationController?
     private let pages = ["user/profile", "dashboard", "student/book/list", "student/orders",
                          "journal","journal/rating","services/my/requests","schedule/groups/list","schedule/teachers/list"]
@@ -135,7 +204,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                 return
             }
             #endif
-            UserDefaults.standard.removeObject(forKey: "restore")
+            restoreAccount()
             return
         }
         finishPortal(view)
@@ -177,7 +246,9 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('tab:0')
                     verify(document.querySelectorAll('.card').length===3)
                     verify(document.querySelector('.absent'))
-                    verify(!document.querySelector('[data-a="add"]'))
+                    tap('task')
+                    verify(document.getElementById('taskLength').options.length===4)
+                    document.querySelector('dialog').close()
                     if (innerWidth<740) {
                         await testWidth(375)
                         await testWidth(430)
@@ -272,9 +343,11 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         view.evaluateJavaScript("!!document.querySelector('input[type=password]') || location.pathname === '/login'") { [weak self] value, error in
             guard let self = self, self.signingIn else { return }
             if value as? Bool != false || error != nil {
-                self.closeSite()
+                if let saved = self.fallback { Task { await self.renew(saved) } }
+                else { self.closeSite() }
                 return
             }
+            self.fallback = nil
             self.closeSiteAfterLogin()
             self.local.evaluateJavaScript("connected()")
         }
@@ -294,6 +367,11 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
               !(detail.domain == NSURLErrorDomain && detail.code == NSURLErrorCancelled) else { return }
         if signingIn {
             signingIn = false
+            fallback = nil
+            if SavedPortal.read() != nil {
+                local.evaluateJavaScript("restoreFailed('Не удалось подключиться к ВГМУ.')")
+                return
+            }
             local.evaluateJavaScript("login('Не удалось загрузить профиль (\(detail.code)). Проверьте подключение.')")
         } else { closeSite() }
     }
@@ -381,6 +459,10 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         let path = data["path"] as? String ?? ""
         let newsPath = path.range(of: #"^news/show/[0-9]{1,18}$"#, options: .regularExpression) != nil
         switch op {
+        case "retryAccount": restoreAccount()
+        case "forgetAccount":
+            fallback = nil
+            SavedPortal.clear()
         case "login":
             guard !signingIn, site == nil, let login = data["login"] as? String,
                   let password = data["password"] as? String, !login.isEmpty, !password.isEmpty
@@ -388,6 +470,13 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             signingIn = true
             Task {
                 let error = await authenticate(login, password)
+                if error.isEmpty {
+                    SavedPortal.clear()
+                    if data["remember"] as? Bool == true {
+                        let stored = await persist(login,password)
+                        if !stored { local.evaluateJavaScript("toast('Не удалось сохранить вход на устройстве')") }
+                    }
+                }
                 replyHandler(error, nil)
                 if error.isEmpty { visit("user/profile") }
                 else { signingIn = false }
@@ -396,7 +485,8 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         case "logout":
             signingIn = false
             portal.stopLoading()
-            UserDefaults.standard.removeObject(forKey: "restore")
+            fallback = nil
+            SavedPortal.clear()
             portal.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
                 replyHandler(true,nil)
             }
@@ -455,6 +545,19 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                 }
             }
             return
+        case "allowGrades":
+            guard SavedPortal.read() != nil else { replyHandler(false,nil); return }
+            Task {
+                let allowed = try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound])
+                replyHandler(allowed == true,nil)
+            }
+            return
+        case "gradeChange":
+            let content = UNMutableNotificationContent()
+            content.title = "ЛКО ВГМУ"
+            content.body = "Обновлены оценки. Откройте уведомления в приложении."
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:"grades",content:content,trigger:nil),withCompletionHandler:nil)
         case "theme":
             let theme = data["value"] as? String
             overrideUserInterfaceStyle = theme == "dark" ? .dark : theme == "light" ? .light : .unspecified

@@ -171,7 +171,7 @@ function bookRows(html){
 
 function dashboard(html){
  const doc=parse(html),news=[],seen=new Set()
- let mates=[],notices=null,photos=[]
+ let mates=[],notices=null,photos=[],groups=[]
  for(const el of all(doc,'*').filter(node=>node.hasAttribute('wire:initial-data'))){
   const raw=el.getAttribute('wire:initial-data')
   if(raw.includes('user-notifications-menu')){
@@ -182,6 +182,7 @@ function dashboard(html){
    const obj=JSON.parse(raw),list=(obj.serverMemo?.data||obj.data)?.groupMates
    if(Array.isArray(list)){
     const people=list.filter(m=>m?.full_name)
+    groups=[...new Set(people.map(m=>m.group).filter(Boolean))]
     mates=people.map(m=>m.full_name)
     photos=people.map(m=>{
      if(!m.photo_url)return null
@@ -199,5 +200,5 @@ function dashboard(html){
   seen.add(id)
   news.push({id,image:a.querySelector('img')?.getAttribute('src')||'',title:txt(a,'p')||a.textContent.trim(),date:txt(a,'.text-slate-900.text-xs')})
  }
- return {news,mates,notices,photos}
+ return {news,mates,notices,photos,groups}
 }
