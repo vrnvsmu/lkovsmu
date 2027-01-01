@@ -24,7 +24,8 @@ function login(msg=''){
  app.innerHTML=`<section class="login"><img class="brand" src="lko_mark.webp" alt="ВГМУ"><h1>Личный кабинет</h1><p>ВГМУ им. Н. Н. Бурденко</p><form id="signin">
  <input required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Логин" aria-label="Логин" enterkeyhint="next">
  <input required type="password" autocomplete="current-password" placeholder="Пароль" aria-label="Пароль" enterkeyhint="go">
- <button class="primary" type="submit">Войти</button></form>${btn('demo','Посмотреть демоверсию','link')}<small role="status">${esc(msg)}</small></section>`
+ <button class="primary" type="submit">Войти</button>
+ <button class="link" type="submit" data-http hidden>Войти по HTTP без шифрования</button></form>${btn('demo','Посмотреть демоверсию','link')}<small role="status">${esc(msg)}</small></section>`
  const form=document.querySelector('#signin')
  form.onsubmit=async e=>{
   e.preventDefault()
@@ -38,10 +39,11 @@ function login(msg=''){
   submit.textContent='Входим…'
   note.textContent=''
   try{
-   const pending=native('login',{login:user.value.trim(),password:secret.value})
+   const pending=native('login',{http:e.submitter?.hasAttribute('data-http')===true,login:user.value.trim(),password:secret.value})
    secret.value=''
    const error=await pending
    if(!error)return
+   if(error.includes('HTTPS (-1004)')||error.includes('HTTPS (-1001)'))form.querySelector('[data-http]').hidden=false
    note.textContent=error
   }catch{note.textContent='Не удалось выполнить вход. Повторите попытку.'}
   controls.forEach(c=>c.disabled=false)
