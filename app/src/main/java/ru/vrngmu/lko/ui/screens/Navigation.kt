@@ -235,13 +235,13 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
                      open: (Int) -> Unit) {
     val count = labels.size
     val sources = remember(count) { List(count) { MutableInteractionSource() } }
-    val presses = sources.map { it.collectIsPressedAsState().value }
+    val presses = sources.map { it.collectIsPressedAsState() }
     val fill = selectionBrush
     val shape = CircleShape
     val navigate by rememberUpdatedState(open)
     val activeIndex by rememberUpdatedState(index)
     var drag by remember { mutableStateOf<Float?>(null) }
-    val position by animateFloatAsState(drag ?: index.toFloat(), spring(.78f, if (drag == null) 380f else 1600f), label = "lens")
+    val position = animateFloatAsState(drag ?: index.toFloat(), spring(.88f, if (drag == null) 510f else 1800f), label = "lens")
     val track = Modifier.clip(shape).background(panel).padding(4.dp)
     Box(modifier.fillMaxWidth().then(track)
         .pointerInput(count) {
@@ -257,7 +257,7 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
                 drag = (change.position.x * count / size.width - .5f).coerceIn(0f, count - 1f)
             }
         }) {
-        Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position / count }
+        Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position.value / count }
             .wrapContentWidth(Alignment.Start)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / count).clip(shape).background(fill))
         }
@@ -265,12 +265,12 @@ internal fun LensBar(labels: List<String>, index: Int, modifier: Modifier = Modi
             labels.forEachIndexed { i, label ->
                 val active = (drag?.let { (it + .5f).toInt() } ?: index) == i
                 val color by animateColorAsState(if (active) inverseInk else ink, label = "tab")
-                val scale by animateFloatAsState(if (presses[i]) .91f else 1f,
+                val scale = animateFloatAsState(if (presses[i].value) .91f else 1f,
                     spring(.57f, 520f), label = "touch")
                 Column(Modifier.weight(1f)
                     .selectable(index == i, sources[i], indication = null, role = Role.Tab) { open(i) }
                     .heightIn(min = 41.dp).padding(horizontal = 4.dp)
-                    .graphicsLayer { scaleX = scale; scaleY = scale },
+                    .graphicsLayer { scaleX = scale.value; scaleY = scale.value },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(label, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, color = color,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

@@ -1,0 +1,35 @@
+name: Android optimized APK
+on:
+  push:
+    branches: [verify/unik-android]
+    paths: ['app/**', '.github/workflows/android-performance.yml']
+permissions:
+  contents: read
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash gradlew --no-daemon --console=plain --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g :app:assemblePerformance
+      - name: Verify the optimized package
+        run: |
+          apk=app/build/outputs/apk/performance/app-performance.apk
+          test -s app/build/outputs/mapping/performance/mapping.txt
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > /tmp/lko-package
+          grep "ru.vrngmu.lko.fast283" /tmp/lko-package
+          if grep -q 'application-debuggable' /tmp/lko-package; then exit 1; fi
+          cp "$apk" LKO-2.8.3-performance.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LKO-2.8.3-performance
+          path: LKO-2.8.3-performance.apk
+          if-no-files-found: error

@@ -30,6 +30,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ru.vrngmu.lko.data.api.JournalDay
 import ru.vrngmu.lko.data.api.GradeLesson
 import ru.vrngmu.lko.data.api.SessionExpired
@@ -98,7 +100,7 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
     }
     // A new period owns its results. Do not retain a derivedStateOf that captured
     // the previous period's map when both lists were empty during a quick switch.
-    var rows by remember(periods) { mutableStateOf(emptyMap<YearMonth, List<JournalDay>>()) }
+    var rows by remember(periods) { mutableStateOf(emptyMap<YearMonth, List<JournalDay>>(), referentialEqualityPolicy()) }
     var failed by remember(periods) { mutableStateOf(emptyList<YearMonth>()) }
     var done by remember(periods) { mutableStateOf(0) }
     var request by remember(periods) { mutableStateOf(0) }
@@ -107,6 +109,8 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
         val missing = mutableListOf<YearMonth>()
         failed = emptyList()
         done = 0
+        val batch = rows.toMutableMap()
+        var lastPublish = 0L
         var consecutiveFailures = 0
         for ((i, month) in periods.withIndex()) {
             try {
@@ -121,7 +125,7 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                     currentLoad(month, true)
                 }
                 currentCoroutineContext().ensureActive()
-                rows = rows + (month to result)
+                batch[month] = result
                 consecutiveFailures = 0
             } catch (e: CancellationException) {
                 throw e
@@ -133,8 +137,15 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                     break
                 }
             }
-            done = i + 1
+            // Cache hits can complete dozens of months in the same frame.
+            val time = System.nanoTime()
+            if (i == 0 || time - lastPublish >= 120_000_000L) {
+                rows = batch.toMap()
+                done = i + 1
+                lastPublish = time
+            }
         }
+        if (done != periods.size) rows = batch.toMap()
         failed = missing
         done = periods.size
     }
@@ -147,11 +158,23 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
         return "$semester семестр · $start/${(start + 1).toString().takeLast(2)}"
     }
     fun subjectId(day: JournalDay) = if (showRating) term(day) + "|" + day.key.subject else day.key.subject
-    val subjects = remember(rows, showRating) {
-        rows.values.flatten().sortedByDescending { it.key.date }.groupBy { subjectId(it) }
+    // Never capture mutable Compose state from a background worker.
+    val ratingMode = showRating
+    fun groupDays(input: Map<YearMonth, List<JournalDay>>): List<List<JournalDay>> =
+        input.values.flatten().sortedByDescending { it.key.date }
+            .groupBy { if (ratingMode) term(it) + "|" + it.key.subject else it.key.subject }
             .values.sortedWith(compareByDescending<List<JournalDay>> { it.first().key.date }.thenBy { it.first().title })
+    val subjects by key(periods, ratingMode) {
+        produceState(emptyList<List<JournalDay>>(), rows) {
+            val input = rows
+            value = if (input.values.sumOf { it.size } < 75) groupDays(input)
+                else withContext(Dispatchers.Default) { groupDays(input) }
+        }
     }
-    val filtered = subjects.filter { it.first().title.contains(query.trim(), ignoreCase = true) }
+    val filtered = remember(subjects, query) {
+        val text = query.trim()
+        if (text.isEmpty()) subjects else subjects.filter { it.first().title.contains(text, ignoreCase = true) }
+    }
     val loading = done < periods.size
     Column(Modifier.fillMaxSize().padding(horizontal = 17.dp)) {
         Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) {
@@ -198,7 +221,7 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                 Box(Modifier.padding(top = 8.dp)) { Field(query, "Название предмета", { query = it }) }
             }
             Spacer(Modifier.height(4.dp))
-            val total = filtered.sumOf { group -> group.sumOf { it.values.size } }
+            val total = remember(filtered) { filtered.sumOf { group -> group.sumOf { it.values.size } } }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Оценки", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(8.dp))
@@ -247,7 +270,7 @@ private fun StudentJournal(course: Int, load: suspend (YearMonth, Boolean) -> Li
                 items(filtered, key = { subjectId(it.first()) }) { days ->
                     val key = subjectId(days.first())
                     val label = if (showRating) term(days.first()) else ""
-                    val dated = days.map { day -> resolvedTimes[day]?.let { day.copy(starts = it) } ?: day }
+                    val dated = if (expanded != key) days else days.map { day -> resolvedTimes[day]?.let { day.copy(starts = it) } ?: day }
                     SubjectGrades(dated, expanded == key, label, open) {
                         expanded = if (expanded == key) null else key
                     }
@@ -277,7 +300,7 @@ private fun YearButton(text: String, selected: Boolean, menu: Boolean,
 @Composable
 private fun SubjectGrades(days: List<JournalDay>, expanded: Boolean, term: String,
                           open: (JournalDay, Int) -> Unit, toggle: () -> Unit) {
-    val total = days.sumOf { it.values.size }
+    val total = remember(days) { days.sumOf { it.values.size } }
     Glass(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().animateContentSize(tween(235)).padding(bottom = if (expanded) 4.dp else 16.dp)) {
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)

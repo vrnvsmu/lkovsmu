@@ -39,7 +39,9 @@ import ru.vrngmu.lko.data.api.*
 import ru.vrngmu.lko.data.parser.*
 
 private val ru = Locale("ru")
-private fun LocalDate.label(pattern: String) = format(DateTimeFormatter.ofPattern(pattern, ru)).replaceFirstChar { it.uppercase() }
+private val dateLabels = listOf("d MMMM", "d MMM", "LLLL", "EEEE, d MMM")
+    .associateWith { DateTimeFormatter.ofPattern(it, ru) }
+private fun LocalDate.label(pattern: String) = format(dateLabels.getValue(pattern)).replaceFirstChar { it.uppercase() }
 private val modes = listOf("День", "Неделя", "Месяц")
 private val modeLabels = listOf("1д", "7д", "30д")
 
@@ -101,7 +103,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                 checkingMarks = true
                 try {
                     val journal = periods.flatMap { store.marks(it, reload).entries }.associate { it.toPair() }
-                    marks = matchMarks(rows, journal)
+                    marks = if (rows.size < 25) matchMarks(rows, journal) else withContext(Dispatchers.Default) { matchMarks(rows, journal) }
                 } catch (e: CancellationException) { throw e }
                 catch (e: SessionExpired) { throw e }
                 catch (_: Exception) { journalError = true }
@@ -126,7 +128,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
             days.mapValues { (day, visible) -> lessonBreaks(complete[day].orEmpty(), visible) }
         }
     }
-    val revision by store.cacheRevision.collectAsState()
+    val crossing = mode == "День" && YearMonth.from(monday) != YearMonth.from(monday.plusDays(6))
+    // A neighbouring month only affects the calendar at a week boundary.
+    val revision = if (crossing) store.cacheRevision.collectAsState().value else 0L
     val assessments = remember(entries, revision, target, mode, monday, month) {
         val adjacent = if (mode == "День") {
             listOf(YearMonth.from(monday), YearMonth.from(monday.plusDays(6))).distinct()
@@ -335,9 +339,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                 Text(heading, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
                     fontSize = if (full && bottom) 18.sp else if (bottom || full) 22.sp else 28.sp, lineHeight = 26.sp,
                     color = ink, letterSpacing = (-1).sp)
-                val angle by animateFloatAsState(if (full) 180f else 0f, tween(300), label = "calendarArrow")
+                val angle = animateFloatAsState(if (full) 180f else 0f, tween(300), label = "calendarArrow")
                 Icon(Icons.Outlined.KeyboardArrowDown, action,
-                    Modifier.size(21.dp).graphicsLayer { rotationZ = angle }, tint = muted)
+                    Modifier.size(21.dp).graphicsLayer { rotationZ = angle.value }, tint = muted)
             }
             if (full) {
                 if (plan != null) Box(Modifier.highlightHint(Hint.Pencil, CircleShape)) {
@@ -464,7 +468,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     }
                 }
             }
-            dates.forEachIndexed { slot, day ->
+            dates.forEach { day ->
                 val lessons = days[day].orEmpty()
                 val personal = dailyTasks[day].orEmpty()
                 val single = mode == "День"
@@ -474,19 +478,21 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     if (lessons.size > 1) add(pairCount(lessons.size))
                     if (personal.isNotEmpty()) add("Дел: " + personal.size)
                 }.joinToString(" · ")
-                // Keep the title and its cards in the same slot when changing modes.
-                // Otherwise Compose can retain a second, invisible copy of this day.
-                if (!single || lessons.isNotEmpty()) item(key = "classes:$slot") {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                        if (!single) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(day.label("EEEE, d MMM"), Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-.3).sp)
-                            if (summary.isNotBlank()) Note(summary)
-                        }
-                        if (lessons.isNotEmpty()) DayLessons(lessons, marks, teacher, active, minute,
-                            dayBreaks[day].orEmpty(), swipe.fillMaxWidth().padding(horizontal = 16.dp),
-                            { reminder = it }, { detail = it })
+                // Compose only visible lessons, even for long days on the tablet pane.
+                if (!single) item(key = "heading:$day", contentType = "dayHeading") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(day.label("EEEE, d MMM"), Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-.3).sp)
+                        if (summary.isNotBlank()) Note(summary)
+                    }
+                }
+                itemsIndexed(lessons, key = { index, _ -> "lesson:$day:$index" },
+                    contentType = { _, _ -> "lesson" }) { index, row ->
+                    Column(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        dayBreaks[day]?.get(index)?.let { GapLine(it) }
+                        val remaining = if (index == active) row.finish()?.minus(minute) else null
+                        Lesson(row, marks[row], teacher, { reminder = row }, remaining) { detail = row }
                     }
                 }
                 if (personal.isNotEmpty() && plan != null) {
@@ -570,7 +576,7 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                     val current = d == today
                     val red = d in redDates
                     val assessment = d in assessments
-                    val fill by animateColorAsState(when {
+                    val fill = when {
                         red && selected -> Color(0xFFBE2639)
                         red -> calendarRed.copy(if (night) .23f else .14f)
                         full && selected -> Color(0xFF2D79F6)
@@ -579,21 +585,20 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                         selected -> panel
                         // Fade the surface itself. Transparent black produces a grey midpoint.
                         else -> panel.copy(alpha = 0f)
-                    }, tween(160), label = "dateFill")
-                    val tint by animateColorAsState(when {
+                    }
+                    val tint = when {
                         red && selected -> Color.White
                         red -> calendarRed
                         full && selected -> Color.White
                         full && current -> inverseInk
                         else -> ink
-                    }, tween(160), label = "dateText")
+                    }
                     val focus = animateFloatAsState(if (selected) 1f else 0f,
                         spring(.79f, 480f, .002f), label = "dateFocus")
-                    val sweep = animateFloatAsState(if (count > 0) 90f * count.coerceAtMost(4)
-                        else 0f, tween(245), label = "dateArc")
+                    val sweep = if (!full && count > 0) 90f * count.coerceAtMost(4) else 0f
                     val base = if (night) rule else Color(0xFFE5E5E8)
-                    val arc by animateColorAsState(if (red) calendarRed else if (selected || current) Color(0xFF3886FF)
-                        else if (night) Color(0xFF557FBE) else Color(0xFFB4D1FF), tween(170), label = "weekRing")
+                    val arc = if (red) calendarRed else if (selected || current) Color(0xFF3886FF)
+                        else if (night) Color(0xFF557FBE) else Color(0xFFB4D1FF)
                     Box(Modifier.fillMaxWidth().height(47.dp).semantics {
                         stateDescription = d.label("d MMMM") + ", занятий: $count" +
                             (if (assessment) ", зачёт или экзамен" else "") +
@@ -611,7 +616,7 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                                     val stroke = 3.dp.toPx()
                                     val r = size.minDimension / 2f - stroke / 2f
                                     drawCircle(base, radius = r, style = Stroke(stroke))
-                                    if (sweep.value > 0) drawArc(arc, -90f, sweep.value, false,
+                                    if (sweep > 0) drawArc(arc, -90f, sweep, false,
                                         topLeft = center - Offset(r, r), size = Size(2*r, 2*r),
                                         style = Stroke(stroke, cap = StrokeCap.Round))
                                 }
@@ -708,7 +713,7 @@ private fun ScheduleModes(mode: String, onMode: (String) -> Unit) {
     val index = modes.indexOf(mode)
     val choose by rememberUpdatedState(onMode)
     var drag by remember { mutableStateOf<Float?>(null) }
-    val position by animateFloatAsState(drag ?: index.toFloat(),
+    val position = animateFloatAsState(drag ?: index.toFloat(),
         spring(.87f, if (drag == null) 490f else 1750f), label = "range")
     Box(Modifier.width(126.dp).clip(CircleShape).background(panel).padding(3.dp)
         .pointerInput(Unit) {
@@ -717,7 +722,7 @@ private fun ScheduleModes(mode: String, onMode: (String) -> Unit) {
                 onDragEnd = { drag?.let { choose(modes[(it + .5f).toInt()]) }; drag = null },
                 onDragCancel = { drag = null }) { change, _ -> change.consume(); drag = pick(change.position.x) }
         }) {
-        Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position / modes.size }
+        Box(Modifier.matchParentSize().graphicsLayer { translationX = size.width * position.value / modes.size }
             .wrapContentWidth(Alignment.Start)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(1f / modes.size).background(actionInk, CircleShape))
         }

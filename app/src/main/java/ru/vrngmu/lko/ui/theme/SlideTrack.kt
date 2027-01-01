@@ -43,11 +43,17 @@ internal fun SlideTrack(
     val currentIndex by rememberUpdatedState(index)
     val thumb = remember { Animatable(index.coerceAtLeast(0).toFloat()) }
     val preview by remember(index) { derivedStateOf { drag?.roundToInt() ?: index } }
-    LaunchedEffect(index, drag) {
-        if (!compact) return@LaunchedEffect
-        val x = drag
-        if (x != null) thumb.snapTo(x)
-        else if (index >= 0) thumb.animateTo(index.toFloat(), spring(.82f, 520f, .001f))
+    // During a drag the graphics layer follows the pointer directly.
+    // Start just one settling animation on release, not a coroutine per pixel.
+    val moving by remember { derivedStateOf { drag != null } }
+    val released = remember { floatArrayOf(Float.NaN) }
+    LaunchedEffect(index, moving) {
+        if (!compact || moving || index < 0) return@LaunchedEffect
+        if (released[0].isFinite()) {
+            thumb.snapTo(released[0])
+            released[0] = Float.NaN
+        }
+        thumb.animateTo(index.toFloat(), spring(.85f, 540f, .001f))
     }
     val fill = selectionBrush
     val shape = RoundedCornerShape(50)
@@ -60,6 +66,7 @@ internal fun SlideTrack(
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 lastDay = day
             }
+            if (compact) released[0] = next
             drag = next
         }
         detectHorizontalDragGestures(

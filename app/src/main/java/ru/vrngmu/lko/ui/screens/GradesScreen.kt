@@ -18,10 +18,10 @@ import ru.vrngmu.lko.ui.theme.*
 
 @Composable
 fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false, refresh: (() -> Unit)? = null) {
-    val numbers = semesterGrades.map { it.semesterNum }.distinct().sortedDescending()
+    val numbers = remember(semesterGrades) { semesterGrades.map { it.semesterNum }.distinct().sortedDescending() }
     var semester by rememberSaveable { mutableStateOf(if (showAll) null else numbers.firstOrNull()) }
-    val selected = semesterGrades.filter { semester == null || it.semesterNum == semester }
-        .sortedByDescending { it.semesterNum }
+    val selected = remember(semesterGrades, semester) { semesterGrades.filter { semester == null || it.semesterNum == semester }
+        .sortedByDescending { it.semesterNum } }
     val filters = listOf("Все") + numbers.map { "$it семестр" }
     var detail by remember { mutableStateOf<Grade?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = 17.dp)) {

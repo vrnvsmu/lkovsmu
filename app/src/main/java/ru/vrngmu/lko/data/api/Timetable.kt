@@ -253,7 +253,8 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
             val active = journals[period]
             val saved = history[period]
             if (active != null && (saved == null || active.first > saved.first) && now - active.first < 60_000_000_000L) {
-                val known = journalDays(period, active.second, subjects)
+                val source = subjects.toMap()
+                val known = withContext(Dispatchers.Default) { journalDays(period, active.second, source) }
                 if (known.isNotEmpty()) return saveHistory(period, known)
             }
             val recent = period >= YearMonth.now(java.time.ZoneId.of("Europe/Moscow")).minusMonths(1)
