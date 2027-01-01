@@ -1,0 +1,139 @@
+'use strict'
+const native=(op,data={})=>window.webkit.messageHandlers.lko.postMessage({op,...data})
+const parse=html=>new DOMParser().parseFromString(html,'text/html')
+const all=(node,selector)=>Array.from(node.querySelectorAll(selector))
+const txt=(node,selector)=>node.querySelector(selector)?.textContent.trim()||''
+const values=obj=>Object.values(obj||{})
+const pad=n=>String(n).padStart(2,'0')
+const iso=d=>d.toISOString().slice(0,10)
+const shift=(day,n)=>iso(new Date(Date.parse(day)+n*86400000))
+const monday=day=>shift(day,-((new Date(day).getUTCDay()+6)%7))
+const month=d=>d.slice(0,7)
+const addMonth=(ym,n)=>{let d=new Date(ym+'-01');d.setUTCMonth(d.getUTCMonth()+n);return month(iso(d))}
+const delta=(a,b)=>(Number(b.slice(0,4))-Number(a.slice(0,4)))*12+Number(b.slice(5,7))-Number(a.slice(5,7))
+const today=()=>iso(new Date(Date.now()+10800000))
+const key=s=>s.trim().toLowerCase().replace(/\s+/g,' ')
+const calendarDate=s=>s.includes('.')?s.split('.').reverse().map(pad).join('-'):s.slice(0,10)
+const person=p=>typeof p==='string'?p:p?.fio||[p?.emp_last||p?.last_name,p?.emp_first||p?.first_name,p?.emp_middle||p?.middle_name].filter(Boolean).join(' ')
+async function request(path,obj){
+ const data=await native('request',{path,body:obj?JSON.stringify(obj):''})
+ if(data==='SESSION_EXPIRED')throw Error('Сеанс завершён. Откройте профиль и войдите снова.')
+ return obj?JSON.parse(data):data
+}
+function profile(html){
+ const doc=parse(html),n=doc.querySelector('.tandem-profile-main-name')
+ const out={name:n?.firstChild?.textContent?.trim()||n?.textContent?.trim(),group:'',course:0,faculty:'',number:''}
+ for(const node of all(doc,'.w-full.pt-3')){
+  const label=txt(node,'.text-xs.text-gray-600').toLowerCase(),value=txt(node,'.text-indigo-900')
+  if(label.includes('группа'))out.group=value
+  if(label.includes('курс'))out.course=parseInt(value)||0
+  if(/факультет|подразделение/.test(label))out.faculty=value
+  if(label.includes('личный номер'))out.number=value
+ }
+ if(!out.group)out.group=all(doc,'span.truncate').map(x=>x.textContent.trim()).find(s=>/^Студент\s*\|/.test(s))?.split('|')[1]?.trim()||''
+ if(!out.name)throw Error('Не удалось прочитать профиль. Проверьте вход в кабинет.')
+ return out
+}
+async function component(path,name){
+ const doc=parse(await request(path))
+ for(const el of all(doc,'[wire\\:initial-data]')){
+  let obj
+  try{obj=JSON.parse(el.getAttribute('wire:initial-data'))}catch{continue}
+  if(obj.fingerprint?.name!==name)continue
+  let {fingerprint,serverMemo}=obj
+  return {get data(){return serverMemo.data},async call(method,...params){
+   const search=method==='search'
+   const payload={id:crypto.getRandomValues(new Uint16Array(1))[0].toString(16),...(search?{name:'search',value:params[0]}:{method,params})}
+   const r=await request('livewire/message/'+name,{fingerprint,serverMemo,updates:[{type:search?'syncInput':'callMethod',payload}]})
+   if(!r.serverMemo)throw Error('Нет данных от ЛКО')
+   serverMemo={...serverMemo,...r.serverMemo,data:{...serverMemo.data,...r.serverMemo.data}}
+   return serverMemo.data
+  }}
+ }
+ throw Error('Раздел ЛКО недоступен. Проверьте вход.')
+}
+function events(obj){
+ if(!obj||typeof obj!=='object')throw Error('Нет ответа с расписанием')
+ const result=[]
+ function read(row){
+  if(!row||typeof row!=='object')return
+  if(!row.discipline){values(row).forEach(read);return}
+  let names=row.teachers||[]
+  if(!Array.isArray(names))names=names.fio||names.last_name?[names]:values(names)
+  result.push({title:row.discipline,day:calendarDate(row.date||''),start:row.startTime?.slice(0,5)||'',end:row.endTime?.slice(0,5)||'',
+   room:row.classroom||'',address:row.address||'',type:row.groupType||'',group:row.group||'',teacher:names.map(person).filter(Boolean).join(', ')})
+ }
+ read(obj)
+ return result.sort((a,b)=>(a.day+a.start.padStart(5,'0')).localeCompare(b.day+b.start.padStart(5,'0')))
+}
+async function directory(query,teacher){
+ const c=await component(teacher?'schedule/teachers/list':'schedule/groups/list',teacher?'schedule-teacher-main':'schedule-group-main')
+ if(teacher&&c.data.teacher)await c.call('resetSearch')
+ const data=await c.call('search',teacher?query:query.toUpperCase())
+ return values(teacher?data.teachersList:data.groupList).map(t=>({teacher,id:teacher?t.id:t.group_title,title:teacher?person(t):t.group_title})).filter(t=>t.title&&t.id)
+}
+async function schedule(target,ym,active){
+ const t=target.teacher,field=t?'teacher':'group'
+ if(!target.id)throw Error('Выберите группу через поиск')
+ const c=await component(t?'schedule/teachers/list':'schedule/groups/list',t?'schedule-teacher-main':'schedule-group-main')
+ if(String(c.data[field])!==String(target.id)){
+  if(t&&c.data.teacher)await c.call('resetSearch')
+  await c.call('search',t?target.title.split(' ')[0]:target.id)
+  await c.call('set',target.id)
+ }
+ const current=()=>c.data.year+'-'+pad(c.data.month?.number)
+ for(let i=0;current()!==ym;i++){
+  if(!active()||i>=24)throw Error('Не удалось перейти к выбранному месяцу')
+  const old=current()
+  await c.call(old<ym?'addMonth':'minusMonth')
+  if(current()===old)throw Error('Месяц недоступен')
+ }
+ if(String(c.data[field])!==String(target.id))throw Error('Уточните группу или преподавателя')
+ return events(c.data.events).filter(e=>month(e.day)===ym&&(t||!e.group||e.group.split(',').some(g=>key(g)===key(target.id))))
+}
+function journalRows(data,ym){
+ if(!data.lessons||data.cacheBuilding===true&&!values(data.lessons).length)throw Error('Журнал ещё формируется')
+ const rows=[]
+ for(const source of values(data.lessons)){
+  for(const [day,items] of Object.entries(source.items||{})){
+   if(month(day)!==ym)continue
+   const marks=[]
+   for(const event of values(items))for(const m of values(event.marks)){
+    if(m.mark_value_standard!=null&&String(m.mark_value_standard).trim())marks.push({value:String(m.mark_value_standard),id:m.id||event.id,event:event.id})
+   }
+   if(marks.length)rows.push({source,day,marks,title:source.title,rating:source.rating})
+  }
+ }
+ return rows.sort((a,b)=>b.day.localeCompare(a.day))
+}
+async function journal(ym){
+ const start=monday(today()),period=d=>d.split('-').map(Number).reduce((a,b)=>a-b)
+ const payload={startPeriod:period(start),endPeriod:period(shift(start,6)),numPeriod:delta(month(today()),ym),
+  interval:'month',col:7,search:'',lectures:false,seminars:false,practices:false,laboratories:false}
+ return journalRows(await request('journal/get',payload),ym)
+}
+async function topics(row){
+ const c=await component('journal','journal-grid')
+ const data=await c.call('showDayLessons',row.source,row.day)
+ const items=values(data.itemElement).filter(i=>i.start_date?.slice(0,10)===row.day)
+ return row.marks.map(m=>{
+  const hit=items.find(i=>String(i.id)===String(m.id))||items.find(i=>String(i.id)===String(m.event))
+  return {...m,topic:hit?.subject||'',teacher:person(hit),start:hit?.start_date?.slice(11,16)||''}
+ })
+}
+function bookRows(html){
+ const doc=parse(html),result=[]
+ for(const course of all(doc,'div[x-show*="-course"]')){
+  const year=Number(course.getAttribute('x-show').match(/(\d+)-course/)?.[1]||1)
+  for(const block of all(course,'div[x-data*="open"]')){
+   const half=block.textContent.match(/(\d+)\s*семестр/i)?.[1]
+   if(!half)continue
+   for(const tr of all(block,'table tbody tr')){
+    const cols=all(tr,'td').map(c=>c.textContent.trim())
+    const [title,type,hours,credits,date,value,teacher]=cols
+    if(title&&cols.length>=6)result.push({title,type,hours,credits,date,value,teacher,term:(year-1)*2+Number(half)})
+   }
+  }
+ }
+ return result
+}

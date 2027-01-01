@@ -1,0 +1,216 @@
+import UIKit
+import WebKit
+import EventKitUI
+import EventKit
+
+@main
+final class App: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let w = UIWindow(frame: UIScreen.main.bounds)
+        w.rootViewController = Cabinet()
+        w.makeKeyAndVisible()
+        window = w
+        return true
+    }
+}
+
+final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHandlerWithReply, EKEventEditViewDelegate {
+    private let origin = "https://lko.vrngmu.ru"
+    private let portal: WKWebView = {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "6B289B15-7C40-43D9-90E6-577B05D58FA9")!)
+        return WKWebView(frame: .zero, configuration: config)
+    }()
+    private let local = WKWebView()
+    private let store = EKEventStore()
+    private var signingIn = false
+    private var restoring = false
+    private var site: UINavigationController?
+    private let pages = ["user/profile", "dashboard", "student/book/list", "student/orders",
+                         "journal","journal/rating","services/my/requests","schedule/groups/list","schedule/teachers/list"]
+    private let posts = ["journal/get", "livewire/message/schedule-group-main",
+                         "livewire/message/schedule-teacher-main","livewire/message/journal-grid"]
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        local.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "lko")
+        local.navigationDelegate = self
+        portal.navigationDelegate = self
+        local.scrollView.contentInsetAdjustmentBehavior = .never
+        local.scrollView.bounces = false
+        local.isOpaque = false
+        local.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(local)
+        NSLayoutConstraint.activate([local.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            local.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            local.topAnchor.constraint(equalTo: view.topAnchor), local.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+        if let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web") {
+            local.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        }
+    }
+
+    private func allowed(_ url: URL?) -> Bool {
+        guard let u = url else { return false }
+        return u.scheme == "https" && u.host == "lko.vrngmu.ru" && (u.port == nil || u.port == 443)
+    }
+
+    func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = action.request.url
+        let permitted = view === portal ? allowed(url) :
+            (url?.isFileURL == true && url?.lastPathComponent == "index.html")
+        decisionHandler(permitted ? .allow : .cancel)
+    }
+
+    private func visit(_ path: String) {
+        var request = URLRequest(url: URL(string: origin + "/" + path)!)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        portal.load(request)
+    }
+
+    private func displayPortal() {
+        guard site == nil else { return }
+        let root = UIViewController()
+        root.title = "lko.vrngmu.ru"
+        root.view = portal
+        root.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeSite))
+        root.navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .refresh, target: self, action: #selector(reloadSite))
+        let nav = UINavigationController(rootViewController: root)
+        nav.isModalInPresentation = true
+        site = nav
+        present(nav, animated: true)
+    }
+
+    @objc private func reloadSite() { portal.reload() }
+    @objc private func closeSite() {
+        site?.dismiss(animated: true)
+        site = nil
+        if signingIn { local.evaluateJavaScript("connectionFailed()") }
+        signingIn = false
+        restoring = false
+    }
+
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+        if view === local {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--preview") {
+                local.evaluateJavaScript("demo()")
+                return
+            }
+            #endif
+            if UserDefaults.standard.bool(forKey: "restore") {
+                signingIn = true
+                restoring = true
+                visit("user/profile")
+            }
+            return
+        }
+        guard signingIn, allowed(view.url) else { return }
+        view.evaluateJavaScript("!!document.querySelector('input[type=password]') || location.pathname === '/login'") { [weak self] value, error in
+            guard let self = self, self.signingIn else { return }
+            if value as? Bool != false || error != nil {
+                if self.restoring { self.closeSite() }
+                return
+            }
+            self.signingIn = false
+            self.closeSite()
+            self.local.evaluateJavaScript("connected()")
+        }
+    }
+
+    func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if view === portal && (error as NSError).code != NSURLErrorCancelled {
+            closeSite()
+            local.evaluateJavaScript("connectionFailed()")
+        }
+    }
+
+    // Only the bundled UI owns this bridge. The university login uses a separate web view.
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.webView === local, message.frameInfo.isMainFrame,
+              local.url?.isFileURL == true, let data = message.body as? [String:Any],
+              let op = data["op"] as? String else { replyHandler(nil,"Недоступно"); return }
+        let path = data["path"] as? String ?? ""
+        switch op {
+        case "login":
+            restoring = false
+            signingIn = true
+            displayPortal()
+            visit("user/profile")
+        case "remember":
+            UserDefaults.standard.set(true, forKey: "restore")
+        case "logout":
+            signingIn = false
+            restoring = false
+            portal.stopLoading()
+            UserDefaults.standard.removeObject(forKey: "restore")
+            portal.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
+                replyHandler(true,nil)
+            }
+            return
+        case "site" where pages.contains(path):
+            displayPortal()
+            visit(path)
+        case "request" where pages.contains(path) || posts.contains(path):
+            guard allowed(portal.url) else { replyHandler(nil,"Войдите снова"); return }
+            let body = posts.contains(path) ? data["body"] as? String ?? "" : ""
+            portal.callAsyncJavaScript("""
+              const headers = {}
+              if (body) {
+                headers['Content-Type']='application/json'
+                headers['X-CSRF-TOKEN']=document.querySelector('meta[name=csrf-token]')?.content || ''
+                headers['Accept']='application/json'
+                if (path.startsWith('livewire/')) {
+                  headers['X-Livewire']='true'
+                  headers['X-Requested-With']='XMLHttpRequest'
+                }
+              }
+              const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),25000)
+              try {
+                const r=await fetch('/'+path,{method:body?'POST':'GET',body:body||undefined,
+                    credentials:'same-origin',mode:'same-origin',headers,cache:'no-store',signal:abort.signal})
+                if (new URL(r.url).pathname==='/login'||[401,419].includes(r.status)) return 'SESSION_EXPIRED'
+                if(!r.ok) throw Error()
+                return await r.text()
+              } finally { clearTimeout(timer) }
+              """, arguments:["path":path,"body":body], in:nil, in:.defaultClient) { result in
+                switch result {
+                case .success(let value): replyHandler(value,nil)
+                case .failure: replyHandler(nil,"ЛКО не ответил. Повторите запрос.")
+                }
+            }
+            return
+        case "theme":
+            let theme = data["value"] as? String
+            overrideUserInterfaceStyle = theme == "dark" ? .dark : theme == "light" ? .light : .unspecified
+        case "tick":
+            UISelectionFeedbackGenerator().selectionChanged()
+        case "calendar":
+            guard let start = data["start"] as? Double, let finish = data["end"] as? Double, finish > start else {
+                replyHandler(nil,"Не указано время"); return
+            }
+            let event = EKEvent(eventStore: store)
+            event.title = data["title"] as? String
+            event.location = data["location"] as? String
+            event.notes = data["note"] as? String
+            event.startDate = Date(timeIntervalSince1970: start / 1000)
+            event.endDate = Date(timeIntervalSince1970: finish / 1000)
+            event.timeZone = TimeZone(identifier:"Europe/Moscow")
+            event.addAlarm(EKAlarm(relativeOffset: -900))
+            let editor = EKEventEditViewController()
+            editor.eventStore = store
+            editor.event = event
+            editor.editViewDelegate = self
+            present(editor, animated: true)
+        default: replyHandler(nil,"Неизвестная команда"); return
+        }
+        replyHandler(true,nil)
+    }
+
+    func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+        controller.dismiss(animated:true)
+    }
+}
