@@ -72,13 +72,23 @@ document.addEventListener('click',e=>{
  if(!a)return
  if(a==='login')return login()
  if(a==='demo')return demo()
- if(a==='close')return sheet.close()
+ if(a==='close'){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return sheet.close()
+  const header=sheet.firstChild
+  sheet.animate([{transform:'translateY(0)'},{transform:'translateY(100%)'}],{duration:185,easing:'ease-in'}).onfinish=()=>{if(header===sheet.firstChild)sheet.close()}
+  return
+ }
  if(s)act(...a.split(':')).catch(err=>toast(err.message))
 })
 login()
 
 const range=n=>Array.from({length:n},(_,i)=>i)
-const dateText=(day,options={day:'numeric',month:'long'})=>new Date(day).toLocaleDateString('ru-RU',{...options,timeZone:'UTC'})
+const formatters=new Map()
+function dateText(day,options={day:'numeric',month:'long'}){
+ const k=JSON.stringify(options)
+ if(!formatters.has(k))formatters.set(k,new Intl.DateTimeFormat('ru-RU',{...options,timeZone:'UTC'}))
+ return formatters.get(k).format(new Date(day))
+}
 const capital=t=>t[0].toUpperCase()+t.slice(1)
 const days=ym=>range(+shift(addMonth(ym,1)+'-01',-1).slice(-2)).map(i=>ym+'-'+pad(i+1))
 const exam=t=>/зач[её]т|экзамен/i.test(t)
@@ -119,8 +129,8 @@ function loadData(k,fn){
    }
    if(active())cache[k]=result
   }catch(err){if(active())errors[k]=err.message||'Нет связи с ЛКО'}
-  if(active()){delete requests[k];if(!document.activeElement?.matches('#query,.inlineSearch input'))render()
-   else document.activeElement.addEventListener('blur',()=>setTimeout(()=>{if(s&&id===session)render()},160),{once:true})}
+  if(active()){delete requests[k];if(!document.activeElement?.matches('#query,.inlineSearch input'))schedulePaint(k)
+   else document.activeElement.addEventListener('blur',()=>setTimeout(()=>{if(s&&id===session)schedulePaint(k)},160),{once:true})}
  }})
  pump()
 }
@@ -130,15 +140,17 @@ function marksFor(ym){
  else loadData(k,()=>journal(ym))
  return cache[k]||[]
 }
-function lessons(ym){
+function lessons(ym,visible){
  const k='s'+ym
  if(s.test)cache[k]??=examples(ym)
  else loadData(k,active=>schedule(s.target,ym,active))
  const own=s.target.id===s.me.group&&!s.target.teacher
  const rows=own?marksFor(ym):[]
- const page=cache[k]||[]
+ const page=(cache[k]||[]).filter(e=>!visible||visible.has(e.day))
+ const index=new Map()
+ for(const row of rows)if(!visible||visible.has(row.day))index.set(row.day+key(row.title),row)
  return [...page.map(e=>{
-  let row=rows.find(r=>r.day===e.day&&key(r.title)===key(e.title))
+  let row=index.get(e.day+key(e.title))
   if(row?.marks.some(m=>m.value==='Н')){
    const same=page.filter(t=>t.day===e.day&&key(t.title)===key(e.title))
    if(same.length>1&&same.length===row.eventCount){
@@ -180,7 +192,7 @@ function timetable(){
  const full=s.mode===30,ym=month(s.day)
  const dates=full?days(ym):range(7).map(i=>shift(monday(s.day),i))
  const months=[...new Set(dates.map(month))]
- const list=months.flatMap(lessons).filter(e=>dates.includes(e.day))
+ const list=months.flatMap(m=>lessons(m,new Set(dates))).filter(e=>dates.includes(e.day))
  const keys=months.flatMap(m=>['s'+m,'j'+m])
  let title=s.mode===7?'Неделя':full?capital(dateText(s.day,{month:'long'}))+' <em>'+ym.slice(0,4)+'</em>':s.day===today()?'Сегодня':dateText(s.day)
  const types=[...new Set(list.map(e=>e.type).filter(Boolean))]
@@ -188,7 +200,7 @@ function timetable(){
  s.types=types
  const shown=list.filter(e=>(s.mode===7||s.whole||e.day===s.day)&&(!s.filter||s.filter===e.type)&&key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
  const state=dataStatus(keys)
- const strip=calendar(dates,list,full)
+ const strip=full?calendar(dates,list,true):weekRail(dates,list)
  const bar=`<div class="row bar">${segment([[1,'1д'],[7,'7д'],[30,'30д']],s.mode,'mode')}${config.bottom?'':themes()}${arrows()}</div>`
  const dock=`<div class="dock">${full?'':strip}${bar}</div>`
  return `<section class="tools ${config.bottom?'lower':''}"><header>${btn('mode:'+(full?1:30),title+icon(full?'up':'down'),'title')}${full?circle('edit',s.edit?'check':'edit','Отметить дни',s.edit):''}${config.bottom?themes():''}${controls()}</header>
@@ -232,11 +244,11 @@ function grades(){
  }
  const state=dataStatus(months.map(m=>'j'+m))
  return top+`<div class="filters">${select('year',s.all?[[0,'Год'],...years.map(y=>[y,yearLabel(y)])]:years.map(y=>[y,yearLabel(y)]),s.all?0:s.year)}${select('half',[[0,'Семестр'],[1,firstTerm+' семестр'],[2,(firstTerm+1)+' семестр']],s.half)}${btn('years','Все годы',s.all?'on':'')}</div>
- <div class="row summary"><b>Оценки <span class="count">${rows.reduce((n,r)=>n+r.marks.filter(m=>m.value!=='Н').length,0)}</span></b>${btn('rating',(config.rating?'☑':'☐')+' Рейтинг','link')}${circle('gradeSearch','search','Поиск по предметам',s.gradeSearch)}${circle('refresh','refresh','Обновить')}</div>${s.gradeSearch?searchBox('subjects','Поиск по предметам'):''}${state}
+ <div class="row summary"><b>Оценки <span class="count">${rows.reduce((n,r)=>n+r.marks.filter(m=>m.value!=='Н').length,0)}</span></b>${'<button data-a="rating" class="ratingToggle" aria-pressed="'+!!config.rating+'"><span>'+icon('check')+'</span>Рейтинг</button>'}${circle('gradeSearch','search','Поиск по предметам',s.gradeSearch)}${circle('refresh','refresh','Обновить')}</div>${s.gradeSearch?searchBox('subjects','Поиск по предметам'):''}${state}
  ${Array.from(map.values()).map((g,i)=>{
   const marks=g.rows.flatMap(r=>r.marks).reverse()
   const opened=s.openSubject===g.title+g.sub
-  const lines=g.rows.map(r=>btn('result:'+(s.entries.push(r)-1),`<span>${esc(r.day.split('-').reverse().join('.'))}</span>${r.marks.map(m=>grade(m.value)).join('')}`,'result')).join('')
+  const lines=!opened?'':g.rows.map(r=>btn('result:'+(s.entries.push(r)-1),`<span>${esc(r.day.split('-').reverse().join('.'))}</span>${r.marks.map(m=>grade(m.value)).join('')}`,'result')).join('')
   ;(s.groups??=[])[i]=g.title+g.sub
   return `<section class="panel subject" data-match="${esc(g.title)}">${btn('subject:'+i,'<strong>'+esc(g.title)+'</strong>'+(config.rating?grade(g.rating??'—'):'')+icon(opened?'up':'down'),'subjectTitle')}<small>${esc(g.sub)}</small>
    ${opened?lines:'<div class="previewMarks">'+marks.slice(0,6).map(m=>grade(m.value)).join('')+(marks.length>6?'<b>+'+(marks.length-6)+'</b>':'')+'</div>'}</section>`
@@ -288,21 +300,38 @@ function filterList(input){
  root.querySelector('.emptyFilter').hidden=!q||items.some(el=>!el.hidden)
 }
 const avatar=name=>'<span class="avatar">'+esc(name.trim().split(/ +/).slice(0,2).map(p=>p[0]).join('').toUpperCase())+'</span>'
+const imageJobs=[]
+let decoding=0
+function nextPicture(){
+ while(decoding<3&&imageJobs.length){
+  const job=imageJobs.shift()
+  if(!job.target.isConnected||job.id!==session)continue
+  decoding++
+  job.run().finally(()=>{decoding--;nextPicture()})
+ }
+}
 const images=new IntersectionObserver(entries=>{
  for(const {target,isIntersecting} of entries){
   if(!isIntersecting)continue
   images.unobserve(target)
-  const item=cache.feed?.news[+target.dataset.pic]
+  const portrait=target.hasAttribute('data-portrait')
+  const item=cache.feed?.[portrait?'photos':'news']?.[+target.dataset.pic]
   if(!item?.image)continue
-  item.picture??=native('newsImage',{path:item.image}).catch(()=>'')
-  item.picture.then(src=>{
+  imageJobs.push({target,id:session,async run(){
+   item.picture??=native('newsImage',{path:item.image,portrait}).catch(()=>'')
+   const src=await item.picture
    if(!target.isConnected)return
-   if(src)target.src=src
-   else target.remove()
-  })
+   if(src){target.src=src;target.classList.add('loaded')}
+   else{target.remove();item.picture=null}
+  }})
+  nextPicture()
  }
 },{rootMargin:'100px'})
 function loadImages(root){for(const img of all(root,'img[data-pic]'))images.observe(img)}
+function portrait(name,i){
+ const url=cache.feed?.photos?.[i]
+ return url?'<span class="avatar portrait">'+avatar(name)+'<img alt="" data-portrait data-pic="'+i+'"></span>':avatar(name)
+}
 function cabinet(){
  const me=s.me
  if(s.profileOpen)return `<header>${circle('me','prev','Назад')}<h2>Профиль</h2>${themes()}</header><section class="panel identity">${avatar(me.name)}<h3>${esc(me.name)}</h3>${field('Факультет',me.faculty)}${field('Группа',me.group)}${field('Курс',me.course)}${field('Личный номер',me.number)}${s.test?'':btn('site:user/profile','Открыть на сайте ВГМУ','link')}</section><section class="preferences"><h3>Расписание</h3><section class="panel"><h3>Управление расписанием</h3>${layoutPicker()}${btn('tour','Как пользоваться приложением','setting')}${setting('breaks','Показывать перерывы',config.breaks)}${btn('target','Группа или преподаватель'+icon('next'),'setting')}</section>
@@ -310,7 +339,7 @@ function cabinet(){
  if(s.test)cache.feed={news:[],mates:[me.name]}
  else loadData('feed',async()=>dashboard(await request('dashboard')))
  const feed=cache.feed
- const list=!feed?dataStatus(['feed']):s.mates?(feed.mates.length?searchBox('people','Поиск по имени')+feed.mates.map((name,i)=>`<button class="panel story" data-match="${esc(name)}" data-a="mate:${i}">${avatar(name)}<span>${esc(name)}<small>${esc(me.group)}</small></span>${icon('next')}</button>`).join(''):'<p>Список группы недоступен</p>'):feed.news.map((item,i)=>btn('news:'+i,(item.image?'<img alt="" data-pic="'+i+'">':'')+'<span>'+esc(item.title)+'<small>'+esc(item.date)+'</small></span>'+icon('next'),'panel story')).join('')||'<p>Новостей пока нет</p>'
+ const list=!feed?dataStatus(['feed']):s.mates?(feed.mates.length?searchBox('people','Поиск по имени')+feed.mates.map((name,i)=>`<button class="panel story" data-match="${esc(name)}" data-a="mate:${i}">${portrait(name,i)}<span>${esc(name)}<small>${esc(me.group)}</small></span>${icon('next')}</button>`).join(''):'<p>Список группы недоступен</p>'):feed.news.map((item,i)=>btn('news:'+i,(item.image?'<img alt="" data-pic="'+i+'">':'')+'<span>'+esc(item.title)+'<small>'+esc(item.date)+'</small></span>'+icon('next'),'panel story')).join('')||'<p>Новостей пока нет</p>'
  return head('Личный кабинет')+`<button class="panel story" data-a="me">${avatar(me.name)}<span><strong>${esc(me.name)}</strong><small>${esc([me.group,me.course?me.course+' курс':'',s.test?'Демоверсия':''].filter(Boolean).join(' · '))}</small></span>${icon('next')}</button>
  <section class="services"><div class="quick">${btn('services',icon('edit')+'Услуги','panel')}${btn('orders',icon('cal')+'Приказы','panel')}</div>
  ${segment([[0,'Новости'],[1,'Моя группа']],+!!s.mates,'feed')}${list}
@@ -365,19 +394,62 @@ function showHint(){
  ${i?circle('tip:'+(i-1),'prev','Предыдущая подсказка'):''}
  ${btn('tip:'+(i+1),i===4?'Готово':'Далее','on')}</div>`}</section>`)
 }
-// Only change the transform of the strip. Its height must never change scrollY.
-let anchorY=0
-addEventListener('scroll',()=>{
- const y=Math.max(0,Math.min(scrollY,document.documentElement.scrollHeight-innerHeight))
- if(!s||s.tab||!config.bottom||s.tour||s.mode===30||innerWidth>=740){anchorY=y;return}
- if(y===0||Math.abs(y-anchorY)>24){
-  app.classList.toggle('hideWeek',y>anchorY&&y>0)
-  anchorY=y
+// Browsing a week never changes the selected date or the lesson list.
+function weekRail(dates,list){
+ const start=s.browse||dates[0]
+ const pages=[-1,0,1].map(offset=>{
+  const span=range(7).map(i=>shift(start,offset*7+i))
+  const rows=span[0]===dates[0]?list:[...new Set(span.map(month))].flatMap(m=>{
+   if(!offset)return lessons(m,new Set(span))
+   return cache['s'+m]||[]
+  })
+  return calendar(span,rows,false)
+ })
+ return '<div class="weekRail" data-start="'+start+'">'+pages.join('')+'</div>'
+}
+let railBusy=false,railTimer,paintTimer,holdUntil=0
+function mountRail(){
+ const rail=app.querySelector('.weekRail')
+ clearTimeout(railTimer);railBusy=false
+ if(!rail)return
+ const center=()=>{rail.scrollLeft=rail.clientWidth}
+ center()
+ rail.onscroll=()=>{
+  if(!rail.isConnected||!rail.clientWidth)return
+  railBusy=true
+  clearTimeout(railTimer)
+  railTimer=setTimeout(()=>{
+   railBusy=false
+   if(!rail.isConnected||!s||!rail.clientWidth)return
+   const offset=Math.round(rail.scrollLeft/rail.clientWidth)-1
+   if(!offset)return
+   s.browse=shift(rail.dataset.start,7*offset)
+   const start=monday(s.day),dates=range(7).map(i=>shift(start,i))
+   const list=[...new Set(dates.map(month))].flatMap(m=>lessons(m,new Set(dates)))
+   rail.outerHTML=weekRail(dates,list)
+   mountRail()
+  },110)
  }
-},{passive:true})
-
+}
+function schedulePaint(k){
+ if(!s)return
+ if(k==='feed'?s.tab!==2||s.profileOpen:k==='b'?s.tab!==1||!s.book:k.startsWith('s')?s.tab!==0:k.startsWith('j')&&(s.tab===2||s.book&&s.tab===1))return
+ if(paintTimer)return
+ const id=session
+ function flush(){
+  paintTimer=null
+  if(!s||id!==session)return
+  if(point||railBusy||performance.now()<holdUntil){paintTimer=setTimeout(flush,100);return}
+  if(document.activeElement?.matches('input,textarea')){document.activeElement.addEventListener('blur',()=>schedulePaint(k),{once:true});return}
+  requestAnimationFrame(()=>{if(s&&session===id){if(point||railBusy)schedulePaint(k);else render()}})
+ }
+ paintTimer=setTimeout(flush,100)
+}
+addEventListener('scroll',()=>{holdUntil=performance.now()+140},{passive:true})
+addEventListener('resize',()=>{const rail=app.querySelector('.weekRail');if(rail&&!railBusy)rail.scrollLeft=rail.clientWidth})
 function render(){
  if(!s)return
+ clearTimeout(paintTimer);paintTimer=null
  s.entries=[]
  app.className=['schedule','grades','profile'][s.tab]
  for(const img of all(app,'img[data-pic]'))images.unobserve(img)
@@ -392,7 +464,16 @@ function render(){
   if(config.bottom)app.classList.add('bottom',s.mode===30?'month':'week')
   if(s.tour)showHint()
  }
- foot.innerHTML=`<nav>${['Расписание','Успеваемость','Личный кабинет'].map((t,i)=>btn('tab:'+i,icon(['cal','star','user'][i])+('<b>'+t+'</b>'),s.tab===i?'active':'',t)).join('')}</nav>`
+ if(!foot.firstElementChild)foot.innerHTML=`<nav>${['Расписание','Успеваемость','Личный кабинет'].map((t,i)=>btn('tab:'+i,icon(['cal','star','user'][i])+('<b>'+t+'</b>'),s.tab===i?'active':'',t)).join('')}</nav>`
+ const nav=foot.firstElementChild
+ if(nav.dataset.tab!==String(s.tab)){
+  nav.dataset.tab=s.tab
+  Array.from(nav.children).forEach((el,i)=>{
+   el.classList.toggle('active',i===s.tab)
+   el.setAttribute('aria-current',i===s.tab?'page':'false')
+  })
+ }
+ mountRail()
 }
 function modal(title,body){
  sheet.innerHTML=`<header><h2>${esc(title)}</h2>${circle('close','close','Закрыть')}</header>${body}`
@@ -422,24 +503,27 @@ function target(){
  modal('Чьё расписание?',btn('own',esc(s.me.group||'Моя группа'),'link')+`<input id="lookup" placeholder="Группа или фамилия"><div class="row summary">${btn('lookup:0','Группы','link')}${btn('lookup:1','Преподаватели','link')}</div><section id="hits"></section>`)
 }
 function reset(){
+ clearTimeout(paintTimer);paintTimer=null
  session++;cache={};requests={};errors={};queue=[]
 }
 function go(day){
+ s.browse=null;
  s.day=day;s.whole=false;native('tick')
 }
 async function act(a,v){
+ holdUntil=performance.now()+340
  const n=Number(v),e=s.entries[n],id=session
- let anim=''
+ let anim=['subject','rating','years','search','gradeSearch','edit','breaks','layout'].includes(a)?'page':''
  switch(a){
  case 'layout':config.bottom=!!n;save();break
  case 'tour':beginTour();break
  case 'fold':s.tour.fold=!s.tour.fold;break
  case 'tip':tourStep(n);break
- case 'tab':s.profileOpen=false;anim=n>s.tab?'forward':'backward';if(!n&&!s.tab){s.day=today();s.mode=1;s.whole=false;s.edit=false}s.tab=n;scrollTo(0,0);break
+ case 'tab':s.profileOpen=false;anim=n>s.tab?'forward':'backward';if(!n&&!s.tab){s.browse=null;s.day=today();s.mode=1;s.whole=false;s.edit=false}s.tab=n;scrollTo(0,0);break
  case 'theme':config.theme=v;theme();save();anim='wave';break
  case 'search':s.search=!s.search;s.filter='';s.q='';break
  case 'filter':s.filter=s.types[n]||'';break
- case 'mode':s.mode=n;s.whole=n===30;s.edit=false;anim='expand';break
+ case 'mode':s.browse=null;s.mode=n;s.whole=n===30;s.edit=false;anim='expand';break
  case 'move':go(s.mode===30?addMonth(month(s.day),n)+'-01':shift(s.day,n*s.mode));s.whole=s.mode===30;anim=n>0?'left':'right';break
  case 'today':anim=s.day<today()?'left':'right';go(today());break
  case 'day':
@@ -453,7 +537,7 @@ async function act(a,v){
  case 'feed':s.people='';s.mates=!!n;anim='page';break
  case 'subject':s.openSubject=s.openSubject===s.groups[n]?null:s.groups[n];break
  case 'me':s.profileOpen=!s.profileOpen;scrollTo(0,0);anim=s.profileOpen?'forward':'backward';break
- case 'mate':return modal(cache.feed.mates[n],field('Группа',s.me.group)+field('Курс',s.me.course))
+ case 'mate':modal(cache.feed.mates[n],portrait(cache.feed.mates[n],n)+field('Группа',s.me.group)+field('Курс',s.me.course));loadImages(sheet);return
  case 'orders':case 'services':case 'news':return accountPage(a,v)
  case 'external':{
   const [kind,i]=v.split(',')
@@ -495,14 +579,15 @@ async function act(a,v){
  render()
  if(['mode','move','whole','today','term','book','pick','own','layout'].includes(a)||a==='day'&&!s.edit)scrollTo(0,0)
  if(anim&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-  if(anim==='wave')app.classList.add('wave')
+  if(anim==='wave')app.animate([{opacity:.65},{opacity:1}],{duration:250})
+  else if(anim==='expand'){for(const el of all(app,'.calendar.full,.weekRail,.lessons'))el.animate([{opacity:.35,translate:'0 -12px'},{opacity:1,translate:'0 0'}],{duration:260,easing:'ease-out'})}
   else if(['left','right'].includes(anim)){
-   for(const node of all(app,'.calendar,.lessons')){
+   for(const node of all(app,'.calendar.full,.lessons')){
     node.animate([{transform:'translateX('+(anim==='left'?1:-1)*node.clientWidth+'px)'},{transform:'translateX(0)'}],{duration:310,easing:'cubic-bezier(.16,.78,.28,1)'})
    }
   }else{
    const x=anim==='forward'?50:anim==='backward'?-50:0
-   app.animate([{opacity:.45,translate:x+'px '+(x?0:9)+'px'},{opacity:1,translate:'0px 0px'}],{duration:240,easing:'ease-out'})
+   for(const node of Array.from(app.children).slice(0,12).filter(n=>!n.matches('.tools,.hint')))node.animate([{opacity:.6,translate:x*.55+'px '+(x?0:7)+'px'},{opacity:1,translate:'0px 0px'}],{duration:230,easing:'ease-out'})
   }
  }
  if(a==='term'){
@@ -532,7 +617,7 @@ app.addEventListener('touchstart',e=>{
  clearDrag()
  if(s?.tab!==0||s.edit||e.touches.length!==1||e.target.closest('input,.chips,.hint,select'))return
  const zone=e.target.closest('.calendar,.lessons')
- if(zone)point={x:e.touches[0].clientX,y:e.touches[0].clientY,week:!!e.target.closest('.calendar')&&s.mode===1}
+ if(zone&&!zone.closest('.weekRail'))point={x:e.touches[0].clientX,y:e.touches[0].clientY,week:!!e.target.closest('.calendar')&&s.mode===1}
 },{passive:true})
 app.addEventListener('touchmove',e=>{
  if(!point)return
@@ -543,7 +628,7 @@ app.addEventListener('touchmove',e=>{
  point.active=true
  if(e.cancelable)e.preventDefault()
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-  for(const node of all(app,'.calendar,.lessons')){
+  for(const node of all(app,'.calendar.full,.lessons')){
    node.classList.add('dragging');node.style.translate=Math.max(-120,Math.min(x*.55,120))+'px 0'
   }
 },{passive:false})
@@ -551,12 +636,12 @@ app.addEventListener('touchcancel',clearDrag)
 app.addEventListener('touchend',e=>{
  if(!point)return
  const x=e.changedTouches[0].clientX-point.x,y=e.changedTouches[0].clientY-point.y
- const step=point.week?7:1
+ const step=1
  if(point.active&&e.cancelable)e.preventDefault()
  clearDrag()
  if(Math.abs(x)>42&&Math.abs(x)>Math.abs(y)*1.4)act('move',x<0?step:-step)
 },{passive:false})
-setInterval(()=>{if(s?.tab===0&&!sheet.open&&document.activeElement?.id!=='query')render()},60000)
+setInterval(()=>{if(s?.tab===0&&!sheet.open)schedulePaint('clock')},60000)
 
 
 async function checkAccount(){

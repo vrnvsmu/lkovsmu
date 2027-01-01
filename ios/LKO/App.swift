@@ -186,6 +186,14 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     }
                     verify(getComputedStyle(document.querySelector('.card')).webkitUserSelect==='none')
                     const before=s.day
+                    const stableNav=document.querySelector('nav')
+                    const rail=document.querySelector('.weekRail')
+                    verify(rail.scrollWidth>=rail.clientWidth*2.9)
+                    rail.scrollLeft=rail.clientWidth*2
+                    rail.onscroll()
+                    await new Promise(resolve=>setTimeout(resolve,350))
+                    verify(s.day===before && s.browse===shift(monday(before),7))
+                    verify(document.querySelector('nav')===stableNav)
                     tap('move:1')
                     verify(before!==s.day)
                     tap('move:-1')
@@ -201,6 +209,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('edit')
                     tap('tab:1')
                     tap('rating')
+                    verify(document.querySelector('.ratingToggle span').offsetWidth>=20)
                     tap('subject:0')
                     tap('result:0')
                     verify(document.querySelector('dialog[open]'))
@@ -230,6 +239,10 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('exam:0')
                     tap('close')
                     tap('tab:2')
+                    const payload=document.createElement('div')
+                    payload.setAttribute('wire:initial-data',JSON.stringify({data:{groupMates:[{full_name:'А',photo_url:'/student.jpg'},{full_name:'Б',photo_url:'/avatar'}]}}))
+                    const feedTest=dashboard(payload.outerHTML)
+                    verify(feedTest.photos[0].image.endsWith('/student.jpg') && !feedTest.photos[1])
                     tap('feed:1')
                     verify(document.querySelector('.services').textContent.includes('Анна Смирнова'))
                     tap('orders')
@@ -399,13 +412,13 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                 if(blob.size>6000000 || !['image/jpeg','image/webp','image/png','image/gif'].includes(blob.type))return ''
                 const pic=await createImageBitmap(blob)
                 const canvas=document.createElement('canvas')
-                const scale=Math.min(1,900/Math.max(pic.width,pic.height))
+                const scale=Math.min(1,(portrait?160:900)/Math.max(pic.width,pic.height))
                 canvas.width=Math.round(pic.width*scale)
                 canvas.height=Math.round(pic.height*scale)
                 canvas.getContext('2d').drawImage(pic,0,0,canvas.width,canvas.height)
                 pic.close()
                 return canvas.toDataURL('image/jpeg',0.8)
-                """, arguments:["path":path], in:nil, in:.defaultClient) { result in
+                """, arguments:["path":path,"portrait":data["portrait"] as? Bool ?? false], in:nil, in:.defaultClient) { result in
                     if case .success(let image) = result { replyHandler(image,nil) }
                     else { replyHandler("",nil) }
                 }

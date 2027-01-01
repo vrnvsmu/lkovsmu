@@ -171,7 +171,7 @@ function bookRows(html){
 
 function dashboard(html){
  const doc=parse(html),news=[],seen=new Set()
- let mates=[],notices=null
+ let mates=[],notices=null,photos=[]
  for(const el of all(doc,'*').filter(node=>node.hasAttribute('wire:initial-data'))){
   const raw=el.getAttribute('wire:initial-data')
   if(raw.includes('user-notifications-menu')){
@@ -180,7 +180,17 @@ function dashboard(html){
   }
   if(raw.includes('groupMates'))try{
    const obj=JSON.parse(raw),list=(obj.serverMemo?.data||obj.data)?.groupMates
-   if(Array.isArray(list))mates=list.map(m=>m.full_name).filter(Boolean)
+   if(Array.isArray(list)){
+    const people=list.filter(m=>m?.full_name)
+    mates=people.map(m=>m.full_name)
+    photos=people.map(m=>{
+     if(!m.photo_url)return null
+     try{
+      const url=new URL(m.photo_url,'http://lko.vrngmu.ru/')
+      return url.origin==='http://lko.vrngmu.ru'&&url.pathname!=='/avatar'&&!url.username&&!url.password?{image:url.href,portrait:true}:null
+     }catch{return null}
+    })
+   }
   }catch{}
  }
  for(const a of all(doc,'a[href*="/news/show/"]')){
@@ -189,5 +199,5 @@ function dashboard(html){
   seen.add(id)
   news.push({id,image:a.querySelector('img')?.getAttribute('src')||'',title:txt(a,'p')||a.textContent.trim(),date:txt(a,'.text-slate-900.text-xs')})
  }
- return {news,mates,notices}
+ return {news,mates,notices,photos}
 }

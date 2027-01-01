@@ -248,3 +248,38 @@ nav b{white-space:normal;overflow:visible;font-size:clamp(14px,.9rem,18px)}
 body:has(main:not(.login))::before{content:'';position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--bg);z-index:10;pointer-events:none}
 @media(min-width:740px){.profile .identity+.preferences{grid-column:2;grid-row:1/4}.grades .exam{margin:0}}
 @media(max-width:370px){.bar .seg button{padding-inline:6px}.bar .round{width:34px;height:34px}.bar{gap:4px}.bar>.row{gap:4px}.seg button{padding-inline:6px}.title{font-size:21px}}
+
+.weekRail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;min-width:0;width:100%;margin-bottom:14px}
+.weekRail::-webkit-scrollbar{display:none}
+.weekRail .calendar{scroll-snap-align:start;scroll-snap-stop:always;flex:0 0 100%;min-width:0;touch-action:pan-x pan-y;margin:0;padding:2px 0}
+.weekRail .grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.bottom .dock .weekRail{width:auto;margin:0 16px;padding:8px 0}
+.bottom .dock{background:var(--bg)}
+.ratingToggle{background:none;min-height:44px;padding:4px 2px;font-size:.86rem;color:var(--sub)}
+.ratingToggle span{width:22px;height:22px;display:grid;place-items:center;border:2px solid currentColor;border-radius:6px;flex:none;transition:background .18s}
+.ratingToggle svg{width:17px;height:17px;opacity:0;transform:scale(.4);transition:opacity .18s,transform .2s}
+.ratingToggle[aria-pressed=true] span{background:var(--blue);border-color:var(--blue)}
+.ratingToggle[aria-pressed=true] svg{opacity:1;color:var(--card);transform:scale(1)}
+.grades .summary{gap:4px}
+.grades .exam>.badge,dialog>.badge{display:inline-block;width:fit-content}
+.portrait{position:relative;overflow:hidden}
+.portrait img,.story .portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;opacity:0;transition:opacity .22s}
+.portrait img.loaded,.story .portrait img.loaded{opacity:1}
+dialog>.portrait{width:88px;height:88px}
+footer{z-index:4}
+footer nav{isolation:isolate;position:relative;width:min(100%,372px);height:56px;padding:3px;--slot:52px;--pad:3px}
+footer nav:before{content:'';position:absolute;z-index:-1;background:var(--light);border-radius:40px;top:3px;bottom:3px;left:var(--pad);width:calc(100% - 2 * var(--pad) - 2 * var(--slot));transition:transform .32s cubic-bezier(.22,.82,.22,1)}
+footer nav[data-tab="1"]:before{transform:translateX(var(--slot))}
+footer nav[data-tab="2"]:before{transform:translateX(calc(2 * var(--slot)))}
+footer nav button,footer nav button.active{flex:0 0 var(--slot);width:var(--slot);height:50px;min-width:0;gap:0;overflow:hidden;padding:0;background:transparent;transition:flex-grow .32s cubic-bezier(.22,.82,.22,1),color .2s}
+footer nav button.active{flex-grow:1}
+footer nav button b,footer nav button:not(.active) b{display:block;white-space:nowrap;max-width:0;opacity:0;overflow:hidden;animation:none;transition:max-width .32s cubic-bezier(.22,.82,.22,1),opacity .16s,margin .28s}
+footer nav button.active b{opacity:1;max-width:calc(100% - 27px);margin-left:6px;font-size:clamp(12px,3.8vw,15px);text-overflow:ellipsis}
+@media(max-width:360px){footer nav{--slot:43px}.grades .summary .round{width:34px}}
+@media(min-width:740px){footer nav{width:600px;--slot:198px}.weekRail .date span{max-width:100%}}
+@media(prefers-reduced-motion:no-preference){
+ .date.selected span{animation:selectDate .22s ease-out}
+ @keyframes selectDate{from{transform:scale(.85)}to{transform:scale(1)}}
+ .seg .on{animation:choose .2s ease-out}
+ @keyframes choose{from{opacity:.64}to{opacity:1}}
+}
