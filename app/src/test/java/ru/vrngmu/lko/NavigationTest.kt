@@ -399,7 +399,8 @@ class NavigationTest {
     @Test fun calendarControlsMoveGraduallyForBothEntrypoints() {
         val table = Timetable(LkoNetworkClient())
         ui.setContent { VrngmuLkoTheme { ScheduleScreen(table, "", {}) } }
-        fun top() = tab("1д").fetchSemanticsNode().boundsInRoot.top
+        fun top() = ui.onNodeWithTag("calendarArea").fetchSemanticsNode().boundsInRoot.top
+        val anchor = tab("1д").fetchSemanticsNode().boundsInRoot.top
         val collapsed = top()
         ui.mainClock.autoAdvance = false
         tab("30д").performClick()
@@ -407,11 +408,12 @@ class NavigationTest {
         val opening = top()
         ui.mainClock.advanceTimeBy(480)
         val expanded = top()
-        org.junit.Assert.assertTrue(collapsed < opening && opening < expanded)
+        org.junit.Assert.assertEquals(anchor, tab("1д").fetchSemanticsNode().boundsInRoot.top, 1f)
+        org.junit.Assert.assertTrue(collapsed > opening && opening > expanded)
         ui.onNodeWithContentDescription("Свернуть календарь").performClick()
         ui.mainClock.advanceTimeBy(145)
         val closing = top()
-        org.junit.Assert.assertTrue(collapsed < closing && closing < expanded)
+        org.junit.Assert.assertTrue(collapsed > closing && closing > expanded)
         ui.mainClock.autoAdvance = true
         tab("1д").assertIsSelected()
     }

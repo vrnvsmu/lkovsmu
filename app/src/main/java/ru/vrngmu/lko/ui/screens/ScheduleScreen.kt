@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -196,7 +197,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
             }
         ) { change, dx -> change.consume(); distance += dx }
     }
-    LaunchedEffect(epoch, mode, target) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
+    LaunchedEffect(epoch, mode, target, monthDay, query, selectedType) { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0) }
     val page = (mode == "Месяц") to if (mode == "Месяц") month.atDay(1) else monday
     val calendar = updateTransition(page, label = "calendar")
     // Compose 1.5 keeps recycled days in the accessibility tree when a long
@@ -211,56 +212,16 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
             listGeneration++
         }
     }
+    androidx.activity.compose.BackHandler(enabled = search && !picker && detail == null && reminder == null) { search = false }
     key(listGeneration, tasks.map { it.id }) {
-        PaneLists(list, PaddingValues(bottom = 20.dp), Arrangement.spacedBy(11.dp), leading = {
-            item(key = "calendar") {
-                Column {
+        BottomSchedule(list, controls = {
                     val full = mode == "Месяц"
                     val action = if (full) "Свернуть календарь" else "Развернуть календарь"
                     val filtered = query.isNotBlank() || selectedType != "Все"
                     val toggleSearch = { search = !search }
-                    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 9.dp)
-                        .heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).heightIn(min = 48.dp)
-                            .clickable(role = Role.Button, onClickLabel = action) {
-                                setMode(when {
-                                    !full -> "Месяц"
-                                    monthDay -> "День"
-                                    else -> compactMode
-                                })
-                            }, verticalAlignment = Alignment.CenterVertically) {
-                            val yearColor = muted.copy(.65f)
-                            val heading = buildAnnotatedString {
-                                when {
-                                    full -> {
-                                        append(date.label("LLLL"))
-                                        withStyle(SpanStyle(color = yearColor)) { append(" " + date.year) }
-                                    }
-                                    mode == "Неделя" -> append("Неделя")
-                                    date == today -> append("Сегодня")
-                                    date == today.plusDays(1) -> append("Завтра")
-                                    date == today.minusDays(1) -> append("Вчера")
-                                    else -> append(date.label("d MMMM"))
-                                }
-                            }
-                            Text(heading, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
-                                fontSize = if (full) 23.sp else 29.sp, lineHeight = 30.sp,
-                                color = ink, letterSpacing = (-1).sp)
-                            val angle by animateFloatAsState(if (full) 180f else 0f, tween(300), label = "calendarArrow")
-                            Icon(Icons.Outlined.KeyboardArrowDown, action,
-                                Modifier.size(21.dp).graphicsLayer { rotationZ = angle }, tint = muted)
-                        }
-                        if (full) {
-                            if (plan != null) CircleAction(
-                                if (editingDates) Icons.Outlined.Check else Icons.Outlined.Create,
-                                if (editingDates) "Готово" else "Отметить дни", editingDates
-                            ) { editingDates = !editingDates }
-                            CircleAction(Icons.Outlined.KeyboardArrowLeft, "Назад") { move(-1) }
-                            CircleAction(Icons.Outlined.KeyboardArrowRight, "Вперёд") { move(1) }
-                        } else {
-                            CircleAction(Icons.Outlined.Search, "Поиск и фильтры", search || filtered, toggleSearch)
-                            BellButton()
-                        }
+                    Box(Modifier.fillMaxWidth().height(4.dp)) {
+                        if (loading || checkingMarks) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                        else Divider(color = ink.copy(alpha = .09f))
                     }
                     if (!own && title.isNotBlank()) {
                         Row(Modifier.fillMaxWidth().clickable { picker = true }.padding(horizontal = 18.dp, vertical = 7.dp),
@@ -277,7 +238,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                                 Modifier.padding(start = 8.dp), color = muted, fontSize = 12.sp, lineHeight = 16.sp)
                         }
                     }
-                    Box(swipe.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    Box(swipe.fillMaxWidth().testTag("calendarArea").padding(horizontal = 16.dp, vertical = 5.dp)) {
                         val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
                         calendar.AnimatedContent(transitionSpec = {
                             if (initialState.first != targetState.first) {
@@ -309,20 +270,6 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                                     }
                                 }
                             }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, top = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        ScheduleModes(mode) { setMode(it) }
-                        Spacer(Modifier.weight(1f))
-                        ThemeMenu()
-                        Spacer(Modifier.weight(1f))
-                        if (full) {
-                            CircleAction(Icons.Outlined.Search, "Поиск и фильтры", search || filtered, toggleSearch)
-                            BellButton()
-                        } else {
-                            CircleAction(Icons.Outlined.KeyboardArrowLeft, "Назад") { move(-1) }
-                            CircleAction(Icons.Outlined.KeyboardArrowRight, "Вперёд") { move(1) }
                         }
                     }
                     AnimatedVisibility(search) {
@@ -359,9 +306,55 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                             }.padding(vertical = 8.dp), color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    if (loading || checkingMarks) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp).height(2.dp))
-                }
-            }
+                    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)
+                        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).heightIn(min = 48.dp)
+                            .clickable(role = Role.Button, onClickLabel = action) {
+                                setMode(when {
+                                    !full -> "Месяц"
+                                    monthDay -> "День"
+                                    else -> compactMode
+                                })
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                            val yearColor = muted.copy(.65f)
+                            val heading = buildAnnotatedString {
+                                when {
+                                    full -> {
+                                        append(date.label("LLLL"))
+                                        withStyle(SpanStyle(color = yearColor)) { append(" " + date.year) }
+                                    }
+                                    mode == "Неделя" -> append("Неделя")
+                                    date == today -> append("Сегодня")
+                                    date == today.plusDays(1) -> append("Завтра")
+                                    date == today.minusDays(1) -> append("Вчера")
+                                    else -> append(date.label("d MMMM"))
+                                }
+                            }
+                            Text(heading, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
+                                fontSize = if (full) 20.sp else 23.sp, lineHeight = 25.sp,
+                                color = ink, letterSpacing = (-1).sp)
+                            val angle by animateFloatAsState(if (full) 0f else 180f, tween(300), label = "calendarArrow")
+                            Icon(Icons.Outlined.KeyboardArrowDown, action,
+                                Modifier.size(21.dp).graphicsLayer { rotationZ = angle }, tint = muted)
+                        }
+                        if (full) {
+                            if (plan != null) CircleAction(
+                                if (editingDates) Icons.Outlined.Check else Icons.Outlined.Create,
+                                if (editingDates) "Готово" else "Отметить дни", editingDates
+                            ) { editingDates = !editingDates }
+                        }
+                        CircleAction(Icons.Outlined.Search, "Поиск и фильтры", search || filtered, toggleSearch)
+                        BellButton()
+                    }
+                    Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, top = 0.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        ScheduleModes(mode) { setMode(it) }
+                        Spacer(Modifier.weight(1f))
+                        ThemeMenu()
+                        Spacer(Modifier.weight(1f))
+                        CircleAction(Icons.Outlined.KeyboardArrowLeft, "Назад") { move(-1) }
+                        CircleAction(Icons.Outlined.KeyboardArrowRight, "Вперёд") { move(1) }
+                    }
         }) {
             if (error.isNotBlank()) item {
                 Box(Modifier.padding(horizontal = 17.dp)) {
@@ -649,6 +642,38 @@ private fun ScheduleModes(mode: String, onMode: (String) -> Unit) {
                     Text(modeLabels[i], color = tint, fontSize = 14.sp, lineHeight = 17.sp,
                         fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+    }
+}
+
+// Keep the controls anchored above the navigation bar, independently of lesson scrolling.
+// In short windows the upper part of the panel scrolls to keep the last row reachable.
+@Composable
+private fun BottomSchedule(list: LazyListState, controls: @Composable ColumnScope.() -> Unit,
+                           lessons: LazyListScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 740.dp && maxHeight >= 330.dp
+        val paneWidth = (maxWidth * .42f).coerceIn(370.dp, 484.dp)
+        val cap = if (wide) maxHeight else maxHeight * .78f
+        val scroll = rememberScrollState()
+        val dock: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().heightIn(max = cap)
+                .verticalScroll(scroll, reverseScrolling = true), content = controls)
+        }
+        val schedule: @Composable (Modifier) -> Unit = { modifier ->
+            LazyColumn(modifier, state = list, contentPadding = PaddingValues(top = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp), content = lessons)
+        }
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                Box(Modifier.width(paneWidth).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) { dock() }
+                schedule(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                schedule(Modifier.weight(1f).fillMaxWidth())
+                dock()
             }
         }
     }

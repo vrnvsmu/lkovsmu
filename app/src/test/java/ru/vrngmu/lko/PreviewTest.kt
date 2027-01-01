@@ -188,6 +188,15 @@ class PreviewTest {
         ui.mainClock.autoAdvance = true
         ui.onNodeWithContentDescription("Светлая").assertIsSelected()
         capture("light")
+        ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
+        capture("search")
+        ui.onNodeWithContentDescription("Поиск и фильтры").performClick()
+        ui.onNodeWithText("7д").performClick()
+        val bottom = ui.onNodeWithText("7д").fetchSemanticsNode().boundsInRoot.top
+        ui.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(200f, 550f), androidx.compose.ui.geometry.Offset(200f, 70f), 400L) }
+        ui.waitForIdle()
+        org.junit.Assert.assertEquals(bottom, ui.onNodeWithText("7д").fetchSemanticsNode().boundsInRoot.top, 1f)
+        ui.onNodeWithText("Расписание").performClick()
         ui.onNodeWithContentDescription("Развернуть календарь").performClick()
         ui.onNode(hasText(date.dayOfMonth.toString()) and SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton)).performClick()
