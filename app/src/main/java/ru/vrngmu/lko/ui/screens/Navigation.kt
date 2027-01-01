@@ -281,8 +281,9 @@ internal fun PaneLists(state: LazyListState, padding: PaddingValues, spacing: Ar
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val split = maxWidth >= 740.dp && maxHeight >= 330.dp
         if (split) {
+            val leftWidth = (maxWidth * .42f).coerceIn(370.dp, 484.dp)
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                LazyColumn(Modifier.width((maxWidth * .42f).coerceIn(370.dp, 484.dp)).fillMaxHeight(),
+                LazyColumn(Modifier.width(leftWidth).fillMaxHeight(),
                     contentPadding = padding, verticalArrangement = spacing, content = leading)
                 LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(top = 14.dp), state = state,
                     contentPadding = padding, verticalArrangement = spacing, content = body)

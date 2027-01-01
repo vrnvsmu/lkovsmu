@@ -124,11 +124,6 @@ internal fun TaskEditor(task: StudyTask, plan: StudyPlan, onClose: () -> Unit, o
                     Text("Моё дело", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 CircleAction(Icons.Outlined.Delete, "Удалить дело") { confirm = true }
-                else CircleAction(Icons.Outlined.DateRange, "Дата дела") {
-                    android.app.DatePickerDialog(context, { _, y, m, d ->
-                        day = LocalDate.of(y, m + 1, d).toEpochDay()
-                    }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-                }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
                 Row(Modifier.clip(CircleShape).clickable(role = Role.Button) {
