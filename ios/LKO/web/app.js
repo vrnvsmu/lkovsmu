@@ -21,7 +21,32 @@ let timer,session=0,s,config,cache,requests,errors
 function toast(t){clearTimeout(timer);if(sheet.open){let el=sheet.querySelector('.alert')||sheet.appendChild(document.createElement('p'));el.className='alert';el.textContent=t;return}$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',3200)}
 function login(msg=''){
  app.className='';s=null;session++;sheet.close();foot.innerHTML=''
- app.innerHTML=`<section class="login"><img class="brand" src="lko_mark.webp" alt="ВГМУ"><h1>Личный кабинет</h1><p>ВГМУ им. Н. Н. Бурденко</p>${btn('login','Войти через ВГМУ','primary')}${btn('demo','Посмотреть демоверсию','link')}<small>${esc(msg||'Вход на сайте lko.vrngmu.ru')}</small></section>`
+ app.innerHTML=`<section class="login"><img class="brand" src="lko_mark.webp" alt="ВГМУ"><h1>Личный кабинет</h1><p>ВГМУ им. Н. Н. Бурденко</p><form id="signin">
+ <input required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Логин" aria-label="Логин" enterkeyhint="next">
+ <input required type="password" autocomplete="current-password" placeholder="Пароль" aria-label="Пароль" enterkeyhint="go">
+ <button class="primary" type="submit">Войти</button></form>${btn('demo','Посмотреть демоверсию','link')}<small role="status">${esc(msg)}</small></section>`
+ const form=document.querySelector('#signin')
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const [user,secret,submit]=form.elements
+  const note=app.querySelector('[role=status]')
+  if(submit.disabled)return
+  if(!user.value.trim()){user.focus();return}
+  document.activeElement.blur()
+  const controls=app.querySelectorAll('input,button')
+  controls.forEach(c=>c.disabled=true)
+  submit.textContent='Входим…'
+  note.textContent=''
+  try{
+   const pending=native('login',{login:user.value.trim(),password:secret.value})
+   secret.value=''
+   const error=await pending
+   if(!error)return
+   note.textContent=error
+  }catch{note.textContent='Не удалось выполнить вход. Повторите попытку.'}
+  controls.forEach(c=>c.disabled=false)
+  submit.textContent='Войти'
+ }
 }
 function connectionFailed(){login('Вход прерван. Можно повторить попытку.')}
 const opening=()=>'<section class="login"><img class="crest" src="lko_crest.webp" alt="Герб ВГМУ"><h3>Открываем кабинет</h3><progress></progress></section>'
@@ -45,7 +70,7 @@ const academic=()=>+today().slice(0,4)-(+today().slice(5,7)<9?1:0)
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-a]')?.dataset.a
  if(!a)return
- if(a==='login')return native('login')
+ if(a==='login')return login()
  if(a==='demo')return demo()
  if(a==='close')return sheet.close()
  if(s)act(...a.split(':')).catch(err=>toast(err.message))
@@ -399,7 +424,7 @@ app.addEventListener('touchend',e=>{
 setInterval(()=>{if(s?.tab===0&&!sheet.open&&document.activeElement?.id!=='query')render()},60000)
 
 function restoringSession(){
- app.innerHTML=opening()+btn('login','Открыть вход','link')
+ app.innerHTML=opening()
 }
 async function checkAccount(){
  if(!s||s.test)return

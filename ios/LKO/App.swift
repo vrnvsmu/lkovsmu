@@ -15,6 +15,16 @@ final class App: UIResponder, UIApplicationDelegate {
     }
 }
 
+private final class LoginTransport: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        // Never replay credentials on a redirect. Verify the session via /user/profile.
+        completionHandler(nil)
+    }
+}
+
 final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHandlerWithReply, EKEventEditViewDelegate {
     private let origin = "https://lko.vrngmu.ru"
     private let portal: WKWebView = {
@@ -107,6 +117,8 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--preview") {
                 local.callAsyncJavaScript("""
+                    const form = document.querySelector("#signin")
+                    if (!form || !form.querySelector("input[type=password]") || form.checkValidity()) throw Error("Login UI")
                     demo()
                     const testWidth = async width => {
                         document.documentElement.style.width=width+'px'
@@ -192,7 +204,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         view.evaluateJavaScript("!!document.querySelector('input[type=password]') || location.pathname === '/login'") { [weak self] value, error in
             guard let self = self, self.signingIn else { return }
             if value as? Bool != false || error != nil {
-                if self.restoring { self.closeSite() }
+                self.closeSite()
                 return
             }
             self.closeSiteAfterLogin()
@@ -212,21 +224,61 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         let detail = error as NSError
         guard view === portal,
               !(detail.domain == NSURLErrorDomain && detail.code == NSURLErrorCancelled) else { return }
-        guard signingIn, !restoring else { closeSite(); return }
-        guard let nav = site, nav.presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Не удалось открыть вход ВГМУ",
-            message: "\(detail.localizedDescription)\n\(detail.domain) (\(detail.code))",
-            preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Повторить", style: .default) { [weak self] _ in
-            self?.visit("login")
-        })
-        alert.addAction(UIAlertAction(title: "Закрыть", style: .cancel) { [weak self] _ in
-            self?.closeSite()
-        })
-        nav.present(alert, animated: true)
+        if signingIn {
+            signingIn = false
+            restoring = false
+            local.evaluateJavaScript("login('Не удалось загрузить профиль (\(detail.code)). Проверьте подключение.')")
+        } else { closeSite() }
     }
 
-    // Only the bundled UI owns this bridge. The university login uses a separate web view.
+    private func authenticate(_ login: String, _ password: String) async -> String {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 35
+        config.urlCache = nil
+        let client = URLSession(configuration: config, delegate: LoginTransport(), delegateQueue: nil)
+        defer { client.invalidateAndCancel() }
+        let url = URL(string: origin + "/login")!
+        do {
+            let (page, response) = try await client.data(from: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let html = String(data: page, encoding: .utf8),
+                  let token = try await local.callAsyncJavaScript("""
+                    const doc = new DOMParser().parseFromString(html, 'text/html')
+                    return doc.querySelector('input[name="_token"]')?.value ||
+                           doc.querySelector('meta[name="csrf-token"]')?.content || ''
+                    """, arguments: ["html":html], in: nil, in: .defaultClient) as? String,
+                  !token.isEmpty else { return "Сервер ВГМУ не вернул форму входа." }
+            var post = URLRequest(url: url)
+            post.httpMethod = "POST"
+            post.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            post.setValue(origin, forHTTPHeaderField: "Origin")
+            post.setValue(url.absoluteString, forHTTPHeaderField: "Referer")
+            let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+            let fields = [("_token",token), ("login",login), ("password",password)]
+            post.httpBody = Data(fields.map { $0.0 + "=" + ($0.1.addingPercentEncoding(withAllowedCharacters: safe) ?? "") }.joined(separator: "&").utf8)
+            let (_, result) = try await client.data(for: post)
+            let status = (result as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 419 { return "Сеанс истёк. Повторите вход." }
+            if status == 429 { return "Слишком много попыток. Попробуйте позже." }
+            guard [200,302,303].contains(status) else { return "Ошибка входа ВГМУ (\(status))." }
+            let profile = URL(string: origin + "/user/profile")!
+            let (_, check) = try await client.data(from: profile)
+            guard (check as? HTTPURLResponse)?.statusCode == 200 else {
+                return "Вход не подтверждён. Проверьте логин и пароль."
+            }
+            let store = portal.configuration.websiteDataStore.httpCookieStore
+            for old in await store.allCookies() { await store.deleteCookie(old) }
+            for cookie in client.configuration.httpCookieStorage?.cookies(for: profile) ?? [] {
+                await store.setCookie(cookie)
+            }
+            return ""
+        } catch {
+            return "Не удалось подключиться к ВГМУ (\((error as NSError).code)). Попробуйте другую сеть."
+        }
+    }
+
+    // Only the bundled UI owns this bridge.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.webView === local, message.frameInfo.isMainFrame,
@@ -235,10 +287,18 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         let path = data["path"] as? String ?? ""
         switch op {
         case "login":
-            restoring = false
+            guard !signingIn, site == nil, let login = data["login"] as? String,
+                  let password = data["password"] as? String, !login.isEmpty, !password.isEmpty
+            else { replyHandler("Проверьте данные для входа.", nil); return }
             signingIn = true
-            displayPortal()
-            visit("login")
+            restoring = false
+            Task {
+                let error = await authenticate(login, password)
+                replyHandler(error, nil)
+                if error.isEmpty { visit("user/profile") }
+                else { signingIn = false }
+            }
+            return
         case "remember":
             UserDefaults.standard.set(true, forKey: "restore")
         case "logout":

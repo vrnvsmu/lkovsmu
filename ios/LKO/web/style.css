@@ -145,3 +145,9 @@ dialog:has(#lookup){height:78dvh;overflow:hidden}
  .hint.step3{right:auto;left:4%;width:min(38%,380px)}
 }
 @media(max-height:520px){.bottom.week .hint,.bottom.month .hint,.hint{top:12px;bottom:auto;max-height:43dvh}}
+
+#signin{display:grid;width:100%;gap:10px;margin-top:18px}
+#signin input{width:100%;min-width:0;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:15px;padding:15px;font:inherit}
+#signin input:focus{outline:2px solid var(--blue)}
+#signin .primary{margin:4px 0 0;width:100%}
+.login small[role=status]{color:var(--red);margin-top:10px}
