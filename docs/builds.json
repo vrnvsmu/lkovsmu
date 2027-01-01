@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "as_of": "2027-01-01",
+  "repository": "vrnvsmu/lkovsmu",
+  "android": {
+    "branch": "verify/unik-android",
+    "source_commit": "b79c1e5b524a6a32ed9838445e1714d9c3407343",
+    "version_name": "2.8.4",
+    "version_code": 26,
+    "min_sdk": 26,
+    "compile_sdk": 34,
+    "target_sdk": 34,
+    "build_type": "performance",
+    "application_id": "ru.vrngmu.lko.fast284",
+    "debug_application_id": "ru.vrngmu.lko.guide284",
+    "signing": "debug",
+    "minify_enabled": true,
+    "file": {
+      "name": "LKO-2.8.4-performance.apk",
+      "bytes": 2195174,
+      "sha256": "8f909c0710a37911993de0d2ff3622264c87880a16824f3f19581ce7e78690a0"
+    },
+    "package_ci": {
+      "workflow": "Android optimized APK",
+      "run_id": 53188919580,
+      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53188919580",
+      "conclusion": "success",
+      "artifacts": [
+        {
+          "name": "LKO-2.8.4-performance",
+          "id": 18421418317
+        }
+      ]
+    },
+    "test_ci": {
+      "workflow": "Android UI check",
+      "run_id": 53188919657,
+      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53188919657",
+      "conclusion": "success",
+      "artifacts": [
+        {
+          "name": "UI-preview",
+          "id": 18421920425
+        },
+        {
+          "name": "LKO-mint-debug",
+          "id": 18420827891
+        }
+      ]
+    },
+    "passed_by_suite": {
+      "ScheduleDaysTest": 3,
+      "OfflineHarTest": 3,
+      "LoginTest": 6,
+      "PreviewTest": 11,
+      "GradeJobTest": 2,
+      "NavigationTest": 31,
+      "PortalTest": 11,
+      "ContinuityTest": 10,
+      "TimetableTest": 18
+    }
+  },
+  "ios": {
+    "branch": "ios/lko",
+    "source_commit": "5286a4cb1f75becc33aab22f5a2453cb395e6c66",
+    "marketing_version": "2.8.3",
+    "current_project_version": 4,
+    "deployment_target": "17.0",
+    "bundle_id_before_signing": "ru.vrngmu.lko.student",
+    "configuration": "Release",
+    "signed": false,
+    "file": {
+      "name": "LKO-iOS-2.8.3-unsigned.ipa",
+      "bytes": 505538,
+      "sha256": "025d55e1e9521b64d1984e46b7a47155b6e375d07ebe12c6d42b5323a583d09f"
+    },
+    "ci": {
+      "workflow": "iPhone",
+      "run_id": 53189490448,
+      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53189490448",
+      "conclusion": "success",
+      "artifacts": [
+        {
+          "name": "LKO-iPhone",
+          "id": 18421821921
+        },
+        {
+          "name": "iPhone-preview",
+          "id": 18420224392
+        }
+      ]
+    },
+    "debug_preview": [
+      "iPhone Simulator",
+      "iPad Simulator"
+    ]
+  },
+  "delivered_zip": {
+    "name": "LKO-Android-2.8.4-iOS-2.8.3.zip",
+    "bytes": 2378146,
+    "sha256": "3e19c8246ea4940e22b81a966201cb5ecf4b8cd1ac2becc93e2c7968d1be2b3d"
+  },
+  "physical_device_performance_verified": false
+}

@@ -1,5 +1,7 @@
 # ЛКО ВГМУ
 
+**Для продолжения разработки** · [Старт за минуту](AGENTS.md) · [Решения, незакрытые вопросы и приёмка](docs/HANDOFF.md) · [Android по задачам](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/docs/ANDROID.md) · [iOS по задачам](https://github.com/vrnvsmu/lkovsmu/blob/ios/lko/docs/IOS.md) · [Сборки и SHA-256](docs/builds.json)
+
 Неофициальный клиент личного кабинета ВГМУ им. Н. Н. Бурденко для Android, iPhone и iPad. Расписание, журнал, зачётка, приказы и услуги приходят с портала университета. Настройки интерфейса и личные отметки хранятся на устройстве. Серверной части мобильного клиента в репозитории нет.
 
 **Ветка `main` содержит Android 2.7.0.** Для разработки актуального Android-клиента откройте [verify/unik-android](https://github.com/vrnvsmu/lkovsmu/tree/verify/unik-android), для iPhone и iPad — [ios/lko](https://github.com/vrnvsmu/lkovsmu/tree/ios/lko/ios). Ниже описаны обе актуальные реализации. В конце сохранена [инструкция для пользователя 2.7.0](#guide270).
@@ -11,8 +13,8 @@
 
 | Задача | Ветка и описание | Версия в исходниках | Проверенный срез |
 | --- | --- | --- | --- |
-| Android для телефона и планшета | [verify/unik-android](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/README.md#android-dev) | 2.8.3, код 25 | [b5690adda](https://github.com/vrnvsmu/lkovsmu/tree/b5690adda398ab9cb392043dbec6ee6abc0b1a10) |
-| iOS и iPadOS | [ios/lko](https://github.com/vrnvsmu/lkovsmu/blob/ios/lko/ios/README.md) | 2.8.2, сборка 3 | [dee0691da](https://github.com/vrnvsmu/lkovsmu/tree/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios) |
+| Android для телефона и планшета | [verify/unik-android](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/README.md#android-dev) | 2.8.4, код 26 | [b79c1e5b5](https://github.com/vrnvsmu/lkovsmu/tree/b79c1e5b524a6a32ed9838445e1714d9c3407343) |
+| iOS и iPadOS | [ios/lko](https://github.com/vrnvsmu/lkovsmu/blob/ios/lko/ios/README.md) | 2.8.3, сборка 4 | [5286a4cb1](https://github.com/vrnvsmu/lkovsmu/tree/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios) |
 | Сравнение планшетной вёрстки Android | [design/unik](https://github.com/vrnvsmu/lkovsmu/blob/design/unik/README.md) | 2.7.8, код 19 | [b7b50966f](https://github.com/vrnvsmu/lkovsmu/tree/b7b50966f642083bc63d5a3f462d9eb86c89f753) |
 | Исходная двухвкладочная версия Android | [main](app/build.gradle) | 2.7.0, код 11 | [1e48b6e80](https://github.com/vrnvsmu/lkovsmu/tree/1e48b6e804b596973747edae994b9925484ba7a9) |
 | Воспроизведение сборки 2.7.0 | [verify/lko-2.7.0](https://github.com/vrnvsmu/lkovsmu/blob/verify/lko-2.7.0/README.md) | Workflow делает checkout фиксированного SHA из `main` | [Конфигурация проверки](https://github.com/vrnvsmu/lkovsmu/blob/7ac9ec3e2fdb90bbe0d5022ba81981e98c6248ce/.github/workflows/verify-lko-270.yml) |
@@ -23,11 +25,11 @@
 
 | Файл | Как он получен | Особенности |
 | --- | --- | --- |
-| `LKO-2.8.3-performance.apk` | [Android optimized APK](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176761147) | `ru.vrngmu.lko.fast283`, R8, отладка выключена, тестовая подпись. В меню отображается «ВГМУ ЛКО 2.8.3» |
-| `app-debug.apk` | [Android UI check](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176761083), архив `LKO-mint-debug` | `ru.vrngmu.lko.guide282` в 2.8.3. Сохранился суффикс предыдущей версии. Подходит для отладки |
-| `LKO-iOS-2.8.2-unsigned.ipa` | [iPhone](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176470035), архив `LKO-iPhone` | Сборка для физического устройства. Подпишите перед установкой. Для симулятора нужен отдельный `.app` |
+| `LKO-2.8.4-performance.apk` | [Android optimized APK](https://github.com/vrnvsmu/lkovsmu/actions/runs/53188919580) | `ru.vrngmu.lko.fast284`, R8, отладка выключена, тестовая подпись. В меню отображается «ВГМУ ЛКО 2.8.4» |
+| `app-debug.apk` | [Android UI check](https://github.com/vrnvsmu/lkovsmu/actions/runs/53188919657), архив `LKO-mint-debug` | `ru.vrngmu.lko.guide284` в 2.8.4. Подходит для отладки |
+| `LKO-iOS-2.8.3-unsigned.ipa` | [iPhone](https://github.com/vrnvsmu/lkovsmu/actions/runs/53189490448), архив `LKO-iPhone` | Сборка для физического устройства. Подпишите перед установкой. Для симулятора нужен отдельный `.app` |
 
-Actions выдаёт ZIP. Извлеките APK или IPA из внешнего архива. Артефакты имеют ограниченный срок хранения. При истечении срока используйте исходники нужной ревизии. Android учитывает пакет, подпись и код версии. На разных исполнителях CI тестовые ключи могут различаться. `.fast283` и `.guide282` устанавливаются параллельно, у каждой установки свои сеанс, настройки и фоновые проверки. Перед удалением проверьте локальные записи, во второй установке отключите дублирующие оповещения.
+Actions выдаёт ZIP. Извлеките APK или IPA из внешнего архива. Артефакты имеют ограниченный срок хранения. При истечении срока используйте исходники нужной ревизии. Android учитывает пакет, подпись и код версии. На разных исполнителях CI тестовые ключи могут различаться. `.fast284` и `.guide284` устанавливаются параллельно, у каждой установки свои сеанс, настройки и фоновые проверки. Перед удалением проверьте локальные записи, во второй установке отключите дублирующие оповещения.
 
 <a id="quickstart"></a>
 ## Как поднять проект
@@ -58,7 +60,7 @@ bash gradlew :app:testDebugUnitTest :app:assembleDebug
 bash gradlew :app:assemblePerformance
 ```
 
-В PowerShell запускайте `.\gradlew.bat` с теми же задачами. Выходные файлы находятся в `app/build/outputs/apk/{debug,performance}/`. Переименование в `LKO-2.8.3-performance.apk` выполняет CI. HTML-отчёт лежит в `app/build/reports/tests/testDebugUnitTest/index.html`. Для запуска на подключённом устройстве из исходников есть задачи `:app:installDebug` и `:app:installPerformance`. Настройки подписи и команды проверки приведены в [Android README](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/README.md#android-dev).
+В PowerShell запускайте `.\gradlew.bat` с теми же задачами. Выходные файлы находятся в `app/build/outputs/apk/{debug,performance}/`. Переименование в `LKO-2.8.4-performance.apk` выполняет CI. HTML-отчёт лежит в `app/build/reports/tests/testDebugUnitTest/index.html`. Для запуска на подключённом устройстве из исходников есть задачи `:app:installDebug` и `:app:installPerformance`. Настройки подписи и команды проверки приведены в [Android README](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/README.md#android-dev).
 
 ### iPhone и iPad
 
@@ -102,14 +104,14 @@ flowchart TB
 
 На Android основная навигация и карточки реализованы на Compose. Отдельный `ServicePortal` открывает официальные веб-формы. На iOS оболочка UIKit содержит два разных `WKWebView`. Локальный загружает `web/index.html` и отвечает за интерфейс. Второй поддерживает контекст портала для запросов с cookies и может показывать официальную страницу по отдельному действию. Сбой страницы услуги и сбой отрисовки локального журнала следует диагностировать по разным цепочкам.
 
-| Изменение | Android 2.8.3 | iOS 2.8.2 |
+| Изменение | Android 2.8.4 | iOS 2.8.3 |
 | --- | --- | --- |
-| Вход, восстановление, ошибки | [LoginCheck](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/data/api/LoginCheck.kt), [MainViewModel](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/ui/viewmodel/MainViewModel.kt), [Accounts](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/account/Accounts.kt) | [App.swift](https://github.com/vrnvsmu/lkovsmu/blob/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios/LKO/App.swift) → `authenticate`, `restoreAccount`, `renew` |
-| Сетевой обмен и сессия | [LkoNetworkClient](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/data/api/LkoNetworkClient.kt) → `SessionCookies`, `execute`, `sendLivewireUpdate` | `Cabinet.userContentController` → `request`, [portal.js](https://github.com/vrnvsmu/lkovsmu/blob/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios/LKO/web/portal.js) → `component`, `fromMemo` |
-| Календарь и жесты | [ScheduleScreen](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/ui/screens/ScheduleScreen.kt), [SlideTrack](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/ui/theme/SlideTrack.kt), [Navigation](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/ui/screens/Navigation.kt) | [app.js](https://github.com/vrnvsmu/lkovsmu/blob/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios/LKO/web/app.js) → `timetable`, `weekRail`, `mountRail`, `act` и [style.css](https://github.com/vrnvsmu/lkovsmu/blob/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios/LKO/web/style.css) |
-| Группы, оценки, темы | [Timetable](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/data/api/Timetable.kt), [Diary](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/data/parser/Diary.kt), [ProgressScreen](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/ui/screens/ProgressScreen.kt) | `portal.js` → `directory`, `schedule`, `journalRows`, `topics`. `app.js` → `lessons`, `grades` |
-| HTML кабинета | [LkoParser](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/data/parser/LkoParser.kt), [ServicePortal](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/ui/screens/ServicePortal.kt) | `profile`, `dashboard`, `bookRows`, `accountPage` |
-| Уведомления и календарь устройства | [GradeJob](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/account/GradeJob.kt), [LessonReminder](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/ui/screens/LessonReminder.kt) | `checkGrades`, `scheduleGrades`, `refreshGrades`, `EKEventEditViewController` |
+| Вход, восстановление, ошибки | [LoginCheck](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/data/api/LoginCheck.kt), [MainViewModel](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/ui/viewmodel/MainViewModel.kt), [Accounts](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/account/Accounts.kt) | [App.swift](https://github.com/vrnvsmu/lkovsmu/blob/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios/LKO/App.swift) → `authenticate`, `restoreAccount`, `renew` |
+| Сетевой обмен и сессия | [LkoNetworkClient](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/data/api/LkoNetworkClient.kt) → `SessionCookies`, `execute`, `sendLivewireUpdate` | `Cabinet.userContentController` → `request`, [portal.js](https://github.com/vrnvsmu/lkovsmu/blob/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios/LKO/web/portal.js) → `component`, `fromMemo` |
+| Календарь и жесты | [ScheduleScreen](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/ui/screens/ScheduleScreen.kt), [SlideTrack](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/ui/theme/SlideTrack.kt), [Navigation](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/ui/screens/Navigation.kt) | [app.js](https://github.com/vrnvsmu/lkovsmu/blob/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios/LKO/web/app.js) → `timetable`, `weekRail`, `mountRail`, `beginPick`, `pickAt`, `act`, `updateNav` и [style.css](https://github.com/vrnvsmu/lkovsmu/blob/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios/LKO/web/style.css) |
+| Группы, оценки, темы | [Timetable](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/data/api/Timetable.kt), [Diary](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/data/parser/Diary.kt), [ProgressScreen](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/ui/screens/ProgressScreen.kt) | `portal.js` → `directory`, `schedule`, `journalRows`, `topics`. `app.js` → `lessons`, `grades` |
+| HTML кабинета | [LkoParser](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/data/parser/LkoParser.kt), [ServicePortal](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/ui/screens/ServicePortal.kt) | `profile`, `dashboard`, `bookRows`, `accountPage` |
+| Уведомления и календарь устройства | [GradeJob](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/account/GradeJob.kt), [LessonReminder](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/ui/screens/LessonReminder.kt) | `checkGrades`, `scheduleGrades`, `refreshGrades`, `EKEventEditViewController` |
 
 ### Путь от запуска до первой пары
 
@@ -146,7 +148,7 @@ flowchart TB
 | Подтверждение | `loadAllData` разбирает профиль, требует непустое ФИО и привязывает `Timetable` к клиенту | После ответа на POST с кодом 200, 301, 302 или 303 проверяется профиль. Cookies переносятся в хранилище `portal`. `finishPortal` проверяет, не вернулась ли форма входа |
 | Истечение | Для защищённого чтения `401`, `419`, возврат на `/login` или HTML с формой вызывают `SessionExpired`. Под `renewalLock` обновляется CSRF либо выполняется вход с сохранёнными данными. Счётчик `generation` исключает лишнее обновление. Исходное чтение повторяется один раз | При восстановлении `fallback` позволяет повторно войти. Обычный `request` переводит `401`, `419` или возврат на `/login` в `SESSION_EXPIRED`. Поведение восстановления при старте и повторного чтения открытого раздела различается |
 
-Встроенный вход на обеих платформах не требует открытия браузера. Пароль и сеанс при HTTP передаются без транспортного шифрования. Android Keystore и Keychain защищают локальные данные. В Android исключение для открытого трафика ограничено [доменом портала](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/res/xml/network_security_config.xml), в iOS — [исключением ATS](https://github.com/vrnvsmu/lkovsmu/blob/dee0691da2aa156f6b51c4ec35a4aa73353149f1/ios/LKO/Info.plist). При переходе вуза на HTTPS проверьте весь маршрут, включая адреса изображений, cookies, редиректы и формы услуг.
+Встроенный вход на обеих платформах не требует открытия браузера. Пароль и сеанс при HTTP передаются без транспортного шифрования. Android Keystore и Keychain защищают локальные данные. В Android исключение для открытого трафика ограничено [доменом портала](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/res/xml/network_security_config.xml), в iOS — [исключением ATS](https://github.com/vrnvsmu/lkovsmu/blob/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios/LKO/Info.plist). При переходе вуза на HTTPS проверьте весь маршрут, включая адреса изображений, cookies, редиректы и формы услуг.
 
 ### Состояние Livewire
 
@@ -204,7 +206,7 @@ flowchart TB
 
 Лимиты относятся к текущему процессу и сеансу. Запись об оценках для уведомлений живёт отдельно. Возврат на вкладку, истечение срока кэша, ручное обновление и фоновый опрос — разные операции.
 
-| Участок | Android 2.8.3 | iOS 2.8.2 |
+| Участок | Android 2.8.4 | iOS 2.8.3 |
 | --- | --- | --- |
 | Расписание | До 8 сочетаний `PageKey(teacher, id, month)`. Учитываются видимый диапазон и выполняющаяся предзагрузка `warming` | До 10 страниц расписания в `cache` с защитой востребованных ключей. До 6 исходных состояний `monthSeeds`, выбор ближайшего месяца для той же цели |
 | Журнал | До 4 полных месяцев, повторное чтение в течение 60 с. Для видимого месяца журнал и расписание могут использовать один результат | Ключи `jYYYY-MM`. Очередь `loadData` и карта `requests` объединяют повторное чтение одного ключа. Явное обновление журнала очищает соответствующие записи |
@@ -226,7 +228,7 @@ flowchart TB
 
 | Данные | Android | iOS и iPadOS |
 | --- | --- | --- |
-| Запомненный вход | `Accounts` и [Vault](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/src/main/java/ru/vrngmu/lko/account/Vault.kt). Логин, пароль, cookies и данные сравнения оценок в `private_account` зашифрованы AES-GCM. Ключ в Android Keystore | `SavedPortal` хранит логин, пароль и выбранные cookies в Keychain с `WhenUnlockedThisDeviceOnly`. Для портала используется `WKWebsiteDataStore.nonPersistent()` |
+| Запомненный вход | `Accounts` и [Vault](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/src/main/java/ru/vrngmu/lko/account/Vault.kt). Логин, пароль, cookies и данные сравнения оценок в `private_account` зашифрованы AES-GCM. Ключ в Android Keystore | `SavedPortal` хранит логин, пароль и выбранные cookies в Keychain с `WhenUnlockedThisDeviceOnly`. Для портала используется `WKWebsiteDataStore.nonPersistent()` |
 | Настройки и личные данные | `appearance` и `study_plan`. Часть ключей привязана к профилю, расположение панели и прохождение подсказок общие для установки | `localStorage` локального интерфейса, ключ `student:…` или `example`. Здесь же находятся настройки, дела, снимок оценок и история при включённой проверке |
 | Проверка оценок | `GradeJob` через `JobScheduler`, сеть обязательна, запрошенный период 15 минут. `Accounts.poll` сериализован через `Mutex`, успешные источники могут обновляться отдельно | `resumeChecks` на переднем плане и `BGAppRefreshTask` с запрошенным стартом не ранее чем через 900 с. `checkGrades` ждёт три результата через `Promise.all` |
 | Выход | `Accounts.clear` удаляет данные входа и ключ, отменяет задание и уведомления. `MainViewModel.logout` сбрасывает активное состояние | `signout` удаляет снимок и историю из конфигурации, `logout` очищает запись Keychain и веб-сеанс, отменяет фоновое обновление |
@@ -236,9 +238,9 @@ flowchart TB
 
 ### Различия, важные для поддержки
 
-- В `main` 2.7.0 есть вход в локальный просмотр HAR. В Android 2.8.3 код `OfflineHar`, обработчик выбора и тесты сохранены, но форма `LoginScreen` не вызывает `picker.launch`. Инструкция 2.7.0 по открытию архива к 2.8.3 неприменима.
+- В `main` 2.7.0 есть вход в локальный просмотр HAR. В Android 2.8.4 код `OfflineHar`, обработчик выбора и тесты сохранены, но форма `LoginScreen` не вызывает `picker.launch`. Инструкция 2.7.0 по открытию архива к 2.8.4 неприменима.
 - На iOS доступно открытие HAR с формы входа. Ограничение для файла составляет 80 000 000 байт. Оба парсера ограничивают длину тела одного ответа 5 000 000 символов и число строк раздела 3 000. Файл остаётся на устройстве пользователя.
-- В Android 2.8.3 отсутствует кнопка создания нового личного дела, старые записи доступны. В iOS 2.8.2 поздние правки вернули кнопку «+». Дела и отметки красных дат не синхронизируются между устройствами.
+- В Android 2.8.4 отсутствует кнопка создания нового личного дела, старые записи доступны. В iOS 2.8.3 доступна кнопка «+». Дела и отметки красных дат не синхронизируются между устройствами.
 - Для сообщения об ошибке достаточно номера сборки, типа экрана, последовательности действий, статуса HTTP и обезличенной структуры ответа. Пароли, cookies, CSRF, реальные выгрузки, фотографии и открытые данные профилей исключайте из задач, тестов и журналов CI.
 
 <a id="qa"></a>
@@ -248,9 +250,9 @@ flowchart TB
 
 | Код | Запуск | Граница проверки |
 | --- | --- | --- |
-| `b5690adda` | [95 тестов Android, 0 падений](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176761083) | 9 наборов JUnit и Robolectric, включая телефон, планшеты в портрете и альбоме, возврат к дате и повторное использование оценок. Запускался `testDebugUnitTest` |
-| `b5690adda` | [Сборка performance](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176761147) | Наличие файла сопоставления R8, проверка APK через `apksigner`, проверка пакета и отсутствия `application-debuggable` через `aapt` |
-| `dee0691da` | [Сборка Apple и два симулятора](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176470035) | Release без подписи, отдельный Debug с `--preview` на iPhone и iPad. Проверены локальные примеры, переходы, темы, всплывающие панели, размеры и обновление |
+| `b79c1e5b5` | [95 тестов Android, 0 падений](https://github.com/vrnvsmu/lkovsmu/actions/runs/53188919657) | 9 наборов JUnit и Robolectric, включая телефон, планшеты в портрете и альбоме, возврат к дате и повторное использование оценок. Запускался `testDebugUnitTest` |
+| `b79c1e5b5` | [Сборка performance](https://github.com/vrnvsmu/lkovsmu/actions/runs/53188919580) | Наличие файла сопоставления R8, проверка APK через `apksigner`, проверка пакета и отсутствия `application-debuggable` через `aapt` |
+| `5286a4cb1` | [Сборка Apple и два симулятора](https://github.com/vrnvsmu/lkovsmu/actions/runs/53189490448) | Release без подписи, отдельный Debug с `--preview` на iPhone и iPad. Проверены локальные примеры, синтетические жесты по числам, отмена выбора, сохранение навигации, верхняя панель, темы, размеры и обновление |
 
 Этот набор проверок не измеряет FPS физического планшета, работу с учётной записью студента или реальную доставку уведомлений. Для сравнения версий фиксируйте модель, ОС, размер и ориентацию окна, масштаб текста, режим питания, состояние кэша и сеть. Один проход делайте после запуска, второй — по тем же уже загруженным данным.
 
@@ -299,7 +301,7 @@ flowchart TB
 
 ### Android
 
-Ссылки открывают `app/build.gradle` на указанной ревизии. Базовый `applicationId` равен `ru.vrngmu.lko`. Столбец `debug` относится к выбранному срезу. У `performance` в 2.8.3 свой суффикс `.fast283`.
+Ссылки открывают `app/build.gradle` на указанной ревизии. Базовый `applicationId` равен `ru.vrngmu.lko`. Столбец `debug` относится к выбранному срезу. У `performance` в 2.8.3 суффикс `.fast283`, в 2.8.4 используется `.fast284`.
 
 | versionName | versionCode | Суффикс debug | Ревизия | Что изменилось |
 | --- | ---: | --- | --- | --- |
@@ -328,6 +330,7 @@ flowchart TB
 | 2.8.1 | 23 | `.guide281` | [`3dad8c57a`](https://github.com/vrnvsmu/lkovsmu/blob/3dad8c57ab4f3e3925fc8e5143eec9a7be3e0973/app/build.gradle) | Прокрутка месяца вместе с парами, интерактивные подсказки на расписании. |
 | 2.8.2 | 24 | `.guide282` | [`4d94e2d83`](https://github.com/vrnvsmu/lkovsmu/blob/4d94e2d831d32fde7f378405ce8f2f737ac04138/app/build.gradle) | Поиск недели с занятиями, обработка посещаемости, стабильность нижней панели. |
 | 2.8.3 | 25 | `.guide282` | [`b5690adda`](https://github.com/vrnvsmu/lkovsmu/blob/b5690adda398ab9cb392043dbec6ee6abc0b1a10/app/build.gradle) | Оптимизация отрисовки и журнала, повторное использование оценок, отдельный APK с R8. |
+| 2.8.4 | 26 | `.guide284` | [`b79c1e5b5`](https://github.com/vrnvsmu/lkovsmu/blob/b79c1e5b524a6a32ed9838445e1714d9c3407343/app/build.gradle) | Переключатель темы в шапке, карандаш в управлении месяцем, рамка подсказки 2 dp без тени. |
 
 В диапазоне 2.7.1–2.7.8 таблица следует истории `verify/unik-android`. Ветка `design/unik` развивалась отдельно. Например, [её 2.7.8](https://github.com/vrnvsmu/lkovsmu/blob/b7b50966f642083bc63d5a3f462d9eb86c89f753/app/build.gradle) тоже имеет код 19, но в ней нет суффикса `.blue278`. В [Android-копии ветки iOS](https://github.com/vrnvsmu/lkovsmu/blob/dee0691da2aa156f6b51c4ec35a4aa73353149f1/app/build.gradle) осталась 2.7.7 (18). До 2.7.1 в ветках интерфейса были промежуточные коммиты с номером 2.7.0. Для исходной 2.7.0 используйте именно `1e48b6e80`.
 
@@ -347,6 +350,7 @@ flowchart TB
 | 2.8.2 (3) | [`ff28b2b67`](https://github.com/vrnvsmu/lkovsmu/commit/ff28b2b676c7b9a09e7a9de6d9ae3dbd429c9386) | Связка ключей, восстановление сеанса, планировщик, проверка оценок и предзагрузка. |
 | 2.8.2 (3) | [`589ead60d`](https://github.com/vrnvsmu/lkovsmu/commit/589ead60da2db8e8026aecbb554b883ce66d576b) | Локальный HAR, запрос фонового запуска, повтор получения подробностей. |
 | 2.8.2 (3) | [`dee0691da`](https://github.com/vrnvsmu/lkovsmu/commit/dee0691da2aa156f6b51c4ec35a4aa73353149f1) | Приоритет видимых данных, повторное использование состояния расписания, очистка при явном обновлении и смене цели. |
+| 2.8.3 (4) | [`5286a4cb1`](https://github.com/vrnvsmu/lkovsmu/commit/5286a4cb1f75becc33aab22f5a2453cb395e6c66) | Выбор даты внутри строки, тактильная отдача, анимация нижнего меню, тема в шапке, рамка подсказки и новые проверки в WebKit. |
 
 При следующем выпуске обновите номера в Gradle или обоих наборах настроек Xcode, имя артефакта в workflow и строку в этой таблице. Для новой iOS-сборки увеличьте номер сборки. При публикации контрольной суммы указывайте, к какому файлу она относится. Подпись IPA меняет файл.
 
@@ -355,7 +359,7 @@ flowchart TB
 <a id="guide270"></a>
 ## Руководство для Android 2.7.0 из `main`
 
-Далее описан интерфейс исходной версии. Для трёх вкладок и отдельного журнала см. [руководство Android 2.8.3](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/README.md#install).
+Далее описан интерфейс исходной версии. Для трёх вкладок и отдельного журнала см. [руководство Android 2.8.4](https://github.com/vrnvsmu/lkovsmu/blob/verify/unik-android/README.md#install).
 
 **Версия 2.7.0** · Android 8.0+ · Kotlin · Jetpack Compose
 
