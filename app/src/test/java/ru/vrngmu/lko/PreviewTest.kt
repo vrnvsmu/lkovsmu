@@ -213,7 +213,7 @@ class PreviewTest {
                 list.performTouchInput { swipeUp() }
                 ui.waitForIdle()
                 capture("scrolledWeek")
-                ui.onNodeWithContentDescription("Развернуть календарь").assertIsNotDisplayed()
+                ui.onNodeWithContentDescription("Развернуть календарь").assertDoesNotExist()
                 ui.onNodeWithTag("weekArea").assertDoesNotExist()
                 ui.onNodeWithText("7д").assertIsDisplayed()
                 list.performTouchInput { swipeDown() }
