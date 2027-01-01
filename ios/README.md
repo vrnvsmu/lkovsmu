@@ -1,8 +1,8 @@
-# ЛКО ВГМУ · iOS и iPadOS 2.8.3 (4)
+# ЛКО ВГМУ · iOS и iPadOS 2.8.4 (5)
 
-[Карта кода для агента](../docs/IOS.md) · [Сборка 2.8.3 (4) и проверки](https://github.com/vrnvsmu/lkovsmu/actions/runs/53189490448) · [Проверенный код](https://github.com/vrnvsmu/lkovsmu/tree/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios)
+[Карта кода для агента](../docs/IOS.md) · [Сборка 2.8.3 (4) и проверки](https://github.com/vrnvsmu/lkovsmu/actions/runs/53189490448) · [Код 2.8.3](https://github.com/vrnvsmu/lkovsmu/tree/5286a4cb1f75becc33aab22f5a2453cb395e6c66/ios)
 
-Тестовая версия 2.8.3 для iOS и iPadOS. Требуется iPhone или iPad с iOS 17 или новее. Это неофициальный клиент. Сборка не размещена в App Store или TestFlight.
+Тестовая версия 2.8.4 для iOS и iPadOS. Требуется iPhone или iPad с iOS 17 или новее. Это неофициальный клиент. Сборка не размещена в App Store или TestFlight.
 
 [Сборка и симулятор](#apple-build) · [Устройство приложения](#apple-runtime) · [Производительность и фоновые задачи](#apple-perf) · [Контракт портала](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#contract) · [История всех версий](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions)
 
@@ -18,7 +18,7 @@ IPA из автоматической сборки не подписан. Для
 
 ## Планшеты
 
-Сборка универсальная. На iPad поддерживаются обе ориентации. При ширине окна от 740 CSS-пикселей календарь и фильтры остаются слева, а занятия прокручиваются справа. В узком окне интерфейс возвращается к одной колонке. После завершения подсказок кнопка «+» добавляет локальное дело. Она появилась снова в поздних изменениях 2.8.2.
+Сборка универсальная. На iPad поддерживаются обе ориентации. При ширине окна от 740 CSS-пикселей календарь и фильтры остаются слева, а занятия прокручиваются справа. В узком окне интерфейс возвращается к одной колонке. Создание личных дел убрано. Старые записи можно просмотреть и удалить.
 
 ## Возможности
 
@@ -41,6 +41,13 @@ UIKit загружает локальный интерфейс из LKO/web. URL
 ## Проверка
 
 В Xcode для конфигурации Debug аргумент запуска --preview проверяет демоданные и основные переходы без подключения к ЛКО. Для обычного запуска удалите этот аргумент. Сборка не требует внешних пакетов.
+
+## Обновление 2.8.4
+
+- Нижнее меню следует за пальцем. Вкладка меняется после отпускания. Следующее касание обрабатывается сразу. Кнопки нового дела нет.
+- Лупа → значок человека → «Выбор расписания». Выберите «Группа» или «Преподаватель». Поиск начинается автоматически после двух символов. Для возврата нажмите «Моя группа».
+- Фильтры и текстовый поиск обновляют числа и кольца во всех неделях и в месяце. Красный цвет аттестации и отметка оценки относятся ко всему дню.
+- Ведите по карточкам, перерывам или свободному месту под занятиями влево либо вправо. В 1д меняется день, в 7д неделя, в 30д месяц.
 
 ## Обновление 2.8.3
 
@@ -67,7 +74,7 @@ UIKit загружает локальный интерфейс из LKO/web. URL
 <a id="apple-build"></a>
 ## Сборка для разработчика
 
-Проект [LKO.xcodeproj](LKO.xcodeproj/project.pbxproj) содержит одну цель приложения `LKO`. Проект задаёт `MARKETING_VERSION = 2.8.3` и `CURRENT_PROJECT_VERSION = 4` для Debug и Release, `SWIFT_VERSION = 5.0`, `IPHONEOS_DEPLOYMENT_TARGET = 17.0`, `TARGETED_DEVICE_FAMILY = 1,2`. Исходный Bundle Identifier — `ru.vrngmu.lko.student`. Ориентации, фоновый режим и исключение ATS находятся в [Info.plist](LKO/Info.plist).
+Проект [LKO.xcodeproj](LKO.xcodeproj/project.pbxproj) содержит одну цель приложения `LKO`. Проект задаёт `MARKETING_VERSION = 2.8.4` и `CURRENT_PROJECT_VERSION = 5` для Debug и Release, `SWIFT_VERSION = 5.0`, `IPHONEOS_DEPLOYMENT_TARGET = 17.0`, `TARGETED_DEVICE_FAMILY = 1,2`. Исходный Bundle Identifier — `ru.vrngmu.lko.student`. Ориентации, фоновый режим и исключение ATS находятся в [Info.plist](LKO/Info.plist).
 
 ### Debug в симуляторе
 
@@ -108,9 +115,9 @@ for asset in index.html app.js portal.js style.css
 do
   test -s "$stage/Payload/LKO.app/web/$asset"
 done
-ditto -c -k --keepParent "$stage/Payload" LKO-iOS-2.8.3-unsigned.ipa
-unzip -t LKO-iOS-2.8.3-unsigned.ipa
-shasum -a 256 LKO-iOS-2.8.3-unsigned.ipa
+ditto -c -k --keepParent "$stage/Payload" LKO-iOS-2.8.4-unsigned.ipa
+unzip -t LKO-iOS-2.8.4-unsigned.ipa
+shasum -a 256 LKO-iOS-2.8.4-unsigned.ipa
 ```
 
 [iphone.yml](../.github/workflows/iphone.yml) запускается при push в `ios/lko`, если изменились `ios/**` или сам workflow. Сборка на `macos-15` сначала загружает `LKO-iPhone` с неподписанным IPA. Затем отдельно собирает Debug для симулятора, запускает по одному iPad и iPhone и ждёт маркер результата до 60 итераций по секунде на устройство. Снимки сохраняются в `iPhone-preview`. Наличие архива с IPA само по себе не подтверждает успех второго этапа.

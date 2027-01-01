@@ -219,10 +219,13 @@ const segment=(list,val,action)=>`<div class="seg">${list.map(([id,text,label])=
 const themes=()=>segment([['light',icon('sun'),'Светлая тема'],['dark',icon('moon'),'Тёмная тема']],document.documentElement.dataset.theme,'theme')
 const arrows=()=>`<div class="row">${circle('move:-1','prev','Назад')}${circle('move:1','next','Вперёд')}</div>`
 const controls=()=>`<div class="row">${circle('search','search','Поиск',s.search)}${circle('notices','bell','Уведомления')}</div>`
+function matchesLesson(e){
+ return (!s.filter||s.filter===e.type)&&(!s.q||key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
+}
 function calendar(dates,list,full){
  const offset=full?(new Date(dates[0]).getUTCDay()+6)%7:0
  return `<section class="calendar ${full?'full':''}"><div class="grid">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((t,i)=>'<small class="'+(i===(new Date(s.day).getUTCDay()+6)%7?'bold':'')+'">'+t+'</small>').join('')}${'<i></i>'.repeat(offset)}${dates.map(day=>{
-  const events=list.filter(e=>e.day===day),count=events.length
+  const events=list.filter(e=>e.day===day),count=events.filter(e=>!e.personal&&matchesLesson(e)).length
   return btn('day:'+day,`<span style="--angle:${Math.min(count,4)*90}deg">${+day.slice(-2)}${count?`<sup class="${events.some(e=>exam(e.type))?'alert':''}">${count}</sup>`:''}${events.some(e=>e.row)?'<i></i>':''}</span>`,
   ['date',day===s.day&&!s.whole?'selected':'',config.red.includes(day)?'marked':'',count?'busy':''].join(' '),dateText(day))
  }).join('')}</div></section>`
@@ -248,9 +251,10 @@ function timetable(){
  const list=months.flatMap(m=>lessons(m,visible)).filter(e=>visible.has(e.day))
  let title=s.mode===7?'Неделя':full?capital(dateText(s.day,{month:'long'}))+' <em>'+ym.slice(0,4)+'</em>':s.day===today()?'Сегодня':dateText(s.day)
  const types=[...new Set(list.map(e=>e.type).filter(Boolean))]
+ if(s.filter&&!types.includes(s.filter))types.push(s.filter)
  const search=s.search?`<div class="row find"><input id="query" placeholder="Поиск по расписанию" value="${esc(s.q)}">${circle('target','user','Группа или преподаватель')}${circle('refresh','refresh','Обновить')}</div><div class="chips">${['',...types].map(t=>btn('filter:'+types.indexOf(t),esc(t||'Все'),s.filter===t?'on':'')).join('')}</div>`:''
  s.types=types
- const shown=list.filter(e=>(s.mode===7||s.whole||e.day===s.day)&&(!s.filter||s.filter===e.type)&&key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
+ const shown=list.filter(e=>(s.mode===7||s.whole||e.day===s.day)&&matchesLesson(e))
  const dayCounts=new Map()
  for(const row of shown)dayCounts.set(row.day,(dayCounts.get(row.day)||0)+1)
  const state=dataStatus(keys)
@@ -563,6 +567,7 @@ function render(){
  app.className=['schedule','grades','profile'][s.tab]
  for(const img of all(app,'img[data-pic]'))images.unobserve(img)
  const previous=app.querySelector('.termBar .chips')?.scrollLeft||0
+ const chipOffset=app.querySelector('.tools .chips')?.scrollLeft||0
  const html=[timetable,grades,cabinet][s.tab]()
  // Avoid throwing away every card and its listeners while month responses arrive.
  if(s.tab===1&&app.querySelector('.filters')&&!s.book){
@@ -580,6 +585,7 @@ function render(){
  loadImages(app)
  const strip=app.querySelector('.termBar .chips')
  if(strip)strip.scrollLeft=previous
+ if(chipOffset&&app.querySelector('.tools .chips'))app.querySelector('.tools .chips').scrollLeft=chipOffset
  const input=app.querySelector('.inlineSearch input')
  if(input)filterList(input)
  if(!s.tab){
@@ -588,51 +594,124 @@ function render(){
  }
  if(!foot.firstElementChild)foot.innerHTML=`<nav>${['Расписание','Успеваемость','Личный кабинет'].map((t,i)=>btn('tab:'+i,icon(['cal','star','user'][i])+('<b>'+t+'</b>'),s.tab===i?'active':'',t)).join('')}</nav>`
  const nav=foot.firstElementChild
- if(!s.tour&&!foot.querySelector('.taskButton'))foot.insertAdjacentHTML('beforeend',btn('task','+','taskButton','Добавить личное дело'))
- if(s.tour)foot.querySelector('.taskButton')?.remove()
  updateNav(nav,s.tab)
  mountRail()
 }
+// The three anchors come from the visible buttons at touch-down. Moving the
+// indicator cannot change those anchors or trigger intermediate page loads.
+let slider,tabFade,navFrame=0,navGoal=0,navPosition=0,handledPointer
+function drawNav(nav,x){
+ navPosition=x
+ nav.style.setProperty('--pos',x)
+ let before=0
+ Array.from(nav.children).forEach((el,i)=>{
+  const fraction=Math.max(0,1-Math.abs(x-i))
+  el.style.setProperty('--before',before)
+  el.style.setProperty('--fraction',fraction)
+  before+=fraction
+ })
+}
+function aimNav(nav,index,instant=false){
+ navGoal=index
+ if(instant||matchMedia('(prefers-reduced-motion: reduce)').matches){
+  cancelAnimationFrame(navFrame);navFrame=0;drawNav(nav,index);return
+ }
+ if(navFrame||index===navPosition)return
+ let last=performance.now()
+ function frame(time){
+  navFrame=0
+  if(!nav.isConnected)return
+  const gap=navGoal-navPosition
+  const dt=Math.max(1,Math.min(time-last,48));last=time
+  const next=navGoal-gap*Math.exp(-dt/(slider?.root===nav?28:56))
+  if(Math.abs(navGoal-next)<.002)return drawNav(nav,navGoal)
+  drawNav(nav,next)
+  navFrame=requestAnimationFrame(frame)
+ }
+ navFrame=requestAnimationFrame(frame)
+}
 function updateNav(nav,index){
- if(!nav||nav.dataset.tab===String(index))return
+ if(!nav||slider?.root===nav)return
+ const initial=nav.dataset.tab==null
  nav.dataset.tab=index
  Array.from(nav.children).forEach((el,i)=>{
   el.classList.toggle('active',i===index)
   el.setAttribute('aria-current',i===index?'page':'false')
  })
+ aimNav(nav,index,initial)
 }
-let slider,tabFade
+function positionAt(centers,x){
+ if(x<=centers[0])return 0
+ for(let i=1;i<centers.length;i++){
+  if(x<=centers[i])return i-1+(x-centers[i-1])/(centers[i]-centers[i-1])
+ }
+ return centers.length-1
+}
+function cancelSlider(){
+ const g=slider
+ slider=null
+ if(!g||!s)return
+ if(g.nav)updateNav(g.root,s.tab)
+ else if(g.moved)for(const child of g.root.children)child.classList.toggle('on',child===g.initial)
+}
 document.addEventListener('pointerdown',e=>{
+ handledPointer=null
+ if(!e.isPrimary||e.button!==0)return cancelSlider()
  const root=e.target.closest('nav,.seg')
  if(!root||!s)return
- slider={root,x:e.clientX,id:e.pointerId,rect:root.getBoundingClientRect()}
+ const rects=Array.from(root.children,el=>el.getBoundingClientRect())
+ const nav=root.tagName==='NAV'
+ // During a transition the icon positions, not the destination widths,
+ // define the visible touch regions.
+ if(nav)rects.forEach((rect,i)=>{
+  const left=rect.left,right=rects[i+1]?.left??root.getBoundingClientRect().right-4
+  rects[i]={left,right,width:right-left}
+ })
+ slider={root,nav,x:e.clientX,y:e.clientY,id:e.pointerId,
+  initial:root.querySelector('.on'),centers:rects.map(r=>r.left+r.width/2),
+  hit:rects.findIndex(r=>e.clientX>=r.left&&e.clientX<r.right)}
+ if(nav&&e.isTrusted)root.setPointerCapture?.(e.pointerId)
  holdUntil=performance.now()+340
 })
 document.addEventListener('pointermove',e=>{
- if(!slider||slider.id!==e.pointerId)return
- const {root,x}=slider
- if(Math.abs(e.clientX-x)<8&&!slider.moved)return
- if(!slider.moved){root.setPointerCapture(e.pointerId);slider.moved=true}
- const rect=slider.rect
- const index=Math.max(0,Math.min(root.children.length-1,Math.floor((e.clientX-rect.left)*root.children.length/rect.width)))
- if(slider.action===root.children[index]?.dataset.a)return
- slider.action=root.children[index]?.dataset.a
- if(root.tagName==='NAV')updateNav(root,index)
- else for(const child of root.children)child.classList.toggle('on',child.dataset.a===slider.action)
-})
-document.addEventListener('pointercancel',()=>{if(slider?.moved&&s){if(slider.root.tagName==='NAV')updateNav(slider.root,s.tab);else render()}slider=null})
-document.addEventListener('pointerup',e=>{
- if(!slider||slider.id!==e.pointerId)return
- const action=slider.action
- slider=null
- if(action){
-  const stop=evt=>{evt.stopImmediatePropagation();evt.preventDefault()}
-  document.addEventListener('click',stop,{capture:true,once:true})
-  setTimeout(()=>document.removeEventListener('click',stop,true),220)
-  if(action==='tab:'+s.tab){updateNav(foot.firstElementChild,s.tab);return}
-  act(...action.split(':'))
+ const g=slider
+ if(!g||g.id!==e.pointerId)return
+ const dx=Math.abs(e.clientX-g.x),dy=Math.abs(e.clientY-g.y)
+ if(!g.moved){
+  if(dy>9&&dy>dx)return cancelSlider()
+  if(dx<8)return
+  if(!g.root.isConnected)return cancelSlider()
+  if(!g.nav&&e.isTrusted)g.root.setPointerCapture?.(e.pointerId)
+  g.moved=true
  }
+ const x=positionAt(g.centers,e.clientX)
+ if(g.nav)aimNav(g.root,x)
+ else Array.from(g.root.children).forEach((el,i)=>el.classList.toggle('on',i===Math.round(x)))
 })
+document.addEventListener('pointercancel',e=>{if(e.pointerId===slider?.id)cancelSlider()})
+addEventListener('blur',cancelSlider)
+document.addEventListener('pointerup',e=>{
+ const g=slider
+ if(!g||g.id!==e.pointerId)return
+ slider=null
+ if(!g.root.isConnected||!s||(!g.nav&&!g.moved))return
+ if(!g.moved&&Math.abs(e.clientY-g.y)>22)return
+ const index=g.moved?Math.round(positionAt(g.centers,e.clientX)):g.hit
+ const action=g.root.children[index]?.dataset.a
+ handledPointer=g.root
+ if(!action||(g.nav&&g.moved&&index===s.tab)){
+  if(g.nav)updateNav(g.root,s.tab)
+  return
+ }
+ act(...action.split(':')).catch(err=>toast(err.message))
+})
+// Ignore only the generated click of this gesture. Keyboard and VoiceOver
+// activation, and every new pointer-down, are independent.
+document.addEventListener('click',e=>{
+ if(e.detail&&handledPointer?.contains(e.target)){
+  handledPointer=null;e.preventDefault();e.stopImmediatePropagation()
+ }
+},true)
 function modal(title,body){
  sheet.innerHTML=`<header><h2>${esc(title)}</h2>${circle('close','close','Закрыть')}</header>${body}`
  if(!sheet.open)sheet.showModal()
@@ -668,9 +747,53 @@ function reminder(e){
  s.detail=e
  modal('Напоминание',`<strong>${esc(e.title)}</strong><p>${dateText(e.day)} · ${esc(e.start)} – ${esc(e.end)}</p><textarea id="note" placeholder="Заметка к занятию">${esc(e.note||'')}</textarea>${btn('calendar','Открыть календарь','primary')}`)
 }
+let lookupTimer,lookupRevision=0
 function target(){
- modal('Чьё расписание?',btn('own',esc(s.me.group||'Моя группа'),'link')+`<input id="lookup" placeholder="Группа или фамилия"><div class="row summary">${btn('lookup:0','Группы','link')}${btn('lookup:1','Преподаватели','link')}</div><section id="hits"></section>`)
+ s.lookupTeacher=!!s.target.teacher
+ modal('Выбор расписания',segment([[0,'Группа'],[1,'Преподаватель']],+s.lookupTeacher,'directoryMode')+
+  '<div class="lookupField">'+icon('user')+'<input id="lookup" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">'+circle('lookup','search','Найти')+'</div>'+
+  '<div class="lookupList">'+(s.me.group?btn('own','Моя группа · '+esc(s.me.group),'link'):'')+
+  '<section id="hits" aria-live="polite"></section></div>')
+ directoryMode(s.lookupTeacher)
 }
+function directoryMode(teacher){
+ s.lookupTeacher=teacher
+ const input=$('#lookup')
+ input.value=''
+ input.placeholder=teacher?'Фамилия преподавателя':'Номер группы'
+ input.setAttribute('aria-label',input.placeholder)
+ all(sheet,'.seg button').forEach((el,i)=>{
+  el.classList.toggle('on',i===+teacher)
+  el.setAttribute('aria-pressed',String(i===+teacher))
+ })
+ queueLookup()
+}
+function queueLookup(immediate=false){
+ clearTimeout(lookupTimer)
+ const revision=++lookupRevision,id=session
+ const hits=$('#hits'),q=$('#lookup').value.trim(),teacher=s.lookupTeacher
+ s.results=[]
+ hits.replaceChildren()
+ hits.parentElement.scrollTop=0
+ if(q.length<2)return
+ const active=()=>revision===lookupRevision&&sheet.open&&hits.isConnected&&session===id
+ lookupTimer=setTimeout(async()=>{
+  if(!active())return
+  if(s.test){hits.textContent='Поиск доступен после входа';return}
+  hits.innerHTML=spinner
+  try{
+   const results=await directory(q,teacher)
+   if(!active())return
+   s.results=results
+   hits.innerHTML=results.map((r,i)=>btn('pick:'+i,esc(r.title)+(r.department?'<small>'+esc(r.department)+'</small>':''),'choice')).join('')||'Совпадений нет'
+  }catch{if(active())hits.innerHTML=btn('lookup','Ошибка поиска. Повторить','link')}
+ },immediate?0:400)
+}
+sheet.addEventListener('keydown',e=>{
+ if(e.target.id==='lookup'&&e.key==='Enter'&&!e.isComposing){
+  e.preventDefault();queueLookup(true);e.target.blur()
+ }
+})
 function reset(){
  monthSeeds.clear()
  clearTimeout(paintTimer);paintTimer=null
@@ -729,17 +852,14 @@ async function act(a,v,scrub=false){
  }
  case 'site':sheet.close();if(s.test)return toast('Доступно после входа в ЛКО');return native('site',{path:v})
  case 'target':return target()
- case 'lookup':{
-  if(s.test)return toast('Поиск доступен после входа')
-  const q=$('#lookup').value.trim(),hits=$('#hits')
-  if(q.length<2){hits.textContent='';return}
-  hits.innerHTML=spinner
-  try{const results=await directory(q,!!n);if(id!==session||!hits.isConnected||q!==$('#lookup').value.trim())return
-   s.results=results;hits.innerHTML=results.map((r,i)=>btn('pick:'+i,esc(r.title),'setting')).join('')||'Ничего не найдено'
-  }catch{hits.textContent='Не удалось выполнить поиск'}
-  return
+ case 'directoryMode':if(!!n!==s.lookupTeacher)directoryMode(!!n);return
+ case 'lookup':queueLookup(true);return
+ case 'pick':case 'own':{
+  const target=a==='own'?{title:s.me.group,id:s.me.group}:s.results[n]
+  if(!target)return
+  s.target=target;s.tab=0;s.q='';s.filter='';s.browse=null;s.whole=s.mode===30
+  reset();sheet.close();break
  }
- case 'pick':case 'own':s.target=a==='own'?{title:s.me.group,id:s.me.group}:s.results[n];s.tab=0;reset();sheet.close();break
  case 'book':s.book=!!n;anim='page';break
  case 'term':s.term=n;anim='page';break
  case 'years':s.all=!s.all;s.half=0;break
@@ -756,19 +876,6 @@ async function act(a,v,scrub=false){
   sheet.close();return native('calendar',data)
  }
  case 'remove':config.tasks=config.tasks.filter(t=>t!==s.detail);save();sheet.close();break
- case 'task':return modal('Личное дело',`<label>Название<input id="taskTitle" maxlength="160" placeholder="Название дела"></label>
- <label>Дата<input type="date" id="taskDay" value="${s.tab?today():s.day}"></label>
- <label>Начало<input type="time" id="taskTime" value="12:00"></label>
- <label>Продолжительность<select id="taskLength">${[15,30,45,60].map(m=>'<option value="'+m+'">'+m+' мин</option>').join('')}</select></label>
- <textarea id="taskNote" placeholder="Заметка"></textarea>${btn('saveTask','Готово','primary')}`)
- case 'saveTask':{
-  const title=$('#taskTitle').value.trim(),day=$('#taskDay').value,start=$('#taskTime').value
-  if(!title||!day||!start)return modalError('Укажите название, дату и время')
-  const end=minutes(start)+Number($('#taskLength').value)
-  if(end>=1440)return modalError('Выберите время окончания до полуночи')
-  config.tasks.push({title,day,start,end:pad(Math.floor(end/60))+':'+pad(end%60),type:'Личное дело',personal:true,note:$('#taskNote').value,room:'',teacher:''})
-  save();sheet.close();s.tab=0;s.mode=1;go(day);scrollTo(0,0);break
- }
  case 'logout':if(!s.test)return modal('Выйти из кабинета?', '<p>Сохранённые данные входа будут удалены с устройства.</p>'+btn('signout','Выйти','primary')+btn('close','Отмена','link'))
  case 'signout':{
   const test=s.test
@@ -778,6 +885,7 @@ async function act(a,v,scrub=false){
  }
  render()
  if(['mode','move','whole','today','term','book','pick','own','layout'].includes(a)||a==='day'&&!s.edit)scrollTo(0,0)
+ if(a==='move'&&app.classList.contains('schedule'))app.querySelector('.lessons').scrollTop=0
  if(anim&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
   if(anim==='wave')app.animate([{opacity:.65},{opacity:1}],{duration:250})
   else if(anim==='expand'){for(const el of all(app,'.calendar.full,.weekRail,.lessons'))el.animate([{opacity:.35,translate:'0 -12px'},{opacity:1,translate:'0 0'}],{duration:260,easing:'ease-out'})}
@@ -806,11 +914,14 @@ document.addEventListener('change',e=>{
 })
 document.addEventListener('input',e=>{
  if(e.target.matches('.inlineSearch input')){s[e.target.id]=e.target.value;filterList(e.target);return}
- if(e.target.id==='lookup'){$('#hits').textContent='';return}
+ if(e.target.id==='lookup')return queueLookup()
  if(e.target.id!=='query')return
  s.q=e.target.value
  const old=$('.lessons'),tmp=document.createElement('div')
  s.entries=[];tmp.innerHTML=timetable();old.replaceWith(tmp.querySelector('.lessons'))
+ const selector=s.mode===30?'.calendar.full':'.weekRail'
+ app.querySelector(selector).replaceWith(tmp.querySelector(selector))
+ mountRail()
 })
 let point
 // Restrict a drag to the row it started on. Read geometry only once.
@@ -851,15 +962,21 @@ app.addEventListener('touchstart',e=>{
  if(s?.tab!==0||e.touches.length!==1||e.target.closest('input,.chips,.hint,select'))return
  const day=e.target.closest('.date')
  if(day)return beginPick(day,e.touches[0])
- if(s.edit)return
- const zone=e.target.closest('.calendar,.lessons')
- if(zone&&!zone.closest('.weekRail'))point={x:e.touches[0].clientX,y:e.touches[0].clientY,week:!!e.target.closest('.calendar')&&s.mode===1}
+ if(s.edit&&e.target.closest('.calendar'))return
+ const touch=e.touches[0]
+ // Include the gutters, space between cards and unused space on short days.
+ if(!e.target.closest('.lessons,.calendar.full')){
+  if(e.target!==app)return
+  const area=app.querySelector('.lessons').getBoundingClientRect()
+  if(touch.clientY<area.top-12||(innerWidth>=740&&touch.clientX<area.left-11))return
+ }
+ point={x:touch.clientX,y:touch.clientY}
 },{passive:true})
 app.addEventListener('touchmove',e=>{
  if(!point)return
  if(e.touches.length!==1)return clearDrag()
  const x=e.touches[0].clientX-point.x,y=e.touches[0].clientY-point.y
- if(!point.active&&Math.abs(y)>8&&Math.abs(y)>Math.abs(x))return clearDrag()
+ if(!point.active&&Math.abs(y)>8&&Math.abs(y)>=Math.abs(x))return clearDrag()
  if(!point.active&&(Math.abs(x)<6||Math.abs(x)<1.25*Math.abs(y)))return
  point.active=true
  if(e.cancelable)e.preventDefault()
@@ -883,10 +1000,10 @@ app.addEventListener('touchend',e=>{
   if(p.current)act('day',p.current.dataset.a.slice(4),true)
   return
  }
- const step=1
- if(point.active&&e.cancelable)e.preventDefault()
+ const sideways=Math.abs(x)>42&&Math.abs(x)>Math.abs(y)*1.4
+ if((point.active||sideways)&&e.cancelable)e.preventDefault()
  clearDrag()
- if(Math.abs(x)>42&&Math.abs(x)>Math.abs(y)*1.4)act('move',x<0?step:-step)
+ if(sideways)act('move',x<0?1:-1)
 },{passive:false})
 setInterval(()=>{if(s?.tab===0&&!sheet.open)schedulePaint('clock')},60000)
 

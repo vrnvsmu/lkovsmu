@@ -115,8 +115,29 @@ aside .round{width:44px;height:40px}
 .brand{background:transparent;border-radius:22px}
 .crest{width:min(65vw,310px);max-height:53dvh;object-fit:contain;animation:fade .5s}
 .login progress{width:135px;height:4px;accent-color:var(--blue);margin-top:20px}
-dialog:has(#lookup){height:78dvh;overflow:hidden}
-#hits{height:calc(100% - 234px);overflow-y:auto;overscroll-behavior:contain}
+dialog:has(#lookup){
+ --edge:max(16px,(100vw - 620px) / 2);
+ background:var(--bg);height:100dvh;max-height:100dvh;width:100%;max-width:none;
+ inset:0;margin:0;border-radius:0;overflow:hidden;
+ padding:calc(env(safe-area-inset-top) + 8px) max(var(--edge),env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--edge),env(safe-area-inset-left))
+}
+dialog[open]:has(#lookup){display:flex;flex-direction:column;gap:10px}
+html:has(dialog[open] #lookup){overflow:hidden}
+dialog:has(#lookup) header{margin:0;flex:none}
+dialog:has(#lookup) h2{font-size:1.04rem;letter-spacing:-.02em;font-weight:600}
+dialog:has(#lookup) .round{background:var(--card);width:44px;height:44px}
+dialog:has(#lookup) .seg{flex:none;padding:4px}
+dialog:has(#lookup) .seg button{min-height:44px;font-weight:500;overflow-wrap:anywhere;line-height:1.18}
+.lookupField{background:var(--card);border-radius:18px;display:flex;align-items:center;gap:10px;color:var(--sub);padding:6px 3px 6px 14px}
+dialog .lookupField input{flex:1;min-width:0;width:0;margin:0;padding:0;background:none;color:var(--fg);font-size:max(16px,1rem);outline:none}
+.lookupField:focus-within{box-shadow:inset 0 0 0 1px var(--blue)}
+.lookupField .round{color:var(--blue)}
+.lookupList{flex:1;overflow:auto;overscroll-behavior:contain}
+.lookupList .link{min-height:46px;padding:10px 12px;font-size:.95rem;text-align:left}
+#hits{color:var(--sub);padding:0 12px}
+#hits .choice{display:block;color:var(--fg);width:100%;background:none;text-align:left;padding:14px 0;border-radius:0;border-bottom:1px solid var(--line)}
+#hits small{margin-top:5px}
+
 .tools.lower header{gap:4px}.tools.lower .title{font-size:clamp(16px,5vw,22px);flex-wrap:wrap}
 .lower header .row{gap:4px}.lower .seg button{padding:0 6px}
 .preferences .seg{margin:12px 0}
@@ -158,7 +179,11 @@ input,textarea,[contenteditable=true]{-webkit-user-select:text;user-select:text;
 body{overflow-x:clip}
 .calendar,.lessons{touch-action:pan-y;transition:translate .18s ease-out}
 .dragging{transition:none!important}
+.schedule{min-height:100dvh}
 .lessons{min-height:32dvh}
+.lessons button:active{transform:none}
+.lessons,.lessons *{touch-action:pan-y}
+@media(min-width:740px){.lessons{min-height:calc(100dvh - 140px)}}
 .subjectTitle,.story{justify-content:space-between;text-align:left;width:100%;padding:0}
 .subjectTitle strong{margin-right:auto}
 .subjectTitle svg,.story svg{flex:none;color:var(--sub)}
@@ -267,33 +292,40 @@ body:has(main:not(.login))::before{content:'';position:fixed;inset:0 0 auto;heig
 .portrait img.loaded,.story .portrait img.loaded{opacity:1}
 dialog>.portrait{width:88px;height:88px}
 footer{z-index:4}
-/* Tab changes animate translation and opacity without interpolating layout. */
-footer nav{container-type:inline-size;isolation:isolate;position:relative;width:min(100%,372px);height:56px;padding:3px;--slot:44px;--slide:transform .28s cubic-bezier(.22,.85,.25,1);min-width:0}
-footer nav:before{content:'';position:absolute;z-index:-1;background:var(--light);border-radius:40px;inset:3px auto 3px 3px;width:calc(100% - 6px - 2 * var(--slot));transition:var(--slide)}
-footer nav[data-tab="1"]:before{transform:translate3d(var(--slot),0,0)}
-footer nav[data-tab="2"]:before{transform:translate3d(calc(2 * var(--slot)),0,0)}
-footer nav button,footer nav button.active{
- --expanded:calc(100cqw - 2 * var(--slot));position:absolute;left:3px;top:3px;
- width:var(--slot);height:50px;min-width:0;gap:0;padding:0;background:transparent;
- transform:translate3d(var(--x,0px),0,0);transition:var(--slide)
+/* One position drives both the indicator and the three label reveals. */
+footer nav{
+ container-type:inline-size;isolation:isolate;position:relative;overflow:hidden;
+ width:min(100%,274px);height:56px;padding:4px;--slot:48px;--pos:0;
+ min-width:0;touch-action:none
 }
-footer nav button.active{width:var(--expanded);z-index:1}
-footer nav button:nth-child(2){--x:var(--slot)}
-footer nav[data-tab="0"] button:nth-child(2){--x:var(--expanded)}
-footer nav button:nth-child(3){--x:calc(100cqw - var(--slot))}
-footer nav[data-tab="2"] button:nth-child(3){--x:calc(2 * var(--slot))}
+footer nav::before{
+ content:'';position:absolute;z-index:-1;background:var(--light);border-radius:40px;
+ inset:4px auto 4px 4px;width:calc(100% - 8px - 2 * var(--slot));
+ transform:translate3d(calc(var(--pos) * var(--slot)),0,0)
+}
+footer nav button,footer nav button.active{
+ --extra:calc(100cqw - 3 * var(--slot));--label:calc(var(--extra) - 6px);
+ position:absolute;left:4px;top:4px;min-width:0;min-height:0;
+ width:var(--slot);height:48px;gap:0;
+ padding:0;background:transparent;overflow:visible;touch-action:none;
+ transform:translate3d(calc(var(--i) * var(--slot) + var(--before) * var(--extra)),0,0);
+ transition:color .14s
+}
+footer nav button.active{width:calc(var(--slot) + var(--extra))}
+footer nav button:nth-child(1){--i:0}
+footer nav button:nth-child(2){--i:1}
+footer nav button:nth-child(3){--i:2}
 footer nav button svg{position:absolute;left:calc((var(--slot) - 21px) / 2);pointer-events:none}
 footer nav button b,footer nav button:not(.active) b{
- display:block;position:absolute;left:calc(var(--slot) - 3px);width:calc(var(--expanded) - var(--slot) - 4px);
+ display:block;position:absolute;left:calc(var(--slot) - 4px);width:var(--label);
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;pointer-events:none;
- font-size:clamp(12px,3.8vw,15px);opacity:0;animation:none;transition:opacity .1s
+ clip-path:inset(0 calc(100% - var(--fraction) * 100%) 0 0);font-size:clamp(12px,3.8vw,14px);opacity:calc(var(--fraction) * var(--fraction));animation:none
 }
-footer nav button.active b{opacity:1;transition:opacity .16s .07s}
 @media(max-width:360px){.grades .summary .round{width:34px}}
 @media(min-width:740px){
- footer nav{width:531px;--slot:175px}
+ footer nav{width:533px;--slot:175px}
  footer nav button svg{left:10px}
- footer nav button b,footer nav button:not(.active) b{left:38px;width:calc(100% - 42px);opacity:1}
+ footer nav button b,footer nav button:not(.active) b{left:38px;width:calc(100% - 42px);opacity:1;clip-path:none}
  .weekRail .date span{max-width:100%}
 }
 .tools header{flex-wrap:nowrap;gap:5px}
@@ -322,10 +354,8 @@ footer nav button.active b{opacity:1;transition:opacity .16s .07s}
 dialog label{display:block;margin:10px 0}
 dialog label>*{display:block;width:100%;margin-top:7px}
 footer{gap:9px}
-footer .taskButton{flex:none;padding:0;border-radius:50%;width:48px;height:48px;font-size:30px;font-weight:400;background:var(--fg);color:var(--card)}
-footer nav,.seg{touch-action:pan-y}
-footer nav button,.seg button{touch-action:pan-y}
-@media(max-width:375px){footer nav{--slot:39px}footer{padding-inline:9px;gap:6px}footer nav button.active b{font-size:12px}footer .taskButton{width:43px;height:43px}}
+.seg,.seg button{touch-action:pan-y}
+@media(max-width:375px){footer{padding-inline:9px;gap:6px}}
 
 .archivePick{display:block;color:var(--blue);font-size:.92rem;padding:10px}
 #archiveFilter{width:100%;font-size:1rem}

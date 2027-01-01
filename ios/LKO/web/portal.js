@@ -74,7 +74,7 @@ async function directory(query,teacher){
  const c=await component(teacher?'schedule/teachers/list':'schedule/groups/list',teacher?'schedule-teacher-main':'schedule-group-main')
  if(teacher&&c.data.teacher)await c.call('resetSearch')
  const data=await c.call('search',teacher?query:query.toUpperCase())
- return values(teacher?data.teachersList:data.groupList).map(t=>({teacher,id:teacher?t.id:t.group_title,title:teacher?person(t):t.group_title})).filter(t=>t.title&&t.id)
+ return values(teacher?data.teachersList:data.groupList).map(t=>({teacher,department:teacher&&typeof t.department==='string'?t.department:'',id:teacher?t.id:t.group_title,title:teacher?person(t):t.group_title})).filter(t=>t.title&&t.id)
 }
 // A snapshot is scoped to the current account and schedule. Each request
 // gets its own cursor so concurrent next/previous month reads never share writes.

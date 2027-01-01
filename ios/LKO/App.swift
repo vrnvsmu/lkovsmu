@@ -305,9 +305,34 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('tab:0')
                     verify(document.querySelectorAll('.card').length===3)
                     verify(document.querySelector('.absent'))
-                    tap('task')
-                    verify(document.getElementById('taskLength').options.length===4)
+                    verify(!document.querySelector('[data-a="task"]') && document.querySelectorAll('footer button').length===3)
+                    tap('search')
+                    tap('filter:0')
+                    const countToday=()=>document.querySelector('[data-a="day:'+today()+'"] sup')?.textContent
+                    verify(countToday()==='1' && document.querySelectorAll('.card').length===1)
+                    tap('mode:30')
+                    verify(countToday()==='1')
+                    tap('filter:-1')
+                    verify(countToday()==='3')
+                    tap('mode:1')
+                    tap('target')
+                    verify(document.getElementById('lookup').placeholder==='Номер группы')
+                    tap('directoryMode:1')
+                    verify(document.getElementById('lookup').placeholder==='Фамилия преподавателя')
                     document.querySelector('dialog').close()
+                    tap('search')
+                    const swipePeriod=(node,dx)=>{
+                        for(const [type,step] of [['touchstart',0],['touchmove',.5],['touchend',1]]){
+                            const sample={clientX:160+dx*step,clientY:300}
+                            const event=new Event(type,{bubbles:true,cancelable:true})
+                            Object.assign(event,{touches:step===1?[]:[sample],changedTouches:[sample]})
+                            node.dispatchEvent(event)
+                        }
+                    }
+                    swipePeriod(document.querySelector('.card .open'),-110)
+                    verify(s.day===shift(today(),1) && !document.querySelector('dialog[open]'))
+                    swipePeriod(document.querySelector('.lessons'),110)
+                    verify(s.day===today())
                     if (innerWidth<740) {
                         await testWidth(375)
                         await testWidth(430)
@@ -317,6 +342,23 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     verify(getComputedStyle(document.querySelector('.card')).webkitUserSelect==='none')
                     const before=s.day
                     const stableNav=document.querySelector('nav')
+                    const navPointer=(type,x)=>{
+                        stableNav.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:73,isPrimary:true,clientX:x,clientY:100,button:0}))
+                    }
+                    const navCenters=()=>Array.from(stableNav.children,el=>{
+                        const r=el.getBoundingClientRect()
+                        return r.left+r.width/2
+                    })
+                    const anchors=navCenters()
+                    navPointer('pointerdown',anchors[0])
+                    navPointer('pointermove',anchors[2])
+                    navPointer('pointermove',anchors[1])
+                    navPointer('pointerup',anchors[1])
+                    verify(s.tab===1)
+                    const firstX=stableNav.getBoundingClientRect().left+18
+                    navPointer('pointerdown',firstX)
+                    navPointer('pointerup',firstX)
+                    verify(s.tab===0)
                     function dragDate(grid,offset,cancel=false) {
                         const row=Array.from(grid.children).slice(offset,offset+7)
                         const old=s.day,original=grid.querySelector('.selected')
