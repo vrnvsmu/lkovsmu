@@ -140,6 +140,16 @@ function examples(ym){
  return result
 }
 let queue=[],running=0
+function trimQueue(){
+ // Keep the selected week and the week currently in the date strip.
+ // Running calls may finish and populate the cache; skip obsolete queued ones.
+ queue=queue.filter(job=>{
+  if(job.id!==session)return false
+  if(!/^[js]\d/.test(job.k)||s.wanted.has(job.k)||s.tour&&job.k.startsWith('s'))return true
+  delete requests[job.k]
+  return false
+ })
+}
 function pump(){
  while(queue.length&&running<2){
   const wanted=queue.findIndex(job=>job.id===session&&s?.wanted?.has(job.k))
@@ -232,9 +242,10 @@ function timetable(){
  const full=s.mode===30,ym=month(s.day)
  const dates=full?days(ym):range(7).map(i=>shift(monday(s.day),i))
  const months=[...new Set(dates.map(month))]
- const list=months.flatMap(m=>lessons(m,new Set(dates))).filter(e=>dates.includes(e.day))
  const keys=months.flatMap(m=>['s'+m,'j'+m])
  s.wanted=new Set(keys)
+ const visible=new Set(dates)
+ const list=months.flatMap(m=>lessons(m,visible)).filter(e=>visible.has(e.day))
  let title=s.mode===7?'Неделя':full?capital(dateText(s.day,{month:'long'}))+' <em>'+ym.slice(0,4)+'</em>':s.day===today()?'Сегодня':dateText(s.day)
  const types=[...new Set(list.map(e=>e.type).filter(Boolean))]
  const search=s.search?`<div class="row find"><input id="query" placeholder="Поиск по расписанию" value="${esc(s.q)}">${circle('target','user','Группа или преподаватель')}${circle('refresh','refresh','Обновить')}</div><div class="chips">${['',...types].map(t=>btn('filter:'+types.indexOf(t),esc(t||'Все'),s.filter===t?'on':'')).join('')}</div>`:''
@@ -517,8 +528,11 @@ function mountRail(){
    if(!offset)return
    s.browse=shift(rail.dataset.start,7*offset)
    const start=monday(s.day),dates=range(7).map(i=>shift(start,i))
-   const list=[...new Set(dates.map(month))].flatMap(m=>lessons(m,new Set(dates)))
+   const months=[...new Set(dates.map(month))],visible=new Set(dates)
+   s.wanted=new Set(months.flatMap(m=>['s'+m,'j'+m]))
+   const list=months.flatMap(m=>lessons(m,visible))
    rail.outerHTML=weekRail(dates,list)
+   trimQueue()
    mountRail()
   },110)
  }
@@ -561,11 +575,7 @@ function render(){
   }
   while(app.children.length>children.length)app.lastElementChild.remove()
  }else app.innerHTML=html
- queue=queue.filter(job=>{
-  if(job.id!==session)return false
-  if(job.k.startsWith('j')&&!s.wanted.has(job.k)){delete requests[job.k];return false}
-  return true
- })
+ trimQueue()
  loadImages(app)
  const strip=app.querySelector('.termBar .chips')
  if(strip)strip.scrollLeft=previous
@@ -657,6 +667,7 @@ function target(){
  modal('Чьё расписание?',btn('own',esc(s.me.group||'Моя группа'),'link')+`<input id="lookup" placeholder="Группа или фамилия"><div class="row summary">${btn('lookup:0','Группы','link')}${btn('lookup:1','Преподаватели','link')}</div><section id="hits"></section>`)
 }
 function reset(){
+ monthSeeds.clear()
  clearTimeout(paintTimer);paintTimer=null
  session++;cache={};requests={};errors={};queue=[]
 }

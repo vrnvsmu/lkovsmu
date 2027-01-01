@@ -377,6 +377,9 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('mode:1')
                     if(innerWidth>=740)tap('mode:30')
                     tap('today')
+                    monthSeeds.set('preview',{})
+                    await act('refresh')
+                    verify(monthSeeds.size===0)
                     verify(document.body.scrollWidth <= window.innerWidth)
                     return true
                     """, arguments: [:], in: nil, in: .page) { result in
