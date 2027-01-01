@@ -177,3 +177,74 @@ body{overflow-x:clip}
  @keyframes rise{from{transform:translateY(80%);opacity:.4}}
  .subject .result{animation:fade .18s}
 }
+
+/* Keep each filter's intrinsic width, including with larger iOS text. */
+html{font:-apple-system-body}
+body,button,input,textarea,select{font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif}
+body{font-size:1rem}
+[hidden]{display:none!important}
+main,main>*,.tools,.lessons,.services,.panel,.story>span,.summary,header h2{min-width:0}
+.termBar{display:flex;align-items:center;gap:8px;margin:12px 0;max-width:100%}
+.termBar .chips{min-width:0;flex:1;margin:0}
+.chips{max-width:100%;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;overscroll-behavior-x:contain}
+.chips button{width:max-content;min-width:max-content;flex:0 0 auto;white-space:nowrap;overflow-wrap:normal;line-height:1.25;font-size:.86rem;min-height:42px}
+.termBar>.round{flex:none}
+header{flex-wrap:wrap;row-gap:9px}
+header h2,header .title{flex:1 0 auto;max-width:100%;text-align:left;justify-content:flex-start;flex-wrap:wrap}
+header h2{font-size:clamp(1.2rem,6vw,1.55rem);overflow-wrap:normal}
+header .seg,header>.row,.bar>.row,.bar .seg{flex:none}
+.bar,.summary,.result,.meta{flex-wrap:wrap}
+.bar .seg button{min-width:max-content;padding-inline:8px}
+.seg button,main>.seg button{height:auto;min-height:40px;padding-block:6px;white-space:normal;font-size:.9rem}
+.seg button:has(svg){font-size:15px;min-height:36px}
+.bar button{font-size:15px}
+.bar .seg{max-width:100%}
+.seg button:not(:has(svg)){overflow-wrap:normal}
+.filters{grid-template-columns:repeat(3,minmax(max-content,1fr));overflow:auto;max-width:100%}
+.filters>*{width:auto;min-width:max-content;white-space:nowrap;font-size:.83rem;height:auto;min-height:42px}
+.filters select{appearance:none;padding:8px 11px;text-align-last:center}
+.summary .link{color:var(--sub);padding-inline:4px}
+.summary>b{display:flex;gap:6px;align-items:center}
+.count,.avatar{color:var(--blue);background:var(--soft);border-radius:12px;font-size:.82rem;padding:3px 8px}
+.grades .panel strong,.story strong,.subjectTitle strong{font-size:1rem;line-height:1.25;font-weight:650}
+.grades .exam{margin:0 0 12px;padding:17px}
+.grades .exam p{font-size:.84rem;margin:8px 0}
+.grades .exam .badge{font-size:.8rem}
+.subject{padding:16px}
+.subjectTitle{background:none}
+.subjectTitle strong,.field>div,.setting>span{min-width:0}
+.previewMarks .grade,.previewMarks b{font-size:.85rem;height:auto;min-height:30px}
+.previewMarks{gap:6px}
+.inlineSearch{display:flex;align-items:center;padding:0 14px;gap:8px;background:var(--card);border-radius:18px;margin:12px 0}
+.inlineSearch input{width:100%;font-size:max(16px,1rem);background:transparent;padding:14px 0}
+.inlineSearch svg{color:var(--sub)}
+dialog .inlineSearch{background:var(--light)}
+.story{gap:13px;font-size:.94rem;line-height:1.28}
+.story>span:not(.avatar){flex:1}
+.avatar{display:grid;place-items:center;flex:none;width:46px;height:46px;padding:0;border-radius:50%;font-weight:600;font-size:15px}
+.identity .avatar{width:66px;height:66px}
+.identity .field{background:none;padding:3px 0}
+.quick button{align-items:flex-start;flex-direction:column;gap:12px}
+.quick svg{color:var(--blue)}
+.story img{width:62px;height:62px;object-fit:cover;border-radius:12px;flex:none}
+.newsImage{width:100%;max-height:52dvh;object-fit:contain;border-radius:16px}
+.lessons h3{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.lessons h3 small{white-space:nowrap}
+.card{height:auto;min-height:132px}
+.open{height:auto;align-self:stretch}
+.info strong,.info small,.meta .badge,.badge{display:block;overflow:visible;line-height:1.25}
+.info strong{font-size:.95rem;font-weight:650}
+.info small{font-size:.79rem}
+.meta .badge{font-size:.76rem;max-width:100%;border-radius:12px}
+.meta small{min-width:0}
+.time{background:none}
+.lessonTime{padding:16px;background:var(--light);border-radius:18px}
+.lessonTime strong{font-size:1.85rem}
+.lessonTime div{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+nav{max-width:100%}
+nav button:not(.active){flex-shrink:0}
+nav .active{min-width:0;height:auto;min-height:50px}
+nav b{white-space:normal;overflow:visible;font-size:clamp(14px,.9rem,18px)}
+body:has(main:not(.login))::before{content:'';position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--bg);z-index:10;pointer-events:none}
+@media(min-width:740px){.profile .identity+.preferences{grid-column:2;grid-row:1/4}.grades .exam{margin:0}}
+@media(max-width:370px){.bar .seg button{padding-inline:6px}.bar .round{width:34px;height:34px}.bar{gap:4px}.bar>.row{gap:4px}.seg button{padding-inline:6px}.title{font-size:21px}}

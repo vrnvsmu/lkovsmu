@@ -28,7 +28,7 @@ function profile(html){
   if(label.includes('группа'))out.group=value
   if(label.includes('курс'))out.course=parseInt(value)||0
   if(/факультет|подразделение/.test(label))out.faculty=value
-  if(label.includes('личный номер'))out.number=value
+  if(/личный номер|лицевой номер/.test(label))out.number=value
  }
  if(!out.group)out.group=all(doc,'span.truncate').map(x=>x.textContent.trim()).find(s=>/^Студент\s*\|/.test(s))?.split('|')[1]?.trim()||''
  if(!out.name)throw Error('Не удалось прочитать профиль. Проверьте вход в кабинет.')
@@ -187,7 +187,7 @@ function dashboard(html){
   const id=a.getAttribute('href').match(/\/news\/show\/(\d+)/)?.[1]
   if(!id||seen.has(id))continue
   seen.add(id)
-  news.push({id,title:txt(a,'p')||a.textContent.trim(),date:txt(a,'.text-slate-900.text-xs')})
+  news.push({id,image:a.querySelector('img')?.getAttribute('src')||'',title:txt(a,'p')||a.textContent.trim(),date:txt(a,'.text-slate-900.text-xs')})
  }
  return {news,mates,notices}
 }

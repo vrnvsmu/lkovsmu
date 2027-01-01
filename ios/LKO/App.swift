@@ -152,9 +152,9 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                         document.documentElement.style.width=width+'px'
                         const first=document.querySelector('.info strong')
                         first.textContent='Практика по получению профессиональных умений и навыков диагностического профиля'
-                        verify(first.clientHeight<=58)
+                        verify(first.scrollHeight<=first.clientHeight+1)
                         verify(document.querySelector('main').scrollWidth<=width)
-                        verify([...document.querySelectorAll('.card')].every(c=>c.clientHeight===document.querySelector('.card').clientHeight))
+                        verify([...document.querySelectorAll('.card')].every(c=>c.scrollHeight<=c.clientHeight+1))
                         document.documentElement.style.width=''
                     }
                     const tap = a => document.querySelector('[data-a="' + a + '"]').click()
@@ -172,6 +172,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     verify(document.querySelector('.calendar.full'))
                     tap('tip:5')
                     tap('tab:2')
+                    tap('me')
                     tap('layout:0')
                     tap('tab:0')
                     verify(document.querySelectorAll('.card').length===3)
@@ -204,7 +205,23 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('result:0')
                     verify(document.querySelector('dialog[open]'))
                     tap('close')
+                    tap('gradeSearch')
+                    verify(document.getElementById('subjects'))
                     tap('book:1')
+                    const bar=document.querySelector('.termBar')
+                    const strip=bar.querySelector('.chips')
+                    const sample=strip.lastElementChild
+                    for(let i=0;i<5;i++)strip.append(sample.cloneNode(true))
+                    document.documentElement.style.fontSize='26px'
+                    for(const width of [320,355,390,430]){
+                        bar.style.width=width+'px'
+                        verify(strip.scrollWidth>strip.clientWidth)
+                        verify(bar.scrollWidth<=bar.clientWidth+1)
+                        verify([...strip.children].every(el=>el.scrollWidth<=el.clientWidth+1))
+                    }
+                    document.documentElement.style.fontSize=''
+                    bar.style.width=''
+                    tap('term:5')
                     verify(bookRows('<div x-show="3-course"><div x-data="open"><table><tr><td>Анатомия</td><td>Экзамен</td><td>72</td><td>2</td><td>12.12</td><td>Отлично</td></tr></table></div></div>')[0].term===5)
                     verify(dashboard('<div wire:initial-data="user-notifications-menu"><div class="overflow-y-auto"><p>Тест</p></div></div>').notices[0]==='Тест')
                     tap('notices')
@@ -370,6 +387,28 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             portal.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
                 replyHandler(true,nil)
             }
+            return
+        case "newsImage":
+            guard allowed(portal.url) else { replyHandler(nil,"Нет сеанса"); return }
+            portal.callAsyncJavaScript("""
+                const u=new URL(path,location.origin)
+                if(u.origin!==location.origin || u.username || u.password) return ''
+                const res=await fetch(u,{mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(12000)})
+                if(!res.ok || Number(res.headers.get('content-length'))>6000000)return ''
+                const blob=await res.blob()
+                if(blob.size>6000000 || !['image/jpeg','image/webp','image/png','image/gif'].includes(blob.type))return ''
+                const pic=await createImageBitmap(blob)
+                const canvas=document.createElement('canvas')
+                const scale=Math.min(1,900/Math.max(pic.width,pic.height))
+                canvas.width=Math.round(pic.width*scale)
+                canvas.height=Math.round(pic.height*scale)
+                canvas.getContext('2d').drawImage(pic,0,0,canvas.width,canvas.height)
+                pic.close()
+                return canvas.toDataURL('image/jpeg',0.8)
+                """, arguments:["path":path], in:nil, in:.defaultClient) { result in
+                    if case .success(let image) = result { replyHandler(image,nil) }
+                    else { replyHandler("",nil) }
+                }
             return
         case "site" where pages.contains(path) || newsPath:
             displayPortal()
