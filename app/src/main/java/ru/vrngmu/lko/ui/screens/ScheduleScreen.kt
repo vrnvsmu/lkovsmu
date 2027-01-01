@@ -337,21 +337,13 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                     }
                 }
                 Text(heading, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Bold,
-                    fontSize = if (full && bottom) 18.sp else if (bottom || full) 22.sp else 28.sp, lineHeight = 26.sp,
+                    fontSize = if (full) 20.sp else 24.sp, lineHeight = 26.sp,
                     color = ink, letterSpacing = (-1).sp)
                 val angle = animateFloatAsState(if (full) 180f else 0f, tween(300), label = "calendarArrow")
                 Icon(Icons.Outlined.KeyboardArrowDown, action,
                     Modifier.size(21.dp).graphicsLayer { rotationZ = angle.value }, tint = muted)
             }
-            if (full) {
-                if (plan != null) Box(Modifier.highlightHint(Hint.Pencil, CircleShape)) {
-                    CircleAction(
-                        if (editingDates) Icons.Outlined.Check else Icons.Outlined.Create,
-                        if (editingDates) "Готово" else "Отметить дни", editingDates
-                    ) { editingDates = !editingDates }
-                }
-            }
-            if (bottom) ThemeMenu()
+            ThemeMenu()
             Box(Modifier.highlightHint(Hint.Find, CircleShape)) {
                 CircleAction(Icons.Outlined.Search, "Поиск и фильтры", search || filtered, toggleSearch)
             }
@@ -432,7 +424,14 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                 }
             }
             Spacer(Modifier.weight(1f))
-            if (!bottom) ThemeMenu()
+            if (full) {
+                if (plan != null) Box(Modifier.highlightHint(Hint.Pencil, CircleShape)) {
+                    CircleAction(
+                        if (editingDates) Icons.Outlined.Check else Icons.Outlined.Create,
+                        if (editingDates) "Готово" else "Отметить дни", editingDates
+                    ) { editingDates = !editingDates }
+                }
+            }
             Spacer(Modifier.weight(1f))
             CircleAction(Icons.Outlined.KeyboardArrowLeft, "Назад") { move(-1) }
             CircleAction(Icons.Outlined.KeyboardArrowRight, "Вперёд") { move(1) }

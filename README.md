@@ -1,4 +1,4 @@
-# ЛКО ВГМУ · Android 2.8.3
+# ЛКО ВГМУ · Android 2.8.4
 
 **Разработчикам** · [Устройство Android и CI](#android-dev) · [Проверка плавности](#android-perf) · [Сборка](#build) · [Карта кода](#architecture) · [Все версии](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions) · [iPhone и iPad](https://github.com/vrnvsmu/lkovsmu/blob/ios/lko/ios/README.md)
 
@@ -6,7 +6,7 @@
 
 | Устройство | Требования | Где взять исходники и как запустить |
 | --- | --- | --- |
-| Телефон или планшет Android | Android 8.0 и новее | Ветка [verify/unik-android](https://github.com/vrnvsmu/lkovsmu/tree/verify/unik-android). В Actions выберите `LKO-2.8.3-performance`, распакуйте ZIP и откройте APK |
+| Телефон или планшет Android | Android 8.0 и новее | Ветка [verify/unik-android](https://github.com/vrnvsmu/lkovsmu/tree/verify/unik-android). В Actions выберите `LKO-2.8.4-performance`, распакуйте ZIP и откройте APK |
 | iPhone или iPad | iOS или iPadOS 17 и новее | Ветка [ios/lko](https://github.com/vrnvsmu/lkovsmu/tree/ios/lko/ios). Для установки на устройство нужен подписанный проект или IPA |
 
 **Первый запуск.** Проверьте группу в профиле. При знакомстве с интерфейсом приложение может открыть предыдущий месяц, если в текущем нет занятий. Чтобы вернуться к исходной дате, завершите подсказки или нажмите **Пропустить**. Чтобы открыть сегодняшний день, ещё раз нажмите **Расписание** на нижней панели.
@@ -37,9 +37,9 @@
 
 Для актуальных данных нужны подключение к интернету и действующая учётная запись ВГМУ. Ниже описаны действия на Android. Для устройств Apple см. [отдельный раздел](#apple).
 
-1. Скачайте артефакт `LKO-2.8.3-performance` из [проверенной сборки](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176761147) или используйте переданный APK. Если скачали ZIP, распакуйте его.
-2. Откройте **LKO-2.8.3-performance.apk** из распакованной папки. Если Android запросит разрешение на установку из этого источника, давайте его только для проверенного файла. После установки его можно отозвать.
-3. Нажмите **Установить** и откройте **ВГМУ ЛКО 2.8.3**.
+1. Скачайте артефакт `LKO-2.8.4-performance` из [Android optimized APK](https://github.com/vrnvsmu/lkovsmu/actions/workflows/android-performance.yml) или используйте переданный APK. Если скачали ZIP, распакуйте его.
+2. Откройте **LKO-2.8.4-performance.apk** из распакованной папки. Если Android запросит разрешение на установку из этого источника, давайте его только для проверенного файла. После установки его можно отозвать.
+3. Нажмите **Установить** и откройте **ВГМУ ЛКО 2.8.4**.
 4. Войдите в кабинет. Проверьте группу, откройте ближайшую пару и убедитесь, что в журнале выбран нужный учебный год.
 
 ### Можно ли установить поверх прошлой версии
@@ -48,8 +48,8 @@
 
 | Сборка | Идентификатор приложения | Что произойдёт |
 | --- | --- | --- |
-| 2.8.3 performance | `ru.vrngmu.lko.fast283` | Отдельная установка с оптимизацией R8. Для проверки плавности выбирайте этот APK |
-| 2.8.3 debug | `ru.vrngmu.lko.guide282` | Тот же пакет, что у 2.8.2. Обновление зависит от подписи |
+| 2.8.4 performance | `ru.vrngmu.lko.fast284` | Отдельная установка с оптимизацией R8. Для проверки плавности выбирайте этот APK |
+| 2.8.4 debug | `ru.vrngmu.lko.guide284` | Отдельная отладочная установка |
 | Проверочная 2.8.2 | `ru.vrngmu.lko.guide282` | Новая установка рядом с 2.8.1. Потребуется войти и заново выбрать настройки |
 | Проверочная 2.8.1 | `ru.vrngmu.lko.guide281` | Сохраняет собственный сеанс и локальные данные |
 | Проверочная 2.8.0 | `ru.vrngmu.lko.guide280` | Отдельная установка |
@@ -82,6 +82,8 @@
 
 <a id="navigation"></a>
 ## Навигация, темы и управление
+
+Переключатель темы всегда находится между заголовком расписания и поиском, в том числе при нижней панели.
 
 Внизу три вкладки. Нажмите на значок или перетащите выделение к нужной вкладке.
 
@@ -412,21 +414,21 @@
 ---
 
 <a id="android-dev"></a>
-## Android 2.8.3 для разработчиков
+## Android 2.8.4 для разработчиков
 
-Код этой сборки находится в `verify/unik-android`. Срез [b5690adda](https://github.com/vrnvsmu/lkovsmu/tree/b5690adda398ab9cb392043dbec6ee6abc0b1a10) содержит `versionCode 25`. Установка по умолчанию из `main` даст старую 2.7.0. [Общая схема двух клиентов](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#components) · [Маршруты и состояние Livewire](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#contract) · [Фикстура журнала](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#journal) · [Все версии и идентификаторы](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions).
+Код этой сборки находится в `verify/unik-android`. Предыдущий срез 2.8.3 [b5690adda](https://github.com/vrnvsmu/lkovsmu/tree/b5690adda398ab9cb392043dbec6ee6abc0b1a10) содержит `versionCode 25`. Установка по умолчанию из `main` даст старую 2.7.0. [Общая схема двух клиентов](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#components) · [Маршруты и состояние Livewire](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#contract) · [Фикстура журнала](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#journal) · [Все версии и идентификаторы](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions).
 
 ### Где искать результат сборки
 
 | Задание | Что запускает и что проверяет | Артефакты |
 | --- | --- | --- |
 | [Android UI check](.github/workflows/verify-unik.yml) | Каждый push в эту ветку. Ubuntu, Temurin 17, `assembleDebug testDebugUnitTest`. XML-результаты выводятся и при неудаче | `LKO-mint-debug` с `app-debug.apk`, `UI-preview` с файлами `app/build/preview/*.png`, срок хранения 7 дней |
-| [Android optimized APK](.github/workflows/android-performance.yml) | Push с изменениями `app/**` или самого workflow. `:app:assemblePerformance`, наличие mapping R8, подпись, пакет и отсутствие признака отладки | `LKO-2.8.3-performance` с `LKO-2.8.3-performance.apk` |
+| [Android optimized APK](.github/workflows/android-performance.yml) | Push с изменениями `app/**` или самого workflow. `:app:assemblePerformance`, наличие mapping R8, подпись, пакет и отсутствие признака отладки | `LKO-2.8.4-performance` с `LKO-2.8.4-performance.apk` |
 | [Проверка 2.7.0](https://github.com/vrnvsmu/lkovsmu/blob/verify/lko-2.7.0/.github/workflows/verify-lko-270.yml) | Отдельная ветка с фиксированной ревизией `1e48b6e80` | Исторический APK для сравнения работы вкладок и календаря |
 
 Изменение только корневого README не запускает сборку `performance`. При проверке кода [b5690adda](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176761083) прошли 95 тестов в 9 наборах. [Оптимизированный APK](https://github.com/vrnvsmu/lkovsmu/actions/runs/53176761147) собран отдельным заданием. Скриншоты Robolectric относятся к Debug. Успешная подпись APK подтверждает целостность сборки, но не прохождение сценариев на реальном устройстве.
 
-В `debug` используется идентификатор `ru.vrngmu.lko.guide282`. В `performance` — `ru.vrngmu.lko.fast283` и [отдельное имя под значком](app/src/performance/AndroidManifest.xml). Этот вариант наследует настройки Release, включает R8, запрещает отладку и использует `signingConfigs.debug`. Для публикации требуется постоянный ключ. У `release` в текущем Gradle-файле `minifyEnabled false`. Отдельно проверяйте конфигурацию перед подготовкой релиза.
+В `debug` используется идентификатор `ru.vrngmu.lko.guide284`. В `performance` — `ru.vrngmu.lko.fast284` и [отдельное имя под значком](app/src/performance/AndroidManifest.xml). Этот вариант наследует настройки Release, включает R8, запрещает отладку и использует `signingConfigs.debug`. Для публикации требуется постоянный ключ. У `release` в текущем Gradle-файле `minifyEnabled false`. Отдельно проверяйте конфигурацию перед подготовкой релиза.
 
 Для профилирования используйте `performance`. [Правила R8](app/performance-rules.pro) сохраняют атрибуты типов, аннотации и поля моделей, от которых зависит Gson. После изменения DTO и правил оптимизации проверьте восстановление аккаунта, JSON событий и сохранённых дел после перезапуска именно с минификацией. Сопоставление имён находится в `app/build/outputs/mapping/performance/mapping.txt`. CI проверяет его наличие, но в архив с APK кладёт только установщик.
 
@@ -484,10 +486,10 @@ bash gradlew :app:testDebugUnitTest \
 
 ```sh
 adb devices
-adb shell dumpsys package ru.vrngmu.lko.fast283
-adb shell dumpsys gfxinfo ru.vrngmu.lko.fast283 reset
+adb shell dumpsys package ru.vrngmu.lko.fast284
+adb shell dumpsys gfxinfo ru.vrngmu.lko.fast284 reset
   # Выполните один сценарий на планшете.
-adb shell dumpsys gfxinfo ru.vrngmu.lko.fast283 framestats > lko-tablet-frames.txt
+adb shell dumpsys gfxinfo ru.vrngmu.lko.fast284 framestats > lko-tablet-frames.txt
 ```
 
 3. Сравните долю медленных кадров, медиану и верхние перцентили длительности для одинаковых проходов. Ориентир длительности кадра равен `1000 / Гц` мс. Раздельно отмечайте ожидание сервера, появление первой карточки и момент появления оценок. Для длинного зависания используйте системную трассировку Perfetto с участками главного потока, RenderThread и FrameTimeline, если устройство их предоставляет.
@@ -508,10 +510,10 @@ adb shell dumpsys gfxinfo ru.vrngmu.lko.fast283 framestats > lko-tablet-frames.t
 
 ### Окружение
 
-| Компонент | Значение для 2.8.3 |
+| Компонент | Значение для 2.8.4 |
 | --- | --- |
 | Модуль и пакет | `:app` · `ru.vrngmu.lko` |
-| Версия | `versionName 2.8.3` · `versionCode 25` |
+| Версия | `versionName 2.8.4` · `versionCode 26` |
 | Android | `minSdk 26` · `compileSdk 34` · `targetSdk 34` |
 | Инструменты | JDK 17 для воспроизведения проверочной сборки, Android SDK Platform 34 и Build Tools из SDK Manager |
 | Сборочная система | Gradle Wrapper 8.5 · Android Gradle Plugin 8.1.1 |
@@ -582,7 +584,7 @@ bash gradlew :app:testDebugUnitTest :app:assembleDebug
 bash gradlew :app:testDebugUnitTest --tests 'ru.vrngmu.lko.NavigationTest'
 ```
 
-В 2.8.3 на форме входа отсутствует команда запуска выбора HAR. `OfflineHarTest` проверяет парсер, а наличие парсера не подтверждает доступность кнопки.
+В 2.8.4 на форме входа отсутствует команда запуска выбора HAR. `OfflineHarTest` проверяет парсер, а наличие парсера не подтверждает доступность кнопки.
 
 Проверку интерфейса выполняет `PreviewTest`. В ней есть отдельные сценарии прокрутки месяца с верхней и нижней панелями, сворачивания ленты недели, подсказок на действующем расписании и двух ориентаций планшета. Для посещаемости `TimetableTest` проверяет пустые поля, числовой флаг, букву, дублирование, вывод темы и две пары одного предмета. Отдельный тест проверяет переход с пустого января в декабрь.
 
@@ -650,10 +652,11 @@ bash gradlew :app:testDebugUnitTest --tests 'ru.vrngmu.lko.NavigationTest'
 <a id="changes"></a>
 ## Изменения в последних версиях
 
-[Полный список от 1.0.0 до 2.8.3, история iOS и номера сборок](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions)
+[Полный список от 1.0.0 до 2.8.4, история iOS и номера сборок](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions)
 
 | Версия | Основные изменения |
 | --- | --- |
+| **2.8.4** | Переключатель темы в шапке между датой и поиском, карандаш в панели месяца, более заметная рамка подсказки без тени |
 | **2.8.3** | Построчная отрисовка расписания, оптимизация анимаций, кэша и журнала, повторное использование результатов после переключения вкладок. Отдельная сборка performance для устройств |
 | **2.8.2** | Прокрутка с нижней панелью, поиск учебной недели при знакомстве, отметки посещаемости, время и колокольчик на фоне карточки. Обновлены iPhone и iPad |
 | **2.8.1** | Подсказки на реальном расписании и прокрутка месяца вместе с парами |

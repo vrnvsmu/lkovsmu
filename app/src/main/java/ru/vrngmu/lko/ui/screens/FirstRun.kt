@@ -62,7 +62,7 @@ internal fun BoxWithConstraintsScope.ScheduleHint(plan: StudyPlan, step: Hint, w
     Surface(Modifier.align(place).padding(start = 13.dp, end = 13.dp, bottom = below + 10.dp, top = 8.dp)
         .widthIn(max = width).fillMaxWidth().heightIn(max = (maxHeight - below) * .68f)
         .animateContentSize(tween(190)), shape = RoundedCornerShape(23.dp), color = panel,
-        border = BorderStroke(1.dp, accent.copy(.38f)), shadowElevation = 9.dp) {
+        border = BorderStroke(2.dp, accent.copy(.75f)), shadowElevation = 0.dp) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
             Row(Modifier.fillMaxWidth().clickable { compact = !compact }.heightIn(min = 45.dp),
                 verticalAlignment = Alignment.CenterVertically) {

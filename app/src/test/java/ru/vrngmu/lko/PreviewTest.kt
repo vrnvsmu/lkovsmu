@@ -180,6 +180,10 @@ class PreviewTest {
             }
         } }
         ui.onAllNodesWithText("Патологическая анатомия").onFirst().assertIsDisplayed()
+        val themeBounds = ui.onNodeWithContentDescription("Светлая").fetchSemanticsNode().boundsInRoot
+        val findBounds = ui.onNodeWithContentDescription("Поиск и фильтры").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(themeBounds.right <= findBounds.left &&
+            themeBounds.center.y in findBounds.top..findBounds.bottom)
         if (tour) {
             ui.onNodeWithText("7д").assertIsSelected()
             capture("intro")
