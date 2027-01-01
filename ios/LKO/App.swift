@@ -96,7 +96,44 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         if view === local {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--preview") {
-                local.evaluateJavaScript("demo()")
+                local.callAsyncJavaScript("""
+                    demo()
+                    const tap = a => document.querySelector('[data-a="' + a + '"]').click()
+                    const verify = ok => { if (!ok) throw Error('UI check failed') }
+                    verify(document.querySelectorAll('.card').length===3)
+                    tap('lesson:2')
+                    verify(document.querySelectorAll('dialog .grade').length===4)
+                    tap('close')
+                    tap('mode:30')
+                    tap('edit')
+                    const date = document.querySelector('.date')
+                    date.click()
+                    verify(document.querySelector('.marked'))
+                    tap('edit')
+                    tap('tab:1')
+                    tap('rating')
+                    tap('result:0')
+                    verify(document.querySelector('dialog[open]'))
+                    tap('close')
+                    tap('book:1')
+                    tap('exam:0')
+                    tap('close')
+                    tap('tab:2')
+                    tap('theme:dark')
+                    tap('theme:light')
+                    tap('tab:0')
+                    tap('mode:1')
+                    tap('today')
+                    verify(document.body.scrollWidth <= window.innerWidth)
+                    return true
+                    """, arguments: [:], in: nil, in: .page) { result in
+                    if case .success(let value) = result, value as? Bool == true {
+                        try? "ok".write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("smoke.txt"), atomically: true, encoding: .utf8)
+                    } else {
+                        print("Preview failed: ",result)
+                        self.local.evaluateJavaScript("document.body.innerText='Preview failed'")
+                    }
+                }
                 return
             }
             #endif

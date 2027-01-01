@@ -35,8 +35,11 @@ jobs:
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/LKO.app
           xcrun simctl launch "$id" ru.vrngmu.lko.student --preview
           sleep 9
+          data=$(xcrun simctl get_app_container "$id" ru.vrngmu.lko.student data)
           xcrun simctl io "$id" screenshot preview.png
+          test -s "$data/Documents/smoke.txt"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: iPhone-preview
           path: ios/preview.png
