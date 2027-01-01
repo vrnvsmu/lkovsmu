@@ -12,6 +12,39 @@ import ru.vrngmu.lko.data.api.*
 import ru.vrngmu.lko.data.parser.*
 
 class TimetableTest {
+    @Test fun attendanceIsSeparateFromGradesAndKeptInDetails() {
+        val raw = """{"lessons":{"x":{"title":"Анатомия","items":{
+          "2026-02-02":[{"id":"a","absent":"Н","marks":[]},{"id":"b","absent":false,"marks":[{"mark_value_standard":"4"}]}],
+          "2026-02-03":[{"absent":"0"},{"absent":"","marks":[]},{"absent":null,"absent_valid":"1"}],
+          "2026-02-04":[{"absent":true},{"absent":1,"marks":[{"mark_value_standard":"н"}]}]}}}}"""
+        val subjects = mutableMapOf<JournalKey,com.google.gson.JsonObject>()
+        val rows = journalRows(raw, subjects)
+        val day = JournalKey(month.atDay(2),"анатомия")
+        assertEquals(listOf("Н","4"), rows[day])
+        val first = LkoParser.parseScheduleEvents(JsonParser.parseString("[$event]")).single()
+        val second = first.copy(time="12:00")
+        val mapped = matchMarks(listOf(first,second),rows)
+        assertEquals(listOf("Н"), mapped[first]?.values)
+        assertEquals(listOf("4"), mapped[second]?.values)
+        val history = journalDays(month, rows, subjects)
+        assertEquals(2, history.size)
+        assertEquals(listOf("Н","Н"),history.first { it.key.date.dayOfMonth == 4 }.values)
+        val details = scoreDetails(subjects.getValue(day),day.date,
+            JsonParser.parseString("""[{"id":"a","start_date":"2026-02-02 08:15","subject":"Кости"}]""").asJsonArray)
+        assertEquals("Кости",details.first().topic)
+        assertEquals("Н",details.first().value)
+    }
+
+    @Test fun holidayGuideCanCrossNewYearAndStopsAtFirstAvailableMonth() = runBlocking {
+        val first = LkoParser.parseScheduleEvents(JsonParser.parseString("[$event]")).single()
+        val january = java.time.LocalDate.of(2027,1,1)
+        val day = ru.vrngmu.lko.ui.screens.findTeachingDay(january,emptyList()) {
+            assertEquals(YearMonth.of(2026,12),it)
+            listOf(first.copy(date="04.12.2026"),first.copy(date="23.12.2026"))
+        }
+        assertEquals(java.time.LocalDate.of(2026,12,23),day)
+        assertNull(ru.vrngmu.lko.ui.screens.findTeachingDay(january, emptyList()) { emptyList() })
+    }
     private val month = YearMonth.of(2026, 2)
     private val event = """{"date":"02.02.2026","group":"Б-2","discipline":"Анатомия"}"""
 

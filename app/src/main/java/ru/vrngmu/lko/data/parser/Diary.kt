@@ -35,6 +35,22 @@ private val dateFormat = DateTimeFormatter.ofPattern("d.M.uuuu")
 fun ScheduleEntry.localDate(): LocalDate? = runCatching { LocalDate.parse(date, dateFormat) }.getOrNull()
 private fun key(date: LocalDate, name: String) = JournalKey(date, name.trim().lowercase().replace(Regex("\\s+"), " "))
 
+// LKO returns attendance on the event, independently of its marks. Keep the
+// same sequence in the calendar, history and topic lookup (including repeats).
+private fun JsonObject.outcomes(): List<Pair<String, JsonObject>> {
+    val grades = get("marks")?.takeIf { it.isJsonArray }?.asJsonArray?.toList().orEmpty()
+        .filter { it.isJsonObject }.mapNotNull { item ->
+            val record = item.asJsonObject
+            val raw = record.text("mark_value_standard").ifBlank { return@mapNotNull null }
+            val value = if (raw.lowercase() in setOf("н", "нб", "н/б", "отсутствие", "отсутствовал", "отсутствовала")) "Н" else raw
+            value to record
+        }
+    val flag = text("absent").lowercase()
+    val missing = flag in setOf("true", "н", "нб", "н/б", "да", "absent", "отсутствовал", "отсутствовала", "отсутствие") ||
+        (flag.toIntOrNull() ?: 0) > 0
+    return if (missing && grades.none { it.first == "Н" }) grades + ("Н" to this) else grades
+}
+
 internal fun journalRows(raw: String, subjects: MutableMap<JournalKey, JsonObject>? = null): Map<JournalKey, List<String>> {
     val lessons = JsonParser.parseString(raw).asJsonObject.get("lessons")
     if (lessons.isJsonArray && lessons.asJsonArray.size() == 0) return emptyMap()
@@ -47,8 +63,8 @@ internal fun journalRows(raw: String, subjects: MutableMap<JournalKey, JsonObjec
             if (!entries.isJsonArray) continue
             subjects?.put(key(date, subject.text("title")), subject)
             for (event in entries.asJsonArray) {
-                val grades = event.asJsonObject.get("marks")?.takeIf { it.isJsonArray }?.asJsonArray
-                    ?.map { it.asJsonObject.text("mark_value_standard") }?.filter { it.isNotBlank() }.orEmpty()
+                if (!event.isJsonObject) continue
+                val grades = event.asJsonObject.outcomes().map { it.first }
                 result.getOrPut(key(date, subject.text("title"))) { mutableListOf() }.add(grades.joinToString(", "))
             }
         }
@@ -61,7 +77,12 @@ fun matchMarks(entries: List<ScheduleEntry>, journal: Map<JournalKey, List<Strin
     for ((k, rows) in entries.groupBy { entry -> entry.localDate()?.let { key(it, entry.discipline) } }) {
         val marks = journal[k] ?: continue
         val value = marks.flatMap { it.split(", ") }.filter(String::isNotBlank)
-        if (value.isNotEmpty()) rows.forEach { result[it] = ResultMark(value, rows.size > 1) }
+        if ("Н" in value && rows.size > 1 && rows.size == marks.size) {
+            rows.forEachIndexed { index, row ->
+                val corresponding = marks[index].split(", ").filter(String::isNotBlank)
+                if (corresponding.isNotEmpty()) result[row] = ResultMark(corresponding, false)
+            }
+        } else if (value.isNotEmpty()) rows.forEach { result[it] = ResultMark(value, rows.size > 1) }
     }
     return result
 }
@@ -115,10 +136,7 @@ internal fun scoreDetails(subject: JsonObject, date: LocalDate, details: JsonArr
     val events = subject.getAsJsonObject("items").getAsJsonArray(date.toString())
     return events.flatMap { event ->
         val item = event.asJsonObject
-        val marks = item["marks"]?.takeIf { it.isJsonArray }?.asJsonArray ?: return@flatMap emptyList()
-        marks.mapNotNull { mark ->
-            val grade = mark.asJsonObject
-            val value = grade.text("mark_value_standard").ifBlank { return@mapNotNull null }
+        item.outcomes().map { (value, grade) ->
             val info = topics[grade.text("id")] ?: topics[item.text("id")]
                 ?: topics[grade.text("lesson_id")] ?: topics[item.text("lesson_id")]
                 ?: topics.values.singleOrNull()?.takeIf { events.size() == 1 }

@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -171,22 +173,56 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     var savedMode by rememberSaveable { mutableStateOf<String?>(null) }
     var savedFocus by rememberSaveable { mutableStateOf(false) }
     var savedSearch by rememberSaveable { mutableStateOf(false) }
+    var savedEpoch by rememberSaveable { mutableStateOf<Long?>(null) }
+    var savedQuery by rememberSaveable { mutableStateOf("") }
+    var savedType by rememberSaveable { mutableStateOf("Все") }
+    var guideDate by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(hint) {
         if (hint != null) {
             if (savedMode == null) {
+                savedEpoch = epoch
+                savedQuery = query
+                savedType = type
+                query = ""
+                type = "Все"
                 savedMode = mode
                 savedFocus = monthDay
                 savedSearch = search
             }
             search = false
-            setMode(if (hint == Hint.Pencil) "Месяц" else "День")
+            setMode(when {
+                hint == Hint.Pencil -> "Месяц"
+                hint == Hint.Layout || hint == Hint.Week -> if (guideDate == null) "День" else "Неделя"
+                else -> "День"
+            })
             list.scrollToItem(0)
         } else savedMode?.let {
             setMode(it)
             monthDay = savedFocus
             search = savedSearch
+            savedEpoch?.let { original -> epoch = original }
+            query = savedQuery
+            type = savedType
+            guideDate = null
+            savedEpoch = null
             savedMode = null
         }
+    }
+    // Wait for the first real page. A late response must not take over a
+    // date the student has already picked, or run after the tips are closed.
+    LaunchedEffect(hint == Hint.Layout || hint == Hint.Week, target, loading, savedEpoch, epoch) {
+        if (hint !in listOf(Hint.Layout, Hint.Week) || guideDate != null ||
+            loading || epoch != savedEpoch || id.isBlank() || error.isNotEmpty()) return@LaunchedEffect
+        val chosen = findTeachingDay(date, entries) { period ->
+            try { store.page(target, period, false) }
+            catch (e: CancellationException) { throw e }
+            catch (_: SessionExpired) { logout(); emptyList() }
+            catch (_: Exception) { emptyList() }
+        } ?: return@LaunchedEffect
+        ensureActive()
+        guideDate = chosen.toEpochDay()
+        epoch = chosen.toEpochDay()
+        setMode("Неделя")
     }
     val tasks = plan?.tasks.orEmpty()
     val dailyTasks = remember(tasks, query) {
@@ -481,6 +517,18 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
 
 private val calendarRed @Composable get() = if (night) Color(0xFFFF999B) else Color(0xFFC52232)
 
+internal suspend fun findTeachingDay(origin: LocalDate, rows: List<ScheduleEntry>,
+                                    fetch: suspend (YearMonth) -> List<ScheduleEntry>): LocalDate? {
+    fun nearest(items: List<ScheduleEntry>) = items.mapNotNull { it.localDate() }
+        .minByOrNull { kotlin.math.abs(it.toEpochDay() - origin.toEpochDay()) }
+    nearest(rows)?.let { return it }
+    val month = YearMonth.from(origin)
+    for (delta in listOf(-1L, 1L, -2L, 2L)) {
+        nearest(fetch(month.plusMonths(delta)))?.let { return it }
+    }
+    return null
+}
+
 internal fun assessmentDates(entries: List<ScheduleEntry>): Set<LocalDate> =
     entries.asSequence().filter { isAssessment(it.type) }.mapNotNull { it.localDate() }.toSet()
 
@@ -705,25 +753,29 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
         val height = maxHeight
         val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 26.dp.toPx() }
         var hideWeek by remember(bottom, monthly, wide, hint) { mutableStateOf(false) }
-        // Follow actual list motion, including flings. Do not treat a drag
-        // on a short, non-scrolling day as a request to hide the week.
-        LaunchedEffect(list, threshold, bottom, monthly, wide, hint) {
-            if (!bottom || monthly || wide || hint != null) return@LaunchedEffect
-            var anchor = list.firstVisibleItemIndex
-            var offset = list.firstVisibleItemScrollOffset
-            snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
-                .collect { (index, pixels) ->
-                    val moved = pixels - offset
-                    when {
-                        index == 0 && pixels == 0 -> hideWeek = false
-                        index > anchor || (index == anchor && moved > threshold) -> hideWeek = true
-                        index < anchor || (index == anchor && moved < -threshold) -> hideWeek = false
-                        else -> return@collect
+        // A shrinking dock changes scroll offsets at the end of a short list.
+        // Listen only to touch deltas, never to layout-induced offset changes.
+        val follow = remember(list, threshold, bottom, monthly, wide, hint) {
+            object : NestedScrollConnection {
+                private var travel = 0f
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (bottom && !monthly && !wide && hint == null && source == NestedScrollSource.Drag) {
+                        val dy = available.y
+                        if (dy * travel < 0f) travel = 0f
+                        travel += dy
+                        if (travel > threshold) hideWeek = false
+                        if (travel < -threshold && (list.canScrollForward || list.canScrollBackward)) hideWeek = true
                     }
-                    anchor = index
-                    offset = pixels
+                    return Offset.Zero
                 }
+            }
         }
+        val atStart by remember(list) { derivedStateOf { !list.canScrollBackward } }
+        LaunchedEffect(atStart, monthly, bottom) { if (atStart) hideWeek = false }
+        // Keep the viewport and its end inset constant for the entire drag.
+        // Only the overlay moves, so the final lesson stays reachable.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        var dockHeight by remember(bottom, monthly, wide, density, maxWidth, height) { mutableStateOf(0.dp) }
         val top: @Composable ColumnScope.() -> Unit = {
             header()
             if (!bottom) controls(false)
@@ -731,7 +783,7 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
         val schedule: @Composable (Modifier) -> Unit = { modifier ->
             key(generation) {
                 LazyColumn(modifier.testTag("scheduleList"), state = list,
-                    contentPadding = PaddingValues(top = if (wide) 9.dp else 0.dp, bottom = 12.dp),
+                    contentPadding = PaddingValues(top = if (wide) 9.dp else 0.dp, bottom = 12.dp + dockHeight),
                     verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     if (!wide) item(key = "calendar") {
                         Column(Modifier.fillMaxWidth(), content = top)
@@ -755,9 +807,13 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
                 schedule(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
-                schedule(Modifier.weight(1f).fillMaxWidth())
-                if (bottom) dock()
+            Box(Modifier.fillMaxSize().nestedScroll(follow)) {
+                schedule(Modifier.fillMaxSize())
+                if (bottom) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .onSizeChanged { size ->
+                        if (!hideWeek) dockHeight = maxOf(dockHeight, with(density) { size.height.toDp() })
+                    }) { dock() }
             }
         }
         if (plan != null && hint != null) ScheduleHint(plan, hint, wide)

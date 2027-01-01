@@ -84,7 +84,7 @@ class PreviewTest {
                          tour: Boolean = false, scrollTest: Boolean = false) {
         // Keep the scroll fixture away from the month boundary so all seven
         // days are cached and the list really overflows on every test date.
-        val date = if (scrollTest) LocalDate.of(2026, 11, 17) else LocalDate.now(ZoneId.of("Europe/Moscow"))
+        val date = if (scrollTest || tour) LocalDate.of(2026, 11, 17) else LocalDate.now(ZoneId.of("Europe/Moscow"))
         val month = YearMonth.from(date)
         val group = "Лечебное дело · 301"
         val table = Timetable(LkoNetworkClient())
@@ -119,7 +119,7 @@ class PreviewTest {
                 }
             }
         }
-        grades[JournalKey(date, "фармакология")] = listOf("5")
+        grades[JournalKey(date, "фармакология")] = listOf("Н")
         grades[JournalKey(date, "общая хирургия")] = listOf("8", "4", "5", "10")
         fun seed(name: String, data: Map<*, *>) {
             val field = Timetable::class.java.getDeclaredField(name).apply { isAccessible = true }

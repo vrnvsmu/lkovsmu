@@ -53,7 +53,6 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
                 Note(status)
             }
         }
-        InfoRow("Частота экрана", ru.vrngmu.lko.displayReading(), Icons.Outlined.Info)
         LocalStudyPlan.current?.let { plan ->
             Glass(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = gaps) {

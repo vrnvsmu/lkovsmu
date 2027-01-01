@@ -96,6 +96,7 @@ fun Directory(store: Timetable, home: String, initial: Boolean, dismiss: () -> U
 }
 
 internal fun gradeTint(value: String): Color? = when (value.trim()) {
+    "Н" -> Color(0xFFFFDFE2)
     "5", "10" -> mint
     "4", "8" -> Color(0xFFBADCF2)
     "3", "6" -> honey
@@ -109,12 +110,12 @@ internal fun GradeBadge(value: String, modifier: Modifier = Modifier) {
     Text(value, modifier.background(fill ?: MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
         .widthIn(min = 34.dp).padding(horizontal = 8.dp, vertical = 6.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 16.sp, lineHeight = 21.sp,
-        fontWeight = FontWeight.SemiBold, color = if (fill == null) ink else tagInk)
+        fontWeight = FontWeight.SemiBold, color = if (value == "Н") Color(0xFFB41126) else if (fill == null) ink else tagInk)
 }
 
 @Composable
 private fun SideMarks(mark: ResultMark) {
-    val grades = mark.values.take(4)
+    val grades = if ("Н" in mark.values.drop(4) && "Н" !in mark.values.take(4)) mark.values.take(3) + "Н" else mark.values.take(4)
     if (grades.isEmpty()) return
     val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     val width = if (grades.size == 1) 44.dp else 38.dp
@@ -139,7 +140,7 @@ private fun SideMarks(mark: ResultMark) {
                 Text(grade, fontSize = font, fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge.copy(
                         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (fill == null) ink else tagInk)
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (grade == "Н") Color(0xFFB41126) else if (fill == null) ink else tagInk)
             }
         }
     }
@@ -229,7 +230,7 @@ internal fun minutesLabel(minutes: Int) = listOfNotNull(
 
 @Composable
 internal fun TimeTile(start: String, end: String) {
-    Column(Modifier.widthIn(min = 52.dp).background(tile, RoundedCornerShape(14.dp))
+    Column(Modifier.widthIn(min = 52.dp)
         .padding(vertical = 9.dp, horizontal = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(start.ifBlank { "—" }, color = ink, fontSize = 14.sp, lineHeight = 18.sp,
             fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)

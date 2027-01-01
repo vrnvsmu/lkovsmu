@@ -111,7 +111,7 @@ fun LoginScreen(
                     Text(when(uiState) {
                         UiState.Unavailable -> "Повторить"
                         is UiState.Checking -> "Проверяем подключение…"
-                        else -> if (ready?.http == true) "Войти по HTTP" else "Войти"
+                        else -> "Войти"
                     }, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 }
             }
