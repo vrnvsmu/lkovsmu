@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.*
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -774,8 +773,8 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
         LaunchedEffect(atStart, monthly, bottom) { if (atStart) hideWeek = false }
         // Keep the viewport and its end inset constant for the entire drag.
         // Only the overlay moves, so the final lesson stays reachable.
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        var dockHeight by remember(bottom, monthly, wide, density, maxWidth, height) { mutableStateOf(0.dp) }
+        val dockSpace = if (bottom && !wide) minOf(47.dp, height * .48f) else 0.dp
+        val weekSpace = if (bottom && !wide && !monthly) minOf(76.dp, height * .48f - dockSpace) else 0.dp
         val top: @Composable ColumnScope.() -> Unit = {
             header()
             if (!bottom) controls(false)
@@ -783,7 +782,7 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
         val schedule: @Composable (Modifier) -> Unit = { modifier ->
             key(generation) {
                 LazyColumn(modifier.testTag("scheduleList"), state = list,
-                    contentPadding = PaddingValues(top = if (wide) 9.dp else 0.dp, bottom = 12.dp + dockHeight),
+                    contentPadding = PaddingValues(top = if (wide) 9.dp else 0.dp, bottom = 12.dp + weekSpace),
                     verticalArrangement = Arrangement.spacedBy(11.dp)) {
                     if (!wide) item(key = "calendar") {
                         Column(Modifier.fillMaxWidth(), content = top)
@@ -808,12 +807,9 @@ private fun ScheduleLayout(list: LazyListState, generation: Any, monthly: Boolea
             }
         } else {
             Box(Modifier.fillMaxSize().nestedScroll(follow)) {
-                schedule(Modifier.fillMaxSize())
+                schedule(Modifier.fillMaxSize().padding(bottom = dockSpace))
                 if (bottom) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .onSizeChanged { size ->
-                        if (!hideWeek) dockHeight = maxOf(dockHeight, with(density) { size.height.toDp() })
-                    }) { dock() }
+                    .background(MaterialTheme.colorScheme.background)) { dock() }
             }
         }
         if (plan != null && hint != null) ScheduleHint(plan, hint, wide)

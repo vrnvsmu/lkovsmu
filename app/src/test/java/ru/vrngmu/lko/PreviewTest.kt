@@ -179,8 +179,9 @@ class PreviewTest {
                 }
             }
         } }
-        ui.onNodeWithText("Патологическая анатомия").assertIsDisplayed()
+        ui.onAllNodesWithText("Патологическая анатомия").onFirst().assertIsDisplayed()
         if (tour) {
+            ui.onNodeWithText("7д").assertIsSelected()
             capture("intro")
             ui.onNodeWithText("Внизу").performClick()
             ui.onNodeWithText("Далее").performClick()
@@ -197,7 +198,7 @@ class PreviewTest {
             val list = ui.onNodeWithTag("scheduleList")
             ui.onNodeWithText("30д").performClick()
             ui.onNodeWithTag("monthArea").assertIsDisplayed()
-            list.performTouchInput { swipeUp() }
+            list.performTouchInput { swipe(center.copy(y = height * .78f), center.copy(y = height * .10f), 250L) }
             ui.waitForIdle()
             org.junit.Assert.assertTrue(ui.onAllNodesWithTag("monthArea").fetchSemanticsNodes()
                 .none { it.boundsInRoot.height > 0 })
@@ -210,13 +211,13 @@ class PreviewTest {
                 ui.onNodeWithText("7д").performClick()
                 ui.onNodeWithTag("weekArea").assertIsDisplayed()
                 ui.onNodeWithContentDescription("Развернуть календарь").assertIsDisplayed()
-                list.performTouchInput { swipeUp() }
+                list.performTouchInput { swipe(center.copy(y = height * .78f), center.copy(y = height * .10f), 250L) }
                 ui.waitForIdle()
                 capture("scrolledWeek")
                 ui.onNodeWithContentDescription("Развернуть календарь").assertDoesNotExist()
                 ui.onNodeWithTag("weekArea").assertDoesNotExist()
                 ui.onNodeWithText("7д").assertIsDisplayed()
-                list.performTouchInput { swipeDown() }
+                list.performTouchInput { swipe(center.copy(y = height * .10f), center.copy(y = height * .78f), 250L) }
                 ui.waitForIdle()
                 ui.onNodeWithTag("weekArea").assertIsDisplayed()
             }
