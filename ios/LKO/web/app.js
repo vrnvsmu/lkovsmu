@@ -8,7 +8,7 @@ const paths={
  bell:'M4 17q2-2 2-7a6 6 0 0 1 12 0q0 5 2 7ZM10 20q2 2 4 0M12 2v2',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
  prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',up:'M6 15l6-6 6 6',
- close:'M6 6l12 12M6 18L18 6',plus:'M12 4v16M4 12h16',
+ close:'M6 6l12 12M6 18L18 6',
  edit:'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4',
  moon:'M10 3a9 9 0 1 0 11 11A8 8 0 0 1 10 3Z',
  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
@@ -20,13 +20,13 @@ const spinner='<span class="spinner"></span>'
 let timer,session=0,s,config,cache,requests,errors
 function toast(t){clearTimeout(timer);if(sheet.open){let el=sheet.querySelector('.alert')||sheet.appendChild(document.createElement('p'));el.className='alert';el.textContent=t;return}$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',3200)}
 function login(msg=''){
- s=null;session++;sheet.close();foot.innerHTML=''
+ app.className='';s=null;session++;sheet.close();foot.innerHTML=''
  app.innerHTML=`<section class="login"><div class="brand">${icon('cal')}</div><h1>ЛКО ВГМУ</h1><p>Расписание, оценки и личный кабинет<br>студента ВГМУ им. Н. Н. Бурденко</p>${btn('login','Войти через ВГМУ','primary')}${btn('demo','Посмотреть демоверсию','link')}<small>${esc(msg||'Вход на сайте lko.vrngmu.ru')}</small></section>`
 }
 function connectionFailed(){login('Вход прерван. Можно повторить попытку.')}
 async function connected(){
  const id=++session
- app.innerHTML=spinner
+ app.className='';app.innerHTML=spinner
  try{let me=profile(await request('user/profile'));if(id===session){await native('remember');if(id===session)start(me,false)}}
  catch(e){if(id===session)login(e.message)}
 }
@@ -149,12 +149,12 @@ function timetable(){
  s.types=types
  const shown=list.filter(e=>(s.mode===7||s.whole||e.day===s.day)&&(!s.filter||s.filter===e.type)&&key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
  const state=dataStatus(keys)
- return `<header>${btn('mode:'+(full?1:30),title+icon(full?'up':'down'),'title')}${full?circle('edit',s.edit?'check':'edit','Отметить дни',s.edit)+arrows():controls()}</header>
+ return `<section class="tools"><header>${btn('mode:'+(full?1:30),title+icon(full?'up':'down'),'title')}${full?circle('edit',s.edit?'check':'edit','Отметить дни',s.edit)+arrows():controls()}</header>
  ${s.edit?'<p class="alert">Выберите даты для красной отметки</p>':''}
  ${calendar(dates,list,full)}
  <div class="row bar">${segment([[1,'1д'],[7,'7д'],[30,'30д']],s.mode,'mode')}${themes()}${full?controls():arrows()}</div>
  ${search}<div class="row spread">${full?btn('whole','Весь месяц','link'):''}${s.target.id!==s.me.group?btn('target',esc(s.target.title),'link'):''}${btn('today','Сегодня','link')}</div>
- ${state}<section class="lessons">${shown.map((e,i)=>{
+ ${state}</section><section class="lessons"><h2 class="wideTitle">${s.whole?"Занятия за месяц":s.mode===7?"Занятия за неделю":capital(dateText(s.day,{weekday:"long",day:"numeric",month:"long"}))}</h2>${shown.map((e,i)=>{
  const prev=shown[i-1],newDay=prev?.day!==e.day
  const gap=newDay?0:minutes(e.start)-minutes(prev.end)
  return (newDay&&s.mode!==1?'<h3>'+capital(dateText(e.day,{weekday:'long',day:'numeric',month:'short'}))+'</h3>':gap>0&&config.breaks&&!s.filter&&!s.q?'<div class="gap">Перерыв · '+duration(gap)+'</div>':'')+card(e)
@@ -194,15 +194,16 @@ const setting=(a,t,enabled)=>btn(a,esc(t)+`<i class="toggle ${enabled?'yes':''}"
 function cabinet(){
  const me=s.me
  return head('Мой профиль')+`<div class="panel"><strong>${esc(me.name)}</strong><p>${esc(me.faculty)}</p>${esc([me.group,me.course?me.course+' курс':'',s.test?'Демоверсия':''].filter(Boolean).join(' · '))}</div>
- <h3>Личный кабинет</h3><section class="panel">${[['user/profile','Профиль ВГМУ'],['student/orders','Приказы'],['services/my/requests','Заявки и услуги'],['dashboard','Новости и уведомления']].map(([path,label])=>btn('site:'+path,label+icon('next'),'setting')).join('')}</section>
- <h3>Расписание</h3><section class="panel">${setting('breaks','Показывать перерывы',config.breaks)}${btn('target','Группа или преподаватель'+icon('next'),'setting')}</section>
- ${btn('logout',s.test?'Выйти из демоверсии':'Выйти из аккаунта','primary')}<p>ЛКО ВГМУ · iOS 2.7.7</p>`
+ <section class="services"><h3>Личный кабинет</h3><section class="panel">${[['user/profile','Профиль ВГМУ'],['student/orders','Приказы'],['services/my/requests','Заявки и услуги'],['dashboard','Новости и уведомления']].map(([path,label])=>btn('site:'+path,label+icon('next'),'setting')).join('')}</section>
+ </section><section class="preferences"><h3>Расписание</h3><section class="panel">${setting('breaks','Показывать перерывы',config.breaks)}${btn('target','Группа или преподаватель'+icon('next'),'setting')}</section>
+ ${btn('logout',s.test?'Выйти из демоверсии':'Выйти из аккаунта','primary')}<p>ЛКО ВГМУ · iOS 2.7.8</p></section>`
 }
 function render(){
  if(!s)return
  s.entries=[]
+ app.className=['schedule','grades','profile'][s.tab]
  app.innerHTML=[timetable,grades,cabinet][s.tab]()
- foot.innerHTML=`<nav>${['Расписание','Успеваемость','Профиль'].map((t,i)=>btn('tab:'+i,icon(['cal','star','user'][i])+(s.tab===i?'<b>'+t+'</b>':''),s.tab===i?'active':'',t)).join('')}</nav>${circle('add','plus','Добавить событие',true)}`
+ foot.innerHTML=`<nav>${['Расписание','Успеваемость','Профиль'].map((t,i)=>btn('tab:'+i,icon(['cal','star','user'][i])+('<b>'+t+'</b>'),s.tab===i?'active':'',t)).join('')}</nav>`
 }
 function modal(title,body){
  sheet.innerHTML=`<header><h2>${esc(title)}</h2>${circle('close','close','Закрыть')}</header>${body}`
@@ -281,12 +282,6 @@ async function act(a,v){
   const data={title:t.title,location:[t.room,t.address].filter(Boolean).join(', '),start:stamp(t.start),end:stamp(t.end),note:$('#note').value}
   sheet.close();return native('calendar',data)
  }
- case 'add':return modal('Новое событие',`<input id="name" placeholder="Название" maxlength="160"><label>Дата<input type="date" id="day" value="${s.day}"></label><div class="row"><label>Начало<input type="time" id="from" value="10:00"></label><label>Конец<input type="time" id="to" value="11:00"></label></div><textarea id="note" placeholder="Заметка"></textarea>${btn('create','Сохранить','primary')}`)
- case 'create':{
-  const t={personal:true,title:$('#name').value.trim(),day:$('#day').value,start:$('#from').value,end:$('#to').value,note:$('#note').value,type:'Личное'}
-  if(!t.title||!t.day||!t.start||t.end<=t.start)return toast('Проверьте название, дату и время')
-  config.tasks.push(t);save();s.tab=0;s.mode=1;s.q=s.filter='';go(t.day);sheet.close();break
- }
  case 'remove':config.tasks=config.tasks.filter(t=>t!==s.detail);save();sheet.close();break
  case 'logout':{
   const test=s.test
@@ -294,6 +289,7 @@ async function act(a,v){
  }
  }
  render()
+ if(['day','mode','move','whole','today','term','book','pick','own'].includes(a)&&matchMedia('(min-width:740px)').matches)scrollTo(0,0)
  if(anim){app.classList.remove('page','wave');void app.offsetHeight;const el=['page','wave'].includes(anim)?app:$('.calendar');if(el)el.classList.add(anim)}
 }
 document.addEventListener('change',e=>{

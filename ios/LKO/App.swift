@@ -120,8 +120,13 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     const tap = a => document.querySelector('[data-a="' + a + '"]').click()
                     const verify = ok => { if (!ok) throw Error('UI check failed') }
                     verify(document.querySelectorAll('.card').length===3)
-                    await testWidth(375)
-                    await testWidth(430)
+                    verify(!document.querySelector('[data-a="add"]'))
+                    if (innerWidth<740) {
+                        await testWidth(375)
+                        await testWidth(430)
+                    } else {
+                        verify(document.querySelector('.tools').getBoundingClientRect().right <= document.querySelector('.lessons').getBoundingClientRect().left)
+                    }
                     tap('lesson:2')
                     verify(document.querySelectorAll('dialog .grade').length===4)
                     tap('close')
@@ -144,6 +149,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('theme:light')
                     tap('tab:0')
                     tap('mode:1')
+                    if(innerWidth>=740)tap('mode:30')
                     tap('today')
                     verify(document.body.scrollWidth <= window.innerWidth)
                     return true

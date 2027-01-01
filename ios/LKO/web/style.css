@@ -71,3 +71,37 @@ dialog[open]{animation:fade .26s}dialog::backdrop{background:#0b0e1770}dialog in
 
 .wave{animation:wave .42s ease-out}@keyframes wave{from{clip-path:ellipse(130% 0 at 30% 0)}to{clip-path:ellipse(140% 130% at 50% 0)}}
 @media(min-height:820px) and (max-height:900px){main{padding-top:calc(10px + env(safe-area-inset-top))}header{margin-bottom:14px}.calendar{margin-bottom:11px}.spread{margin:3px 0 7px}.gap{height:26px}.card{height:136px}}
+footer{justify-content:center}
+nav button:not(.active) b,.wideTitle{display:none}
+.login{max-width:420px;margin:auto}
+dialog{max-width:560px}
+@media(min-width:600px){
+ nav{width:min(600px,96%);padding:5px}
+ nav button,nav .active{flex:1;padding:0 12px;gap:9px}
+ nav button:not(.active) b{display:block;animation:none}
+ dialog{margin:auto;border-radius:28px;padding:26px}
+ .title{font-size:29px}h2{font-size:26px}
+ main{max-width:1220px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 24px calc(115px + env(safe-area-inset-bottom))}
+}
+@media(min-width:740px){
+ .schedule,.profile{display:grid;grid-template-columns:minmax(350px,42fr) minmax(0,58fr);gap:22px;align-items:start}
+ .tools{position:sticky;top:calc(24px + env(safe-area-inset-top));max-height:calc(100dvh - 135px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;scrollbar-width:none;padding-bottom:8px}
+ .wideTitle{display:flex;align-items:center;min-height:44px;margin-bottom:20px;font-size:23px}
+ .card{height:150px;padding:13px;gap:12px}.card+.card{margin-top:14px}
+ .calendar{margin-bottom:20px}.grid{row-gap:11px}.full{padding:18px 8px}
+ .date span{height:43px;width:43px}
+ .profile>header,.profile>.panel{grid-column:1}.profile>.panel{margin:0}.profile>header{margin-bottom:0}
+ .preferences{grid-column:1;grid-row:3}.services{grid-column:2;grid-row:1/4}
+ .services h3{margin-top:10px;font-size:22px}.services .setting{min-height:64px}
+ .grades{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+ .grades>*{grid-column:1/-1}.grades>.panel{grid-column:auto;min-width:0;margin:0}
+ .grades>header{margin:0}.grades>.filters,.grades>.seg{max-width:680px;width:100%;margin:auto}
+ .grades .chips{margin:0}.result{flex-wrap:wrap}
+}
+@media(min-width:950px){
+ .schedule,.profile{gap:36px}.info strong{font-size:18px;line-height:21px}.info>small{font-size:15px;line-height:18px}
+ .meta{margin:8px 0}.meta small,.meta .badge{font-size:14px;line-height:16px}
+ .card{height:170px;padding:16px;gap:18px}.grade{min-width:42px}
+ .date span{width:48px;height:48px;font-size:18px}.grid{row-gap:15px}
+ .time{font-size:16px;width:65px}.time small{font-size:15px}.wideTitle{font-size:26px}
+}
