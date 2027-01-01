@@ -20,8 +20,14 @@ private final class LoginTransport: NSObject, URLSessionTaskDelegate {
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
-        // Never replay credentials on a redirect. Verify the session via /user/profile.
-        completionHandler(nil)
+        // Follow only reads within the portal. Never replay a credential POST.
+        guard task.originalRequest?.httpMethod == "GET", request.httpMethod == "GET",
+              let url = request.url, url.scheme == "http", url.host == "lko.vrngmu.ru",
+              url.user == nil, url.password == nil, (url.port ?? 80) == 80 else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
     }
 }
 
@@ -113,6 +119,27 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         if view === local {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--preview") {
+                Task {
+                    let field = try? await formToken("<form><input value='test' name='_token'><input name=password></form>")
+                    let meta = try? await formToken("<meta content='backup' name='csrf-token'>")
+                    let empty = try? await formToken("<html></html>")
+                    guard field == "test", meta == "backup", empty == "" else {
+                        print("Login parser failed")
+                        return
+                    }
+                    runPreview()
+                }
+                return
+            }
+            #endif
+            UserDefaults.standard.removeObject(forKey: "restore")
+            return
+        }
+        finishPortal(view)
+    }
+
+    #if DEBUG
+    private func runPreview() {
                 local.callAsyncJavaScript("""
                     const form = document.querySelector("#signin")
                     if (!form || !form.querySelector("input[type=password]") || form.checkValidity()) throw Error("Login UI")
@@ -187,12 +214,10 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                         self.local.evaluateJavaScript("document.body.innerText='Preview failed'")
                     }
                 }
-                return
-            }
-            #endif
-            UserDefaults.standard.removeObject(forKey: "restore")
-            return
-        }
+    }
+    #endif
+
+    private func finishPortal(_ view: WKWebView) {
         guard view === portal, signingIn, allowed(view.url) else { return }
         view.evaluateJavaScript("!!document.querySelector('input[type=password]') || location.pathname === '/login'") { [weak self] value, error in
             guard let self = self, self.signingIn else { return }
@@ -223,6 +248,18 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         } else { closeSite() }
     }
 
+    private func formToken(_ html: String) async throws -> String {
+        let value = try await local.callAsyncJavaScript("""
+            const doc = new DOMParser().parseFromString(source, 'text/html')
+            const form = doc.querySelector('input[name=password]')?.form
+            const candidates = [form?.querySelector('input[name="_token"]')?.value,
+                ...Array.from(doc.querySelectorAll('input[name="_token"]'), el => el.value),
+                doc.querySelector('meta[name="csrf-token"]')?.content]
+            return candidates.find(v => v?.trim())?.trim() || ''
+            """, arguments: ["source":html], in: nil, in: .defaultClient)
+        return value as? String ?? ""
+    }
+
     private func authenticate(_ login: String, _ password: String) async -> String {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
@@ -232,20 +269,28 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         defer { client.invalidateAndCancel() }
         let url = URL(string: origin + "/login")!
         do {
-            let (page, response) = try await client.data(from: url)
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  let html = String(data: page, encoding: .utf8),
-                  let token = try await local.callAsyncJavaScript("""
-                    const doc = new DOMParser().parseFromString(html, 'text/html')
-                    return doc.querySelector('input[name="_token"]')?.value ||
-                           doc.querySelector('meta[name="csrf-token"]')?.content || ''
-                    """, arguments: ["html":html], in: nil, in: .defaultClient) as? String,
-                  !token.isEmpty else { return "Сервер ВГМУ не вернул форму входа." }
+            var get = URLRequest(url: url)
+            get.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+            let (page, response) = try await client.data(for: get)
+            guard let http = response as? HTTPURLResponse, let finalURL = http.url,
+                  allowed(finalURL) else { return "Вход: неожиданный адрес ответа." }
+            guard (200...299).contains(http.statusCode) else {
+                return "Загрузка формы: HTTP \(http.statusCode). Пароль не отправлялся."
+            }
+            guard !page.isEmpty else { return "Вход: сервер вернул пустую страницу." }
+            let html = String(decoding: page, as: UTF8.self)
+            let token: String
+            do { token = try await formToken(html) }
+            catch { return "Не удалось прочитать страницу входа (WebKit \((error as NSError).code))." }
+            guard !token.isEmpty else {
+                let kind = html.lowercased().contains("password") ? "Нет поля _token" : "Нет формы входа"
+                return "\(kind) · HTTP \(http.statusCode) · \(page.count) байт. Пароль не отправлялся."
+            }
             var post = URLRequest(url: url)
             post.httpMethod = "POST"
             post.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             post.setValue(origin, forHTTPHeaderField: "Origin")
-            post.setValue(url.absoluteString, forHTTPHeaderField: "Referer")
+            post.setValue(finalURL.absoluteString, forHTTPHeaderField: "Referer")
             let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
             let fields = [("_token",token), ("login",login), ("password",password)]
             post.httpBody = Data(fields.map { $0.0 + "=" + ($0.1.addingPercentEncoding(withAllowedCharacters: safe) ?? "") }.joined(separator: "&").utf8)
@@ -253,10 +298,11 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
             let status = (result as? HTTPURLResponse)?.statusCode ?? 0
             if status == 419 { return "Сеанс истёк. Повторите вход." }
             if status == 429 { return "Слишком много попыток. Попробуйте позже." }
-            guard [200,302,303].contains(status) else { return "Ошибка входа ВГМУ (\(status))." }
+            guard [200,301,302,303].contains(status) else { return "Ошибка входа ВГМУ (\(status))." }
             let profile = URL(string: origin + "/user/profile")!
             let (_, check) = try await client.data(from: profile)
-            guard (check as? HTTPURLResponse)?.statusCode == 200 else {
+            guard let profileResponse = check as? HTTPURLResponse, profileResponse.statusCode == 200,
+                  profileResponse.url?.path != "/login" else {
                 return "Вход не подтверждён. Проверьте логин и пароль."
             }
             let store = portal.configuration.websiteDataStore.httpCookieStore
