@@ -1,4 +1,4 @@
-# ЛКО ВГМУ · iOS и iPadOS 2.8.10 (11)
+# ЛКО ВГМУ · iOS и iPadOS 2.8.11 (12)
 
 В «Успеваемости» сразу доступны «По предметам» и «За неделю». В свёрнутой карточке видны шесть последних отметок, начиная с самой свежей. Порядок оценок за одну пару сохраняется. Зачётка открывается кнопкой под профилем в «Личном кабинете». Стрелка возвращает в кабинет.
 
@@ -9,7 +9,7 @@
 
 [Карта кода для агента](../docs/IOS.md) · [Сборка 2.8.3 (4) и проверки](https://github.com/vrnvsmu/lkovsmu/actions/runs/53286186590) · [Код 2.8.3](https://github.com/vrnvsmu/lkovsmu/tree/53a07bea29e863521eff75100ac85762add4ebf1/ios)
 
-Тестовая версия 2.8.10 для iOS и iPadOS. Требуется iPhone или iPad с iOS 17 или новее. Это неофициальный клиент. Сборка не размещена в App Store или TestFlight.
+Тестовая версия 2.8.11 для iOS и iPadOS. Требуется iPhone или iPad с iOS 17 или новее. Это неофициальный клиент. Сборка не размещена в App Store или TestFlight.
 Красные даты остаются на устройстве. Вход в ту же учётную запись на другом устройстве их не переносит.
 
 
@@ -89,7 +89,7 @@ UIKit загружает локальный интерфейс из LKO/web. URL
 <a id="apple-build"></a>
 ## Сборка для разработчика
 
-Проект [LKO.xcodeproj](LKO.xcodeproj/project.pbxproj) содержит одну цель приложения `LKO`. Проект задаёт `MARKETING_VERSION = 2.8.10` и `CURRENT_PROJECT_VERSION = 11` для Debug и Release, `SWIFT_VERSION = 5.0`, `IPHONEOS_DEPLOYMENT_TARGET = 17.0`, `TARGETED_DEVICE_FAMILY = 1,2`. Исходный Bundle Identifier — `ru.vrngmu.lko.student`. Ориентации, фоновый режим и исключение ATS находятся в [Info.plist](LKO/Info.plist).
+Проект [LKO.xcodeproj](LKO.xcodeproj/project.pbxproj) содержит одну цель приложения `LKO`. Проект задаёт `MARKETING_VERSION = 2.8.11` и `CURRENT_PROJECT_VERSION = 12` для Debug и Release, `SWIFT_VERSION = 5.0`, `IPHONEOS_DEPLOYMENT_TARGET = 17.0`, `TARGETED_DEVICE_FAMILY = 1,2`. Исходный Bundle Identifier — `ru.vrngmu.lko.student`. Ориентации, фоновый режим и исключение ATS находятся в [Info.plist](LKO/Info.plist).
 
 ### Debug в симуляторе
 
@@ -130,9 +130,9 @@ for asset in index.html app.js portal.js style.css
 do
   test -s "$stage/Payload/LKO.app/web/$asset"
 done
-ditto -c -k --keepParent "$stage/Payload" LKO-iOS-2.8.10-unsigned.ipa
-unzip -t LKO-iOS-2.8.10-unsigned.ipa
-shasum -a 256 LKO-iOS-2.8.10-unsigned.ipa
+ditto -c -k --keepParent "$stage/Payload" LKO-iOS-2.8.11-unsigned.ipa
+unzip -t LKO-iOS-2.8.11-unsigned.ipa
+shasum -a 256 LKO-iOS-2.8.11-unsigned.ipa
 ```
 
 [iphone.yml](../.github/workflows/iphone.yml) запускается при push в `ios/lko`, если изменились `ios/**` или сам workflow. Сборка на `macos-15` сначала загружает `LKO-iPhone` с неподписанным IPA. Затем отдельно собирает Debug для симулятора, запускает по одному iPad и iPhone и ждёт маркер результата до 60 итераций по секунде на устройство. Снимки сохраняются в `iPhone-preview`. Наличие архива с IPA само по себе не подтверждает успех второго этапа.
@@ -213,3 +213,5 @@ shasum -a 256 LKO-iOS-2.8.10-unsigned.ipa
 | Фото есть на сайте, но нет в приложении | Привязка записи группы к ссылке, источник, перенаправление, MIME-тип, размер, отложенная загрузка и подключение элемента к DOM |
 
 Для задач поддержки достаточно SHA, модели, версии ОС, ширины окна, типа сети, этапа и кода ошибки. Исключайте из отчётов логины, пароли, cookies, содержимое Keychain, полные страницы ЛКО и реальные архивы HAR.
+
+В журнале по предметам переключатель режима закреплён под строкой состояния. Год и семестр выбираются в нижней панели. Активный пункт отмечен галочкой.

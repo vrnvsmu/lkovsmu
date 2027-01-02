@@ -307,7 +307,17 @@ function timetable(){
 }
 
 const yearLabel=y=>y+'/'+String(y+1).slice(-2)
-const select=(id,options,value)=>`<select aria-label="${id==='year'?'Год':'Семестр'}" id="${id}">${options.map(([v,t])=>`<option value="${v}" ${value===v?'selected':''}>${t}</option>`).join('')}</select>`
+function gradePeriods(){
+ const years=range(Math.min(10,s.me.course||6)).map(i=>academic()-i)
+ const firstTerm=Math.max(1,2*(years.length-1-years.indexOf(s.year))+1)
+ return {years,year:years.map(y=>[y,yearLabel(y)]),half:[[0,'Семестр'],[1,firstTerm+' семестр'],[2,(firstTerm+1)+' семестр']]}
+}
+function choosePeriod(key){
+ const options=gradePeriods()[key]
+ modal(key==='year'?'Учебный год':'Семестр','<div class="periodOptions">'+options.map(([id,label])=>
+  btn(key+':'+id,(id===s[key]&&!s.all?icon('check'):'')+esc(key==='half'&&!id?'Оба семестра':label),id===s[key]&&!s.all?'on':'')
+ ).join('')+'</div>')
+}
 const head=t=>`<header><h2>${t}</h2>${themes()}${circle('notices','bell','Уведомления')}</header>`
 function weeklyGrades(){
  const anchor=s.weekDate||today(),start=monday(anchor),days=range(7).map(i=>shift(start,i))
@@ -370,7 +380,7 @@ function recentMarks(rows){
  return marks
 }
 function grades(){
- const years=range(Math.min(10,s.me.course||6)).map(i=>academic()-i)
+ const {years,half}=gradePeriods()
  let top=head('Успеваемость')
  if(s.book){
   top=`<header>${circle('book:0','prev','Назад в личный кабинет')}<h2>Зачётка</h2>${themes()}${circle('notices','bell','Уведомления')}</header>`
@@ -383,7 +393,6 @@ function grades(){
  }
  top+=segment([[0,'По предметам'],[1,'За неделю']],Number(!!s.weekly),'journalView')
  if(s.weekly)return top+weeklyGrades()
- const firstTerm=Math.max(1,2*(years.length-1-years.indexOf(s.year))+1)
  const months=(s.all?years:[s.year]).flatMap(y=>range(12).reverse().filter(i=>!s.half||s.half===(i<5?1:2)).map(i=>addMonth(y+'-09',i))).filter(m=>m<=month(today()))
  s.wanted=new Set(months.map(m=>'j'+m))
  const rows=months.flatMap(marksFor).flatMap(row=>{
@@ -402,7 +411,7 @@ function grades(){
   group.rows.push(r);group.rating??=r.rating
  }
  const state=dataStatus(months.map(m=>'j'+m))
- return top+`<div class="filters">${select('year',s.all?[[0,'Год'],...years.map(y=>[y,yearLabel(y)])]:years.map(y=>[y,yearLabel(y)]),s.all?0:s.year)}${select('half',[[0,'Семестр'],[1,firstTerm+' семестр'],[2,(firstTerm+1)+' семестр']],s.half)}${btn('years','Все годы',s.all?'on':'')}</div>
+ return top+`<div class="filters">${btn('period:year',s.all?'Год':yearLabel(s.year),s.all?'':'on')}${btn('period:half',half[s.half][1],s.half?'on':'')}${btn('years','Все годы',s.all?'on':'')}</div>
  <div class="row summary"><b>Оценки <span class="count">${rows.reduce((n,r)=>n+r.marks.filter(m=>m.value!=='Н').length,0)}</span></b>${'<button data-a="rating" class="ratingToggle" aria-pressed="'+!!config.rating+'"><span>'+icon('check')+'</span>Рейтинг</button>'}${circle('gradeSearch','search','Поиск по предметам',s.gradeSearch)}${circle('refresh','refresh','Обновить')}</div>${s.gradeSearch?searchBox('subjects','Поиск по предметам'):''}${state}
  ${Array.from(map.values()).map((g,i)=>{
   const marks=recentMarks(g.rows)
@@ -989,10 +998,15 @@ async function act(a,v,scrub=false){
  case 'weekCell':return weekDetail(e)
  case 'retryWeekCell':return weekDetail(s.weekSource)
  case 'weekStats':s.weekStats=!s.weekStats;break
- case 'journalView':s.weekly=!!n;anim='page';break
+ case 'journalView':scrollTo(0,0);s.weekly=!!n;anim='page';break
  case 'weekStep':s.weekFocus=null;s.weekDate=n?shift(s.weekDate||today(),7*n):today();break
  case 'book':s.book=!!n;anim='page';break
  case 'term':s.term=n;anim='page';break
+ case 'period':return choosePeriod(v)
+ case 'year':case 'half':
+  sheet.close()
+  if(a==='year')s.half=0
+  s[a]=n;s.all=false;scrollTo(0,0);break
  case 'years':s.all=!s.all;s.half=0;break
  case 'gradeSearch':s.gradeSearch=!s.gradeSearch;s.subjects='';break
  case 'rating':case 'breaks':config[a]=!config[a];save();break
@@ -1042,7 +1056,6 @@ async function act(a,v,scrub=false){
 document.addEventListener('change',e=>{
  const k=e.target.id
  if(k==='weekPick'&&e.target.value){s.weekFocus=null;s.weekDate=e.target.value;render();return}
- if(k==='year'||k==='half'){if(k==='year')s.half=0;s[k]=+e.target.value||0;s.all=false;render()}
 })
 document.addEventListener('input',e=>{
  if(e.target.matches('.inlineSearch input')){s[e.target.id]=e.target.value;filterList(e.target);return}
