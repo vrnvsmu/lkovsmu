@@ -1,50 +1,50 @@
 {
   "schema_version": 1,
-  "as_of": "2027-01-01",
+  "as_of": "2027-01-02",
   "repository": "vrnvsmu/lkovsmu",
   "android": {
     "branch": "verify/unik-android",
-    "source_commit": "1d2a46dbfc2f4d18b935fb635f2f689542808c42",
-    "version_name": "2.8.5",
-    "version_code": 27,
+    "source_commit": "4705d4cf3a3d69b2b645847c3b83cd928b6d02a1",
+    "version_name": "2.8.6",
+    "version_code": 28,
     "min_sdk": 26,
     "compile_sdk": 34,
     "target_sdk": 34,
     "build_type": "performance",
-    "application_id": "ru.vrngmu.lko.fast285",
-    "debug_application_id": "ru.vrngmu.lko.guide285",
+    "application_id": "ru.vrngmu.lko.fast286",
+    "debug_application_id": "ru.vrngmu.lko.guide286",
     "signing": "debug",
     "minify_enabled": true,
     "file": {
-      "name": "LKO-2.8.5-performance.apk",
-      "bytes": 2195950,
-      "sha256": "1135780c8a6b2a71e97531591eea73144cc3701afcaad47d2c475360ef6250e3"
+      "name": "LKO-2.8.6-performance.apk",
+      "bytes": 2206326,
+      "sha256": "db03e07f07769ae18cb89b12d536ca28cf432a944325f9d6bdf0009614136eb8"
     },
     "package_ci": {
       "workflow": "Android optimized APK",
-      "run_id": 53193269646,
-      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53193269646",
+      "run_id": 53285846234,
+      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53285846234",
       "conclusion": "success",
       "artifacts": [
         {
-          "name": "LKO-2.8.5-performance",
-          "id": 18423980338
+          "name": "LKO-2.8.6-performance",
+          "id": 18461470871
         }
       ]
     },
     "test_ci": {
       "workflow": "Android UI check",
-      "run_id": 53193269542,
-      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53193269542",
+      "run_id": 53285846099,
+      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53285846099",
       "conclusion": "success",
       "artifacts": [
         {
-          "name": "UI-preview",
-          "id": 18423221491
+          "name": "LKO-mint-debug",
+          "id": 18460881860
         },
         {
-          "name": "LKO-mint-debug",
-          "id": 18422393148
+          "name": "UI-preview",
+          "id": 18459734488
         }
       ]
     },
@@ -57,36 +57,36 @@
       "NavigationTest": 32,
       "PortalTest": 11,
       "ContinuityTest": 10,
-      "TimetableTest": 18
+      "TimetableTest": 20
     }
   },
   "ios": {
     "branch": "ios/lko",
-    "source_commit": "9166154125c5710af053ca122617554dcfad1139",
-    "marketing_version": "2.8.4",
-    "current_project_version": 5,
+    "source_commit": "53a07bea29e863521eff75100ac85762add4ebf1",
+    "marketing_version": "2.8.5",
+    "current_project_version": 6,
     "deployment_target": "17.0",
     "bundle_id_before_signing": "ru.vrngmu.lko.student",
     "configuration": "Release",
     "signed": false,
     "file": {
-      "name": "LKO-iOS-2.8.4-unsigned.ipa",
-      "bytes": 506982,
-      "sha256": "27cd41c944df0129aa12872492640e487cf9e2732c9408a875b99c22cbfff943"
+      "name": "LKO-iOS-2.8.5-unsigned.ipa",
+      "bytes": 508614,
+      "sha256": "38ea930fec40bcd8e6b418b05ca90c690adff46bcbabdd6f887d025026b66a78"
     },
     "ci": {
       "workflow": "iPhone",
-      "run_id": 53194050049,
-      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53194050049",
+      "run_id": 53286186590,
+      "run_url": "https://github.com/vrnvsmu/lkovsmu/actions/runs/53286186590",
       "conclusion": "success",
       "artifacts": [
         {
           "name": "iPhone-preview",
-          "id": 18423915608
+          "id": 18462360423
         },
         {
           "name": "LKO-iPhone",
-          "id": 18423134035
+          "id": 18461756791
         }
       ]
     },
@@ -96,9 +96,9 @@
     ]
   },
   "delivered_zip": {
-    "name": "LKO-Android-2.8.5-iOS-2.8.4.zip",
-    "bytes": 2380432,
-    "sha256": "be5741aa854ed477a4ac84995a1866bdbc5c5d954ca55e6698463c7198e8d39d"
+    "name": "LKO-Android-2.8.6-iOS-2.8.5.zip",
+    "bytes": 2389557,
+    "sha256": "4de5b0429a098888765e6fa53d916b70dda49a51d78f30922d0dc51bc5a9fbd7"
   },
   "physical_device_performance_verified": false
 }
