@@ -225,7 +225,7 @@ class NavigationTest {
         tab("Личный кабинет").performTouchInput { click() }
         ui.onNodeWithText("Зачётка").performClick()
         ui.onNodeWithText("Итоги семестров").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Назад").performClick()
+        ui.onNodeWithContentDescription("В кабинет").performClick()
         ui.onNodeWithText("Услуги").assertIsDisplayed().performClick()
         ui.onNodeWithText("Заявления").assertIsDisplayed()
         tab("Личный кабинет").performTouchInput { click() }
