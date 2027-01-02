@@ -12,6 +12,34 @@ import ru.vrngmu.lko.data.api.*
 import ru.vrngmu.lko.data.parser.*
 
 class TimetableTest {
+    @Test fun latinAbsenceInScheduleHistoryAndWeek() {
+        val raw = """{"lessons":{"x":{"title":"Анатомия","items":{
+          "2026-02-02":[{"absent":"H","marks":[{"mark_value_standard":4}]}],
+          "2026-02-03":[{"absent":"H","marks":[]}],
+          "2026-02-04":[{"absent":"H","marks":[{"mark_value_standard":"H"}]}],
+          "2026-02-05":[{"absent":"","marks":[]}],
+          "2026-02-09":[{"absent":"H"}]}},"y":{"title":"Физика","items":[]}}}"""
+        val sources = mutableMapOf<JournalKey,com.google.gson.JsonObject>()
+        val rows = journalRows(raw, sources)
+        val entry = LkoParser.parseScheduleEvents(JsonParser.parseString("[$event]")).single()
+        val mixed = listOf("Н", "4")
+        assertEquals(mixed, matchMarks(listOf(entry), rows)[entry]?.values)
+        val days = journalDays(month, rows, sources)
+        assertEquals(listOf(mixed, listOf("Н"), listOf("Н"), listOf("Н")), days.map { it.values })
+        val week = parseWeek(raw, month.atDay(2))
+        assertEquals(2, week.size)
+        assertEquals(mixed, week.first().cells[month.atDay(2)]?.values)
+        assertEquals(4, week.first().cells.size)
+        assertTrue(week.last().cells.isEmpty())
+    }
+
+    @Test fun weeklyGridCoversBothYears() {
+        val monday = java.time.LocalDate.of(2026,12,28)
+        val raw = """{"lessons":{"x":{"title":"А","items":{"2026-12-28":[{"absent":"H"}],
+          "2027-01-03":[{"marks":[{"mark_value_standard":5}]}]}}}}"""
+        assertEquals(setOf(monday, monday.plusDays(6)), parseWeek(raw, monday).single().cells.keys)
+    }
+
     @Test fun attendanceIsSeparateFromGradesAndKeptInDetails() {
         val raw = """{"lessons":{"x":{"title":"Анатомия","items":{
           "2026-02-02":[{"id":"a","absent":"Н","marks":[]},{"id":"b","absent":false,"marks":[{"mark_value_standard":"4"}]}],

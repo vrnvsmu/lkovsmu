@@ -149,6 +149,14 @@ class PreviewTest {
                     }
                 }, { day, i ->
                     GradeLesson(ScoreDetail(day.values[i], "Воспаление", "08:30"), sample)
+                }, loadWeek = { monday ->
+                    listOf("Патологическая анатомия", "Фармакология", "Общая хирургия",
+                        "Патологическая физиология", "Лучевая диагностика", "Биохимия").mapIndexed { i, name ->
+                        val d = monday.plusDays(i.toLong())
+                        val marks = listOf(listOf("Н","4"), listOf("5"), listOf("8","10"), listOf("Н"),
+                            listOf("3"), emptyList())[i]
+                        WeekSubject(name, mapOf(d to JournalDay(JournalKey(d, name.lowercase()), name, marks)))
+                    }
                 }) {
                     fun grade(subject: String, value: String) = ru.vrngmu.lko.data.model.Grade(
                         disciplineName = subject, gradeValue = value, type = "Экзамен", date = "22.06.2026",
@@ -283,6 +291,14 @@ class PreviewTest {
             ui.onAllNodesWithText("Успеваемость").onFirst().performClick()
             ui.onNodeWithText("Журнал").assertIsDisplayed()
             capture(tablet+"Journal")
+            ui.onNodeWithText("За неделю").performClick()
+            ui.mainClock.advanceTimeBy(800)
+            ui.onNodeWithText("Дисциплина").assertIsDisplayed()
+            ui.onAllNodesWithText("Н").onFirst().assertIsDisplayed()
+            capture(tablet+"Week")
+            ui.onNodeWithContentDescription("Предыдущая неделя").performClick()
+            ui.onNodeWithText("Сегодня").performClick()
+            ui.onNodeWithText("По предметам").performClick()
             return
         }
         capture("day")

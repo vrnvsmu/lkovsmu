@@ -1,6 +1,6 @@
 # Android · карта изменений
 
-Ветка `verify/unik-android`. Текущая версия 2.8.5 (27), `.fast285` и `.guide285`. [Предыдущий код 2.8.4, versionCode 26](https://github.com/vrnvsmu/lkovsmu/tree/b79c1e5b524a6a32ed9838445e1714d9c3407343). [Общие требования и различия платформ](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md). Ссылки ниже ведут в эту ветку. Пакет исходников `app/src/main/java/ru/vrngmu/lko/`. Тесты [здесь](../app/src/test/java/ru/vrngmu/lko).
+Ветка `verify/unik-android`. Текущая версия 2.8.6 (28), `.fast286` и `.guide286`. [Предыдущий код 2.8.5, versionCode 27](https://github.com/vrnvsmu/lkovsmu/tree/1d2a46dbfc2f4d18b935fb635f2f689542808c42). [Общие требования и различия платформ](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md). Ссылки ниже ведут в эту ветку. Пакет исходников `app/src/main/java/ru/vrngmu/lko/`. Тесты [здесь](../app/src/test/java/ru/vrngmu/lko).
 
 ## Куда идти по симптому
 
@@ -14,6 +14,7 @@
 | Тема пропала при переносе панели | Шапка `ScheduleScreen`, `ThemeMenu`. Карандаш или галочка в строке режимов месяца. Проверьте два положения и длинное название месяца | `PreviewTest` сравнивает координаты светлой темы и поиска, `themeMenuChangesPaletteAndRestoresSystemMode` проверяет системный режим |
 | Карточки скачут, несколько оценок не помещаются | `ScheduleDays.kt`, `Lesson.kt`, `DayLessons` и `ScheduleLayout`. Проверьте границы недель, счётчик, время и присутствие оценок | `cardsKeepHeightAcrossDatesAndWhileLive`, `fourMarksAreStackedToTheRightWithoutChangingCardHeight` |
 | Пустое расписание или чужие оценки | `MainViewModel`, `Timetable.kt`, `Diary.kt`. Проверьте источник, месяц и ключ группы либо преподавателя, затем совпадение дат и предмета | `TimetableTest`, `ScheduleDaysTest`. На чужих расписаниях не выводить личные отметки |
+| Недельная таблица и пропуски | `WeekJournal.kt`, `WeekSubject.kt`, `Diary.outcomes`. Отдельный запрос week, сохраняет занятия без оценки. Начиная с 600 dp по меньшей стороне | `TimetableTest.latinAbsenceInScheduleHistoryAndWeek`, `weeklyGridCoversBothYears`, `PreviewTest` |
 | История, рейтинг, тема оценки или зачётка | `ProgressScreen.kt`, `GradesScreen.kt`, `LkoParser.kt`. Отдельно проверяйте год, семестр, занятие, подробности и повторы | `journalSeparatesDifferentClassTimesAndKeepsEachSemesterRating`, `previousYearRetriesAndSemesterRowsShowTheirTeacher` |
 | Вход сбрасывается, оповещения дублируются | `LoginScreen`, `LoginCheck`, `LkoNetworkClient`, `Accounts`, `Vault`, `GradeJob`. Сначала узнайте, какой пакет запущен | `LoginTest`, `ContinuityTest`, `GradeJobTest`, перезапуск с флажком и без него |
 | Профиль, группа, приказы, услуги | `DashboardScreen`, `ProfileScreen`, `OrdersScreen`, `ServicesScreen`, `ServicePortal` и `LkoParser` | `PortalTest`, ручная проверка открытия раздела без отправки заявления |

@@ -37,18 +37,18 @@ private fun key(date: LocalDate, name: String) = JournalKey(date, name.trim().lo
 
 // LKO returns attendance on the event, independently of its marks. Keep the
 // same sequence in the calendar, history and topic lookup (including repeats).
-private fun JsonObject.outcomes(): List<Pair<String, JsonObject>> {
+internal fun JsonObject.outcomes(): List<Pair<String, JsonObject>> {
     val grades = get("marks")?.takeIf { it.isJsonArray }?.asJsonArray?.toList().orEmpty()
         .filter { it.isJsonObject }.mapNotNull { item ->
             val record = item.asJsonObject
             val raw = record.text("mark_value_standard").ifBlank { return@mapNotNull null }
-            val value = if (raw.lowercase() in setOf("н", "нб", "н/б", "отсутствие", "отсутствовал", "отсутствовала")) "Н" else raw
+            val value = if (raw.lowercase() in setOf("h", "н", "нб", "н/б", "отсутствие", "отсутствовал", "отсутствовала")) "Н" else raw
             value to record
         }
     val flag = text("absent").lowercase()
-    val missing = flag in setOf("true", "н", "нб", "н/б", "да", "absent", "отсутствовал", "отсутствовала", "отсутствие") ||
+    val missing = flag in setOf("true", "h", "н", "нб", "н/б", "да", "absent", "отсутствовал", "отсутствовала", "отсутствие") ||
         (flag.toIntOrNull() ?: 0) > 0
-    return if (missing && grades.none { it.first == "Н" }) grades + ("Н" to this) else grades
+    return if (missing && grades.none { it.first == "Н" }) listOf("Н" to this) + grades else grades
 }
 
 internal fun journalRows(raw: String, subjects: MutableMap<JournalKey, JsonObject>? = null): Map<JournalKey, List<String>> {

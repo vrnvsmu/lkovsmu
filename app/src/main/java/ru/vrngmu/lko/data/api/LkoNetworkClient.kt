@@ -449,7 +449,11 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
                 .serverMemo.getAsJsonObject("data").getAsJsonArray("itemElement")
         }
 
-    suspend fun journal(month: java.time.YearMonth): String = withContext(Dispatchers.IO) {
+    suspend fun journal(month: java.time.YearMonth): String = journalRequest(month.atDay(1), false)
+
+    internal suspend fun journalWeek(date: java.time.LocalDate): String = journalRequest(date, true)
+
+    private suspend fun journalRequest(date: java.time.LocalDate, weekly: Boolean): String = withContext(Dispatchers.IO) {
         val today = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Moscow"))
         val monday = today.with(java.time.DayOfWeek.MONDAY)
         // The portal evaluates the unquoted yyyy-MM-dd literals as subtraction.
@@ -457,8 +461,10 @@ class LkoNetworkClient internal constructor(val http: Boolean, builder: OkHttpCl
         val payload = JsonObject().apply {
             addProperty("startPeriod", period(monday))
             addProperty("endPeriod", period(monday.plusDays(6)))
-            addProperty("numPeriod", java.time.YearMonth.from(today).until(month, java.time.temporal.ChronoUnit.MONTHS))
-            addProperty("interval", "month")
+            addProperty("numPeriod", if (weekly)
+                monday.until(date.with(java.time.DayOfWeek.MONDAY), java.time.temporal.ChronoUnit.WEEKS)
+                else java.time.YearMonth.from(today).until(java.time.YearMonth.from(date), java.time.temporal.ChronoUnit.MONTHS))
+            addProperty("interval", if (weekly) "week" else "month")
             addProperty("col", 7)
             addProperty("search", "")
             for (key in listOf("lectures", "seminars", "practices", "laboratories")) addProperty(key, false)

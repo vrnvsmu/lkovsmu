@@ -52,9 +52,13 @@ internal fun journalPeriods(now: YearMonth, startYear: Int, throughYear: Int,
 @Composable
 internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> List<JournalDay>,
                             loadLesson: suspend (JournalDay, Int) -> GradeLesson,
+                            loadWeek: (suspend (LocalDate) -> List<ru.vrngmu.lko.data.api.WeekSubject>)? = null,
                             book: @Composable () -> Unit) {
     var page by rememberSaveable { mutableStateOf(0) }
     val pages = rememberSaveableStateHolder()
+    val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+    var weekly by rememberSaveable { mutableStateOf(false) }
+    val canSwitch = tablet && loadWeek != null
     var picked by remember { mutableStateOf<Pair<JournalDay, Int>?>(null) }
     val resolvedTimes = remember { mutableStateMapOf<JournalDay, List<String>>() }
     picked?.let { (day, index) ->
@@ -65,10 +69,16 @@ internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> L
     Column(Modifier.fillMaxSize()) {
         LensBar(listOf("Журнал", "Зачётка"), page,
             Modifier.padding(start = 17.dp, end = 17.dp, top = 5.dp)) { page = it }
-        Crossfade(page, Modifier.weight(1f), animationSpec = tween(220), label = "grades") { tab ->
+        if (page == 0 && canSwitch) {
+            LensBar(listOf("По предметам", "За неделю"), if (weekly) 1 else 0,
+                Modifier.padding(start = 17.dp, end = 17.dp, top = 8.dp)) { weekly = it == 1 }
+        }
+        Crossfade(if (page == 0 && canSwitch && weekly) 2 else page, Modifier.weight(1f), animationSpec = tween(220), label = "grades") { tab ->
             pages.SaveableStateProvider(tab) {
                 if (tab == 0) StudentJournal(course, load, resolvedTimes) { day, index ->
                     picked = day to index
+                } else if (tab == 2 && loadWeek != null) {
+                    WeekJournal(loadWeek) { day, index -> picked = day to index }
                 } else book()
             }
         }

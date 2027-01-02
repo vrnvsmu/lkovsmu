@@ -25,11 +25,11 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify "$apk"
           "$tools/aapt" dump badging "$apk" > /tmp/lko-package
-          grep "ru.vrngmu.lko.fast285" /tmp/lko-package
+          grep "ru.vrngmu.lko.fast286" /tmp/lko-package
           if grep -q 'application-debuggable' /tmp/lko-package; then exit 1; fi
-          cp "$apk" LKO-2.8.5-performance.apk
+          cp "$apk" LKO-2.8.6-performance.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: LKO-2.8.5-performance
-          path: LKO-2.8.5-performance.apk
+          name: LKO-2.8.6-performance
+          path: LKO-2.8.6-performance.apk
           if-no-files-found: error

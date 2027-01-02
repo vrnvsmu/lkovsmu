@@ -10,7 +10,8 @@ data class PageKey(val teacher: Boolean, val id: String, val month: YearMonth)
 internal data class JournalDay(val key: JournalKey, val title: String, val values: List<String>,
                                val teachers: List<String> = emptyList(),
                                val rating: String = "",
-                               val starts: List<String> = emptyList()) {
+                               val starts: List<String> = emptyList(),
+                               val weekSource: com.google.gson.JsonObject? = null) {
     // In journal/get two topics from one class can have *different* record IDs.
     // The detail response supplies the actual start times for this discipline/date.
     fun groups(): List<List<Int>> = values.indices.groupBy {
@@ -202,7 +203,9 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
         row.journalKey()?.let { detailsFor(it) }.orEmpty()
 
     internal suspend fun gradeLesson(day: JournalDay, index: Int, group: String): GradeLesson {
-        val scores = detailsFor(day.key)
+        val scores = day.weekSource?.let { source ->
+            scoreDetails(source, day.key.date, client.lessonDetails(source, day.key.date))
+        } ?: detailsFor(day.key)
         val rows = cache[PageKey(false, group, YearMonth.from(day.key.date))].orEmpty()
         val selected = selectGrade(day, index, scores, rows)
         // Keep the original grades if the portal changed its order during loading.
@@ -246,6 +249,9 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
         if (history.size > 120) history.remove(history.keys.first())
         return days
     }
+
+    internal suspend fun gradeWeek(monday: java.time.LocalDate): List<WeekSubject> =
+        withContext(Dispatchers.IO) { parseWeek(client.journalWeek(monday), monday) }
 
     internal suspend fun gradeMonth(period: YearMonth, refresh: Boolean): List<JournalDay> {
         if (!refresh) {
