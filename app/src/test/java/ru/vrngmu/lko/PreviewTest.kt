@@ -153,7 +153,7 @@ class PreviewTest {
                     listOf("Патологическая анатомия", "Фармакология", "Общая хирургия",
                         "Патологическая физиология", "Лучевая диагностика", "Биохимия").mapIndexed { i, name ->
                         val d = monday.plusDays(i.toLong())
-                        val marks = listOf(listOf("Н","4"), listOf("5"), listOf("8","10"), listOf("Н"),
+                        val marks = listOf(listOf("Н","4"), listOf("5"), listOf("8","10","4","5"), listOf("Н"),
                             listOf("3"), emptyList())[i]
                         WeekSubject(name, mapOf(d to JournalDay(JournalKey(d, name.lowercase()), name, marks)))
                     }
@@ -295,6 +295,9 @@ class PreviewTest {
             ui.mainClock.advanceTimeBy(800)
             ui.onNodeWithText("Дисциплина").assertIsDisplayed()
             ui.onAllNodesWithText("Н").onFirst().assertIsDisplayed()
+            val fourth = ui.onAllNodesWithText("5").onLast().assertIsDisplayed().fetchSemanticsNode()
+            val nextRow = ui.onNodeWithText("Патологическая физиология").fetchSemanticsNode()
+            check(fourth.boundsInRoot.bottom <= nextRow.boundsInRoot.top)
             capture(tablet+"Week")
             ui.onNodeWithContentDescription("Предыдущая неделя").performClick()
             ui.onNodeWithText("Сегодня").performClick()

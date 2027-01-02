@@ -16,6 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
@@ -104,32 +108,52 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
 @Composable
 private fun WeekLine(dates: List<LocalDate>, today: LocalDate, row: WeekSubject?,
                      open: (JournalDay, Int) -> Unit) {
+    val highlight = accent.copy(.09f)
+    val quiet = muted.copy(.045f)
+    val line = rule
+    // FlowRow needs the actual column width to determine its height. Measure
+    // content normally and paint full-height separators after the tallest cell wins.
     Row(Modifier.fillMaxWidth().background(if (row == null) accent.copy(.055f) else panel)
-        .height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+        .drawBehind {
+            val column = size.width / 10f
+            dates.forEachIndexed { index, date ->
+                val x = column * (3 + index)
+                val color = when {
+                    date == today -> highlight
+                    row != null && date !in row.cells -> quiet
+                    else -> Color.Transparent
+                }
+                drawRect(color, Offset(x, 0f), Size(column, size.height))
+                drawLine(line, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+            }
+        }, verticalAlignment = Alignment.CenterVertically) {
         Text(row?.title ?: "Дисциплина", Modifier.weight(3f).padding(horizontal = 12.dp, vertical = 10.dp),
             color = if (row == null) muted else ink, style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium)
         dates.forEachIndexed { index, date ->
             val day = row?.cells?.get(date)
-            Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp)
-                .background(if (date == today) accent.copy(.09f)
-                    else if (row != null && day == null) muted.copy(.045f) else panel.copy(0f))) {
-                Box(Modifier.width(1.dp).fillMaxHeight().background(rule))
-                Box(Modifier.align(Alignment.Center).padding(3.dp)) {
-                    if (row == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")[index], color = muted,
-                            style = MaterialTheme.typography.labelMedium)
-                        Text(date.dayOfMonth.toString(), fontWeight = FontWeight.Bold,
-                            color = if (date == today) accent else ink)
-                    } else if (day != null && day.values.isNotEmpty()) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            day.values.forEachIndexed { i, value ->
-                                val label = "${row.title}, ${date.format(fullDate)}, " +
-                                    if (value == "Н") "отсутствие" else "оценка $value"
-                                GradeBadge(value, Modifier.clip(RoundedCornerShape(11.dp))
-                                    .clickable(role = Role.Button, onClickLabel = "Открыть занятие") { open(day, i) }
-                                    .semantics { contentDescription = label })
+            Box(Modifier.weight(1f).heightIn(min = 56.dp).padding(horizontal = 2.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center) {
+                if (row == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")[index], color = muted,
+                        style = MaterialTheme.typography.labelMedium)
+                    Text(date.dayOfMonth.toString(), fontWeight = FontWeight.Bold,
+                        color = if (date == today) accent else ink)
+                } else if (day != null && day.values.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        day.values.forEachIndexed { i, value ->
+                            val label = "${row.title}, ${date.format(fullDate)}, " +
+                                if (value == "Н") "отсутствие" else "оценка $value"
+                            val fill = gradeTint(value)
+                            Box(Modifier.clip(RoundedCornerShape(10.dp))
+                                .background(fill ?: MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable(role = Role.Button, onClickLabel = "Открыть занятие") { open(day, i) }
+                                .semantics { contentDescription = label }
+                                .sizeIn(minWidth = 31.dp, minHeight = 34.dp).padding(4.dp),
+                                contentAlignment = Alignment.Center) {
+                                Text(value, fontWeight = FontWeight.SemiBold,
+                                    color = if (value == "Н") Color(0xFFB41126) else if (fill == null) ink else tagInk)
                             }
                         }
                     }
