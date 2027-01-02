@@ -14,10 +14,9 @@
 
 | Платформа | Код, из которого получен переданный файл | Что проверено |
 | --- | --- | --- |
-| Android 2.8.8 (30) | [d00299512](https://github.com/vrnvsmu/lkovsmu/commit/d002995123723a1e912b7090a041ac798c527879) · [пакет performance](https://github.com/vrnvsmu/lkovsmu/actions/runs/53292399576) | [100 тестов, 9 наборов](https://github.com/vrnvsmu/lkovsmu/actions/runs/53292399606). Отдельно проверены R8, подпись, пакет и отсутствие отладки |
-| iOS и iPadOS 2.8.5 (6) | [53a07bea2](https://github.com/vrnvsmu/lkovsmu/commit/53a07bea29e863521eff75100ac85762add4ebf1) · [неподписанный IPA](https://github.com/vrnvsmu/lkovsmu/actions/runs/53286186590) | Release для устройства и отдельный Debug с `--preview` на симуляторах iPad и iPhone |
+| Android 2.8.10 (32) | [19105b771](https://github.com/vrnvsmu/lkovsmu/commit/19105b77135e66fb1548171f85237dfd913b722a) · [пакет performance](https://github.com/vrnvsmu/lkovsmu/actions/runs/53323846891) | [102 теста, 9 наборов](https://github.com/vrnvsmu/lkovsmu/actions/runs/53323846912). Отдельно проверены R8, подпись, пакет и отсутствие отладки |
+| iOS и iPadOS 2.8.9 (10) | [aa12ebccf](https://github.com/vrnvsmu/lkovsmu/commit/aa12ebccfdf672bfcabb48cc64855cb6945b7fc2) · [неподписанный IPA](https://github.com/vrnvsmu/lkovsmu/actions/runs/53323807738) | Release для устройства и отдельный Debug с `--preview` на симуляторах iPad и iPhone |
 
-В [коде iOS 2.8.7 (8)](https://github.com/vrnvsmu/lkovsmu/commit/c0679199f62825985190375dd15bb3c439d3b5b2) добавлен выбор дня в недельном журнале. [Сборка и проверка на симуляторах](https://github.com/vrnvsmu/lkovsmu/actions/runs/53292567529) ожидают подтверждения. В таблице оставлен предыдущий проверенный выпуск iOS.
 
 Если HEAD новее таблицы, проверьте изменения кода. Одинаковый номер версии сам по себе не идентифицирует сборку. В частности, несколько разных реализаций входа выходили с номером iOS 2.8.2 (3).
 
@@ -26,7 +25,7 @@
 ```sh
 git fetch origin
 git diff --stat 4705d4cf3 origin/verify/unik-android -- app .github/workflows
-git diff --stat 53a07bea2 origin/ios/lko -- ios/LKO ios/LKO.xcodeproj .github/workflows
+git diff --stat aa12ebccf origin/ios/lko -- ios/LKO ios/LKO.xcodeproj .github/workflows
 git show origin/ios/lko:docs/IOS.md
 git show origin/verify/unik-android:docs/ANDROID.md
 ```
@@ -49,7 +48,7 @@ git show origin/verify/unik-android:docs/ANDROID.md
 ## Что изменилось в последней паре сборок
 
 - Поле `absent` может содержать латинскую H. В `Diary.kt` и `portal.js` она превращается в Н, в том числе рядом с оценкой. Двойное указание через флаг и отметку не добавляет второго пропуска.
-- На телефонах и планшетах в журнале есть «По предметам» и «За неделю». Используйте `WeekJournal.kt`, `WeekSubject.kt` и `weeklyGrades`, `weekRows`. Нажатие на число открывает день, повторное возвращает неделю. Красная линия означает пропуск. Ячейка с тире открывает занятие без оценки, включая лекцию. Проверяйте неделю на границе года, переход по дате, открытие подробностей и возврат к списку. На устройстве остаётся сравнить оба режима с живым кабинетом.
+- На телефонах и планшетах в журнале есть «По предметам» и «За неделю». Используйте `WeekJournal.kt`, `WeekSubject.kt` и `weeklyGrades`, `weekRows`. Нажатие на число открывает день, повторное возвращает неделю. Красная линия означает пропуск. Пустая затенённая ячейка открывает занятие без оценки, включая лекцию. Проверяйте неделю на границе года, переход по дате, открытие подробностей и возврат к списку. На устройстве остаётся сравнить оба режима с живым кабинетом.
 
 ## Ранее добавленные жесты
 
