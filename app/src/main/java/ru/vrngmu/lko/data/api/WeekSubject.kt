@@ -38,3 +38,6 @@ internal fun parseWeek(raw: String, monday: LocalDate): List<WeekSubject> {
         WeekSubject(title, cells, summary)
     }
 }
+
+internal fun List<WeekSubject>.missedDays(): Set<LocalDate> =
+    flatMap { row -> row.cells.filterValues { "Н" in it.values }.keys }.toSet()

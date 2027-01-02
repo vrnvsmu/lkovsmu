@@ -45,6 +45,7 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
     var anchor by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     val selected = LocalDate.ofEpochDay(anchor)
     val monday = selected.with(DayOfWeek.MONDAY)
+    var focus by rememberSaveable(monday.toEpochDay()) { mutableStateOf<Int?>(null) }
     val sunday = monday.plusDays(6)
     var query by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf(false) }
@@ -72,7 +73,7 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
                     IconButton({ anchor -= 7L }) { Icon(Icons.Outlined.KeyboardArrowLeft, "Предыдущая неделя") }
                     val start = monday.format(if (monday.year == sunday.year) shortDate else fullDate)
                     TextButton(onClick = {
-                        DatePickerDialog(context, { _, y, m, d -> anchor = LocalDate.of(y, m + 1, d).toEpochDay() },
+                        DatePickerDialog(context, { _, y, m, d -> focus = null; anchor = LocalDate.of(y, m + 1, d).toEpochDay() },
                             selected.year, selected.monthValue - 1, selected.dayOfMonth).show()
                     }, modifier = Modifier.weight(1f)) {
                         Text("$start – ${sunday.format(fullDate)}", Modifier.weight(1f, fill = false),
@@ -81,7 +82,7 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
                     }
                     IconButton({ anchor += 7L }) { Icon(Icons.Outlined.KeyboardArrowRight, "Следующая неделя") }
                 }
-                TextButton({ anchor = today.toEpochDay() }) { Text("Сегодня", color = ink) }
+                TextButton({ focus = null; anchor = today.toEpochDay() }) { Text("Сегодня", color = ink) }
                 TextButton({ summary = !summary }, Modifier.semantics { this.selected = summary },
                     colors = ButtonDefaults.textButtonColors(containerColor = if (summary) panel else Color.Transparent)) {
                     Text("Сводка", color = ink)
@@ -98,14 +99,25 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
         }
         val visible = rows.orEmpty().filter { it.title.contains(query.trim(), true) }
         val dates = List(7) { monday.plusDays(it.toLong()) }
+        val focused = focus?.let { dates[it] }
+        val displayed = if (focused == null) visible else visible.filter { focused in it.cells }
+        val missed = remember(rows) { rows.orEmpty().missedDays() }
+        val header: @Composable () -> Unit = {
+            WeekLine(dates, today, null, compact, summary, missed, focused, { index ->
+                focus = if (focus == index) null else index
+            }) {}
+            if (focused != null) TextButton({ focus = null }, Modifier.fillMaxWidth()) {
+                Text("${focused.format(fullDate)}  ·  Вся неделя", color = ink)
+            }
+        }
         Column {
             if (!short) toolbar()
             val ready = !failed && visible.isNotEmpty()
             val grid = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel)
             Column(if (ready && !short) grid else Modifier.fillMaxWidth()) {
-                if (ready && !short) WeekLine(dates, today, null, compact, summary) {}
+                if (ready && !short) header()
                 val list = androidx.compose.foundation.lazy.rememberLazyListState()
-                LaunchedEffect(monday, query, summary) { if (!short) list.scrollToItem(0) }
+                LaunchedEffect(monday, query, summary, focus) { list.scrollToItem(0) }
                 LazyColumn(Modifier.weight(1f, fill = false), state = list) {
                     if (short) item { Column { toolbar() } }
                     when {
@@ -113,10 +125,21 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
                         rows == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                         !ready -> item { InfoRow(if (query.isBlank()) "На этой неделе занятий нет" else "Предмет не найден") }
                         else -> {
-                            if (short) item { WeekLine(dates, today, null, compact, summary) {} }
-                            items(visible) { subject ->
+                            if (short) item { header() }
+                            if (displayed.isEmpty()) item { InfoRow("На этот день занятий не найдено") }
+                            items(displayed) { subject ->
                                 Divider(color = rule)
-                                WeekLine(dates, today, subject, compact, summary) { selectedDay = it }
+                                if (focused != null) {
+                                    val day = subject.cells.getValue(focused)
+                                    Column(Modifier.fillMaxWidth().background(panel)
+                                        .clickable(onClickLabel = "Открыть занятие") { selectedDay = day }
+                                        .padding(14.dp)) {
+                                        Text(subject.title, color = ink, fontWeight = FontWeight.SemiBold)
+                                        Text(day.values.joinToString("   ").ifBlank { "Без оценки" },
+                                            color = if ("Н" in day.values) Color(0xFFE44850) else muted)
+                                        if (summary) Note(subject.summary.joinToString(" · "))
+                                    }
+                                } else WeekLine(dates, today, subject, compact, summary) { selectedDay = it }
                             }
                         }
                     }
@@ -128,7 +151,8 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
 
 @Composable
 private fun WeekLine(dates: List<LocalDate>, today: LocalDate, row: WeekSubject?, compact: Boolean,
-                     summary: Boolean, open: (JournalDay) -> Unit) {
+                     summary: Boolean, missed: Set<LocalDate> = emptySet(), focused: LocalDate? = null,
+                     pick: (Int) -> Unit = {}, open: (JournalDay) -> Unit) {
     val subject: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(row?.title ?: "Дисциплина", color = if (row == null) muted else ink,
@@ -160,11 +184,19 @@ private fun WeekLine(dates: List<LocalDate>, today: LocalDate, row: WeekSubject?
                     val day = row?.cells?.get(date)
                     Box(Modifier.weight(1f).heightIn(min = if (compact) 46.dp else 56.dp)
                         .padding(horizontal = 1.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
-                        if (row == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (row == null) Column(Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (date == focused) ink.copy(.12f) else Color.Transparent)
+                            .semantics { selected = date == focused
+                                contentDescription = date.format(fullDate) + if (date in missed) ", пропуск" else ""
+                            }.clickable(role = Role.Button, onClickLabel = "Показать занятия за день") { pick(index) },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             Text(listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")[index], color = muted,
                                 style = MaterialTheme.typography.labelMedium)
                             Text(date.dayOfMonth.toString(), fontWeight = FontWeight.Bold, color = ink,
-                                textDecoration = if (date == today) androidx.compose.ui.text.style.TextDecoration.Underline else null)
+                                textDecoration = if (date == today && date !in missed) androidx.compose.ui.text.style.TextDecoration.Underline else null)
+                            if (date in missed) Spacer(Modifier.width(18.dp).height(3.dp)
+                                .background(red, RoundedCornerShape(2.dp)))
                         } else if (day != null) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)) {

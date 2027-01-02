@@ -205,7 +205,12 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
     internal suspend fun weekDetails(day: JournalDay, group: String): List<WeekLesson> {
         val source = requireNotNull(day.weekSource)
         val details = client.lessonDetails(source, day.key.date)
-        val rows = cache[PageKey(false, group, YearMonth.from(day.key.date))].orEmpty()
+        val month = YearMonth.from(day.key.date)
+        val rows = cache[PageKey(false, group, month)] ?: if (group.isBlank()) emptyList() else try {
+            // The journal can be opened before the corresponding timetable month.
+            withTimeoutOrNull(1800L) { page(DirectoryItem(group, group), month, false) }.orEmpty()
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { emptyList() }
         return weekLessons(source, day.key.date, details, rows)
     }
 

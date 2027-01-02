@@ -46,6 +46,7 @@ class TimetableTest {
             ru.vrngmu.lko.ui.screens.absenceDates(rows))
         val week = parseWeek(raw, month.atDay(2))
         assertEquals(2, week.size)
+        assertEquals(setOf(2, 3, 4).map { month.atDay(it) }.toSet(), week.missedDays())
         assertEquals(mixed, week.first().cells[month.atDay(2)]?.values)
         assertEquals(4, week.first().cells.size)
         assertTrue(week.last().cells.isEmpty())
