@@ -231,8 +231,9 @@ function calendar(dates,list,full){
  const offset=full?(new Date(dates[0]).getUTCDay()+6)%7:0
  return `<section class="calendar ${full?'full':''}"><div class="grid">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((t,i)=>'<small class="'+(i===(new Date(s.day).getUTCDay()+6)%7?'bold':'')+'">'+t+'</small>').join('')}${'<i></i>'.repeat(offset)}${dates.map(day=>{
   const events=list.filter(e=>e.day===day),count=events.filter(e=>!e.personal&&matchesLesson(e)).length
-  return btn('day:'+day,`<span style="--angle:${Math.min(count,4)*90}deg">${+day.slice(-2)}${count?`<sup class="${events.some(e=>exam(e.type))?'alert':''}">${count}</sup>`:''}${events.some(e=>e.row)?'<i></i>':''}</span>`,
-  ['date',day===s.day&&!s.whole?'selected':'',config.red.includes(day)?'marked':'',count?'busy':''].join(' '),dateText(day))
+  const absent=events.some(e=>e.row?.marks?.some(m=>m.value==='Н'))
+  return btn('day:'+day,`<span style="--angle:${Math.min(count,4)*90}deg">${+day.slice(-2)}${count?`<sup class="${events.some(e=>exam(e.type))?'alert':''}">${count}</sup>`:''}${absent?'<i class="absenceLine"></i>':events.some(e=>e.row)?'<i></i>':''}</span>`,
+  ['date',day===s.day&&!s.whole?'selected':'',config.red.includes(day)?'marked':'',count?'busy':''].join(' '),dateText(day)+(absent?', пропуск':''))
  }).join('')}</div></section>`
 }
 const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5))
@@ -282,36 +283,38 @@ function timetable(){
 const yearLabel=y=>y+'/'+String(y+1).slice(-2)
 const select=(id,options,value)=>`<select aria-label="${id==='year'?'Год':'Семестр'}" id="${id}">${options.map(([v,t])=>`<option value="${v}" ${value===v?'selected':''}>${t}</option>`).join('')}</select>`
 const head=t=>`<header><h2>${t}</h2>${themes()}${circle('notices','bell','Уведомления')}</header>`
-const tabletJournal=matchMedia('(min-width:600px) and (min-height:500px)')
-tabletJournal.addEventListener('change',()=>{if(s?.tab===1&&!s.book)render()})
 function weeklyGrades(){
  const anchor=s.weekDate||today(),start=monday(anchor),days=range(7).map(i=>shift(start,i))
  const k='w'+start
  s.wanted=new Set([k])
  if(s.test){
   const events=[...new Set(days.map(month))].flatMap(examples).filter(e=>days.includes(e.day)&&e.day<=today())
-  cache[k]=subjects.map(title=>({title,cells:new Map(events.filter(e=>e.title===title).map(e=>[e.day,e]))}))
+  cache[k]=subjects.map(title=>({title,summary:'Рейтинг 84 · Средний балл 4,5 · Пропуски 0-1',cells:new Map(events.filter(e=>e.title===title).map(e=>[e.day,e]))}))
+  const title='Клиническая лабораторная диагностика'
+  cache[k].push({title,cells:new Map([[start,{title,day:start,marks:[],type:'Лекция'}]])})
  }else loadData(k,()=>journalWeek(start))
  const label=(d,year)=>dateText(d,{day:'numeric',month:'short',year:year?'numeric':undefined})
  const toolbar=`<div class="weekActions row">
-  ${circle('weekStep:-1','prev','Предыдущая неделя')}
+  <div class="row weekPicker">${circle('weekStep:-1','prev','Предыдущая неделя')}
   <label class="weekRange">${label(start,start.slice(0,4)!==days[6].slice(0,4))} – ${label(days[6],true)}${icon('down')}
    <input type="date" id="weekPick" value="${anchor}" aria-label="Выбрать дату"></label>
-  ${circle('weekStep:1','next','Следующая неделя')}
-  ${btn('weekStep:0','Сегодня','link')}${circle('gradeSearch','search','Поиск по предметам',s.gradeSearch)}${circle('refresh','refresh','Обновить неделю')}
+  ${circle('weekStep:1','next','Следующая неделя')}</div>
+  ${btn('weekStep:0','Сегодня','link')}<button class="link" data-a="weekStats" aria-pressed="${!!s.weekStats}">Сводка</button>${circle('gradeSearch','search','Поиск по предметам',s.gradeSearch)}${circle('refresh','refresh','Обновить неделю')}
  </div>`+(s.gradeSearch?searchBox('subjects','Поиск по предметам'):'')
  const rows=cache[k]||[]
  if(!rows.length)return toolbar+(dataStatus([k])||'<p>На этой неделе занятий нет</p>')
  const now=today()
  const header=days.map(d=>`<th scope="col" class="${d===now?'currentDay':''}"><small>${capital(dateText(d,{weekday:'short'}))}</small>${Number(d.slice(-2))}</th>`).join('')
- const body=rows.map(({title,cells})=>{
+ const body=rows.map(({title,cells,summary})=>{
   const columns=days.map(d=>{
    const r=cells.get(d)
-   const content=r?.marks.length?btn('result:'+(s.entries.push(r)-1),r.marks.map(m=>grade(m.value)).join(''),'weekMarks',
-    title+', '+label(d,true)+', '+r.marks.map(m=>m.value==='Н'?'отсутствие':m.value).join(', ')):''
-   return `<td class="${d===now?'currentDay':r?'':'noClass'}">${content}</td>`
+   if(!r)return '<td></td>'
+   const values=r.marks.map(m=>String(m.value)),missing=values.includes('Н')
+   const text=values.length?values.map(v=>`<span class="${v==='Н'?'absent':''}">${esc(v)}</span>`).join(''):'—'
+   const aria=title+', '+label(d,true)+', '+(values.map(v=>v==='Н'?'пропуск':v).join(', ')||'без оценки')
+   return `<td class="hasLesson ${missing?'missed':''}">${btn('weekCell:'+(s.entries.push(r)-1),text,'weekMarks'+(values.length?'':' ungraded'),aria)}</td>`
   }).join('')
-  return `<tr data-match="${esc(title)}"><th scope="row">${esc(title)}</th>${columns}</tr>`
+  return `<tr data-match="${esc(title)}"><th scope="row">${esc(title)}${s.weekStats?'<small>'+esc(summary||'Сводка недоступна')+'</small>':''}</th>${columns}</tr>`
  }).join('')
  return toolbar+`<div class="weekTable"><table aria-label="Успеваемость за неделю"><thead><tr><th scope="col">Дисциплина</th>${header}</tr></thead><tbody>${body}</tbody></table></div>`
 }
@@ -326,10 +329,8 @@ function grades(){
   return top+'<div class="termBar"><div class="chips">'+[0,...terms].map(t=>btn('term:'+t,t?t+' семестр':'Все',term===t?'on':'')).join('')+'</div>'+circle('refresh','refresh','Обновить')+'</div>'+dataStatus(['b'])+
    (terms.filter(t=>!term||t===term).map(t=>'<h3>'+t+' семестр · '+Math.ceil(t/2)+' курс</h3>'+all.filter(e=>e.term===t).map(e=>btn('exam:'+(s.entries.push(e)-1),`<strong>${esc(e.title)}</strong><p>${esc(e.type)} · ${esc(e.date)}</p>${badge(e.value)}`,'panel exam')).join('')).join('')||(!dataStatus(['b'])?'<p>Записей пока нет</p>':''))
  }
- if(tabletJournal.matches){
-  top+=segment([[0,'По предметам'],[1,'За неделю']],Number(!!s.weekly),'journalView')
-  if(s.weekly)return top+weeklyGrades()
- }
+ top+=segment([[0,'По предметам'],[1,'За неделю']],Number(!!s.weekly),'journalView')
+ if(s.weekly)return top+weeklyGrades()
  const firstTerm=Math.max(1,2*(years.length-1-years.indexOf(s.year))+1)
  const months=(s.all?years:[s.year]).flatMap(y=>range(12).reverse().filter(i=>!s.half||s.half===(i<5?1:2)).map(i=>addMonth(y+'-09',i))).filter(m=>m<=month(today()))
  s.wanted=new Set(months.map(m=>'j'+m))
@@ -760,6 +761,32 @@ function modal(title,body){
  sheet.scrollTop=0
 }
 const field=(label,value)=>value?`<div class="field"><small>${esc(label)}</small>${esc(value)}</div>`:''
+async function weekDetail(row){
+ s.weekSource=row
+ const date='<p>'+esc(dateText(row.day,{day:'numeric',month:'long',year:'numeric'}))+'</p>'
+ const fallback=row.marks.map(m=>grade(m.value)).join(' ')
+ modal(row.title,date+fallback+spinner)
+ const token=sheet.firstChild
+ const active=()=>sheet.open&&token===sheet.firstChild
+ try{
+  const records=s.test?(row.marks.length?row.marks.map(m=>({...m,marks:[String(m.value)],teacher:row.teacher,start:row.start})):
+   [{marks:[],topic:'Тема лекции',teacher:'Иванова А. В.',attendance:'Присутствовал',rating:84}]):
+   weekRecords(row,await dayLessons(row))
+  if(!active())return
+  if(!records.length)throw Error()
+  const schedule=s.target.id===s.me.group&&!s.target.teacher?(cache['s'+month(row.day)]||[]):[]
+  const body=records.map(record=>{
+   const {marks,topic,teacher,start,attendance,rating,homework}=record
+   const candidates=schedule.filter(e=>e.day===row.day&&key(e.title)===key(row.title)&&(!start||e.start===start))
+   const match=candidates.length===1?candidates[0]:null
+   const info=[start&&match?start+' – '+match.end:start,match?.type||row.type,match?.room,match?.address].filter(Boolean).join(' · ')
+   return `<section class="weekRecord"><div class="row">${marks.length?marks.map(grade).join(''):'Без оценки'}${attendance?'<small>'+esc(attendance)+'</small>':''}</div>
+    ${info?'<p>'+esc(info)+'</p>':''}${field('Тема',topic||'Не указана')}${field('Преподаватель',teacher||match?.teacher)}
+    ${field('Задание',homework)}${field('Рейтинг по дисциплине',String(rating??''))}</section>`
+  }).join('')
+  modal(row.title,date+body)
+ }catch{if(active())modal(row.title,date+fallback+btn('retryWeekCell','Данные занятия недоступны · Повторить','link'))}
+}
 function detail(e){
  const r=e.row||(e.marks?e:null)
  const matched=e.start?e:(cache['s'+month(e.day)]||[]).find(x=>x.day===e.day&&key(x.title)===key(e.title)&&(!e.slot||x.start===e.slot))
@@ -902,6 +929,9 @@ async function act(a,v,scrub=false){
   s.target=target;s.tab=0;s.q='';s.filter='';s.browse=null;s.whole=s.mode===30
   reset();sheet.close();break
  }
+ case 'weekCell':return weekDetail(e)
+ case 'retryWeekCell':return weekDetail(s.weekSource)
+ case 'weekStats':s.weekStats=!s.weekStats;break
  case 'journalView':s.weekly=!!n;anim='page';break
  case 'weekStep':s.weekDate=n?shift(s.weekDate||today(),7*n):today();break
  case 'book':s.book=!!n;anim='page';break

@@ -293,6 +293,10 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                         '2027-01-03':[{absent:'H',marks:[]}],
                         '2027-01-04':[{absent:'H',marks:[{mark_value_standard:'H'}]}]
                     }},{title:'Второй',items:[]}]}
+                    const lecture=weekRows({lessons:[{title:'Физика',items:{'2026-12-28':[{id:'x',marks:[]}]}}]},'2026-12-28')[0].cells.get('2026-12-28')
+                    const openedLecture=weekRecords(lecture,[{id:'x',start_date:'2026-12-28T00:00:00',subject:'Волны',absent:0,emp_last:'Иванова'}])[0]
+                    verify(openedLecture.topic==='Волны'&&openedLecture.start===''&&openedLecture.teacher==='Иванова')
+                    verify(calendar([s.day],[{day:s.day,row:{marks:[{value:'4'},{value:'Н'}]}}],true).includes('absenceLine'))
                     const grid=weekRows(fixture,'2026-12-28')
                     verify(grid.length===2 && grid[0].cells.size===2 && grid[1].cells.size===0)
                     verify(grid[0].cells.get('2026-12-28').marks.map(m=>m.value).join(',')==='Н,4')
@@ -438,19 +442,25 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('tab:1')
                     verify(stableNav===document.querySelector('nav') && stableNav.dataset.tab==='1')
                     verify(!getComputedStyle(stableNav.children[1]).transitionProperty.includes('flex'))
-                    if(innerWidth>=740){
-                        tap('journalView:1')
-                        verify(document.querySelectorAll('.weekTable thead th').length===8)
-                        verify(document.querySelector('.weekTable .absent'))
-                        tap('result:0')
-                        verify(document.querySelector('dialog[open]'))
-                        tap('close')
-                        tap('weekStep:-1')
-                        verify(s.weekDate===shift(today(),-7))
-                        tap('weekStep:0')
-                        verify(s.weekDate===today())
-                        tap('journalView:0')
-                    }else verify(!document.querySelector('.weekTable'))
+                    tap('journalView:1')
+                    verify(document.querySelectorAll('.weekTable thead th').length===8)
+                    verify(document.querySelector('.weekTable .absent'))
+                    const weekView=document.querySelector('.weekTable')
+                    verify(weekView.scrollWidth<=weekView.clientWidth+1)
+                    tap('weekCell:0')
+                    verify(document.querySelector('dialog[open] .weekRecord'))
+                    tap('close')
+                    document.querySelector('.weekTable .ungraded').click()
+                    verify(document.querySelector('dialog[open]').textContent.includes('Тема лекции'))
+                    tap('close')
+                    tap('weekStats')
+                    verify(document.querySelector('.weekTable tbody th small'))
+                    tap('weekStats')
+                    tap('weekStep:-1')
+                    verify(s.weekDate===shift(today(),-7))
+                    tap('weekStep:0')
+                    verify(s.weekDate===today())
+                    tap('journalView:0')
                     tap('rating')
                     verify(document.querySelector('.ratingToggle span').offsetWidth>=20)
                     tap('subject:0')
@@ -504,7 +514,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     await act('refresh')
                     verify(monthSeeds.size===0)
                     verify(document.body.scrollWidth <= window.innerWidth)
-                    if(innerWidth>=740){tap('tab:1');tap('book:0');tap('journalView:1')}
+                    tap('tab:1');tap('book:0');tap('journalView:1')
                     return true
                     """, arguments: [:], in: nil, in: .page) { result in
                     if case .success(let value) = result, value as? Bool == true {

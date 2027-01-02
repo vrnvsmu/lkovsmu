@@ -167,9 +167,11 @@ function weekRows(data,start){
  return values(data.lessons).map(source=>{
   const cells=new Map()
   for(const [day,events] of Object.entries(source.items||{})){
-   if(day>=start&&day<=end&&values(events).length)cells.set(day,bySource.get(source)?.get(day)||{marks:[]})
+   if(day>=start&&day<=end&&values(events).length)cells.set(day,bySource.get(source)?.get(day)||{source,day,title:source.title,marks:[]})
   }
-  return {title:source.title,cells}
+  const summary=[['Рейтинг',source.rating],['Средний балл',source.avg_mark],['Пропуски',source.count_absent]]
+   .filter(([,v])=>v!=null&&v!=='').map(([label,v])=>label+' '+v).join('  ·  ')
+  return {title:source.title,cells,summary}
  })
 }
 async function journalWeek(start){
@@ -190,10 +192,26 @@ async function journal(ym){
  }
  return journalRows(first,ym)
 }
-async function topics(row){
+async function dayLessons(row){
  const c=await component('journal','journal-grid')
  const data=await c.call('showDayLessons',row.source,row.day)
- const items=values(data.itemElement).filter(i=>i.start_date?.slice(0,10)===row.day)
+ return values(data.itemElement).filter(i=>i.start_date?.slice(0,10)===row.day)
+}
+function weekRecords(row,items){
+ const events=values(row.source.items[row.day])
+ return items.filter(i=>i.start_date?.slice(0,10)===row.day).map(i=>{
+  const marks=row.marks.filter(m=>m.ids.includes(String(i.id))||
+   (events.length===1&&items.length===1&&(i.id==null||events[0].id==null))).map(m=>m.value)
+  const absent=String(i.absent??'').trim().toLowerCase()
+  if((Number(absent)>0||['true','h','н','нб','н/б','да','absent'].includes(absent))&&!marks.includes('Н'))marks.unshift('Н')
+  const attendance=marks.includes('Н')?'Отсутствовал':['false','0'].includes(absent)?'Присутствовал':''
+  const time=i.start_date.slice(11,16)
+  return {marks,attendance,topic:i.subject,start:time==='00:00'?'':time,
+   teacher:teacherLabel(i)||person(i),rating:i.rating??row.source.rating,homework:typeof i.homework==='string'?i.homework:''}
+ })
+}
+async function topics(row){
+ const items=await dayLessons(row)
  return row.marks.map(m=>{
   const hit=m.ids.map(id=>items.find(i=>String(i.id)===id)).find(Boolean)||(items.length===1?items[0]:null)
   return {...m,topic:hit?.subject||'',teacher:teacherLabel(hit)||m.teacher||person(hit),start:hit?.start_date?.slice(11,16)||m.start||''}
