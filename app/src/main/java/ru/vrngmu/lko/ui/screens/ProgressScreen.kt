@@ -53,9 +53,7 @@ internal fun journalPeriods(now: YearMonth, startYear: Int, throughYear: Int,
 internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> List<JournalDay>,
                             loadLesson: suspend (JournalDay, Int) -> GradeLesson,
                             loadWeek: (suspend (LocalDate) -> List<ru.vrngmu.lko.data.api.WeekSubject>)? = null,
-                            loadWeekDetails: suspend (JournalDay) -> List<ru.vrngmu.lko.data.parser.WeekLesson> = { emptyList() },
-                            book: @Composable () -> Unit) {
-    var page by rememberSaveable { mutableStateOf(0) }
+                            loadWeekDetails: suspend (JournalDay) -> List<ru.vrngmu.lko.data.parser.WeekLesson> = { emptyList() }) {
     val pages = rememberSaveableStateHolder()
     var weekly by rememberSaveable { mutableStateOf(false) }
     val canSwitch = loadWeek != null
@@ -67,19 +65,16 @@ internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> L
         }) { picked = null }
     }
     Column(Modifier.fillMaxSize()) {
-        LensBar(listOf("Журнал", "Зачётка"), page,
-            Modifier.padding(start = 17.dp, end = 17.dp, top = 5.dp)) { page = it }
-        if (page == 0 && canSwitch) {
+        if (canSwitch) {
             LensBar(listOf("По предметам", "За неделю"), if (weekly) 1 else 0,
-                Modifier.padding(start = 17.dp, end = 17.dp, top = 8.dp)) { weekly = it == 1 }
+                Modifier.padding(start = 17.dp, end = 17.dp, top = 5.dp)) { weekly = it == 1 }
         }
-        Crossfade(if (page == 0 && canSwitch && weekly) 2 else page, Modifier.weight(1f), animationSpec = tween(220), label = "grades") { tab ->
-            pages.SaveableStateProvider(tab) {
-                if (tab == 0) StudentJournal(course, load, resolvedTimes) { day, index ->
+        Crossfade(canSwitch && weekly, Modifier.weight(1f), animationSpec = tween(220), label = "grades") { week ->
+            pages.SaveableStateProvider(if (week) "week" else "subjects") {
+                if (week && loadWeek != null) WeekJournal(loadWeek, loadWeekDetails)
+                else StudentJournal(course, load, resolvedTimes) { day, index ->
                     picked = day to index
-                } else if (tab == 2 && loadWeek != null) {
-                    WeekJournal(loadWeek, loadWeekDetails)
-                } else book()
+                }
             }
         }
     }

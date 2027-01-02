@@ -35,7 +35,7 @@ fun Avatar(name: String, url: String, size: Dp = 46.dp) {
 fun DashboardScreen(
     userProfile: UserProfile?, news: List<NewsItem>, groupMates: List<GroupMate>,
     onOpenServices: () -> Unit,
-    onOpenOrders: () -> Unit, onProfile: () -> Unit, retry: (() -> Unit)? = null
+    onOpenOrders: () -> Unit, onProfile: () -> Unit, onOpenBook: () -> Unit, retry: (() -> Unit)? = null
 ) {
     var article by remember { mutableStateOf<NewsItem?>(null) }
     var mate by remember { mutableStateOf<GroupMate?>(null) }
@@ -54,6 +54,16 @@ fun DashboardScreen(
                             Note(listOfNotNull(userProfile?.group?.takeIf { it.isNotBlank() },
                                 userProfile?.course?.takeIf { it > 0 }?.let { "$it курс" }).joinToString(" · "))
                         }
+                        Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
+                    }
+                }
+            }
+            item {
+                Glass(Modifier.fillMaxWidth(), onClick = onOpenBook) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = gaps) {
+                        Icon(Icons.Outlined.Star, null, tint = accent)
+                        Text("Зачётка", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Medium)
                         Icon(Icons.Outlined.KeyboardArrowRight, null, tint = muted)
                     }
                 }

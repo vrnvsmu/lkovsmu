@@ -13,7 +13,7 @@ internal fun scheduleDays(
         month.isValidDay(day) && parts.getOrNull(1)?.toIntOrNull() == month.monthValue &&
             parts.getOrNull(2)?.toIntOrNull() == month.year &&
             (group.isBlank() || group.equals("Все", true) || entry.group.isBlank() || entry.group.equals(group, true)) &&
-            (type == "Все" || entry.type == type) &&
+            (type == "Все" || typeLabel(entry.type) == typeLabel(type)) &&
             (term.isEmpty() || listOf(entry.discipline, entry.teacher, entry.room, entry.address, entry.department, entry.group)
                 .any { it.contains(term, true) })
     }.sortedWith(compareBy(
@@ -23,5 +23,17 @@ internal fun scheduleDays(
     )).groupBy { it.date }
 }
 
+private val standardTypes = listOf("Все", "Практические занятия", "Лекции", "Зачёт",
+    "Зачёт дифференцированный", "Экзамен", "Групповые консультации", "Семинары",
+    "Лабораторные работы", "Практика")
+private val spaces = Regex("""\s+""")
+private fun typeKey(value: String) = value.trim().lowercase().replace('ё','е').replace(spaces, " ")
+private val typeLabels = standardTypes.associateBy(::typeKey) + mapOf(
+    "лекция" to "Лекции", "практическое занятие" to "Практические занятия",
+    "дифференцированный зачет" to "Зачёт дифференцированный", "экзамены" to "Экзамен",
+    "семинар" to "Семинары", "лабораторная работа" to "Лабораторные работы",
+    "групповая консультация" to "Групповые консультации")
+private fun typeLabel(value: String) = typeLabels[typeKey(value)] ?: value.trim()
+
 internal fun scheduleTypes(available: List<String>, selected: String) =
-    (listOf("Все") + (if (selected !in available) listOf(selected) else emptyList()) + available).filter(String::isNotBlank).distinct()
+    (standardTypes + available + selected).map(::typeLabel).filter(String::isNotBlank).distinct()

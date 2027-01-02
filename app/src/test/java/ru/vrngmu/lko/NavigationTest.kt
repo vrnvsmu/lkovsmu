@@ -210,7 +210,8 @@ class NavigationTest {
                 Cabinet(emptyList(), {}) { route, open ->
                     when (route) {
                         "dashboard" -> DashboardScreen(null, emptyList(), emptyList(),
-                            { open("services") }, {}, {})
+                            { open("services") }, {}, {}, { open("book") })
+                        "book" -> Text("Итоги семестров")
                         "progress" -> Text("Мои оценки")
                         "services" -> Text("Заявления")
                         else -> Text("Календарь")
@@ -222,7 +223,9 @@ class NavigationTest {
         tab("Успеваемость").performClick().assertIsSelected()
         ui.onNodeWithText("Мои оценки").assertIsDisplayed()
         tab("Личный кабинет").performTouchInput { click() }
-        ui.onNodeWithText("Зачётная книжка").assertDoesNotExist()
+        ui.onNodeWithText("Зачётка").performClick()
+        ui.onNodeWithText("Итоги семестров").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Назад").performClick()
         ui.onNodeWithText("Услуги").assertIsDisplayed().performClick()
         ui.onNodeWithText("Заявления").assertIsDisplayed()
         tab("Личный кабинет").performTouchInput { click() }
@@ -281,7 +284,7 @@ class NavigationTest {
         ui.onNodeWithContentDescription("Настройки расписания").assertDoesNotExist()
     }
 
-    @Test fun gradeHistoryFromMultipleYearsSurvivesBookNavigation() {
+    @Test fun gradeHistoryFromMultipleYearsSurvivesWeekNavigation() {
         val now = java.time.YearMonth.now(ZoneId.of("Europe/Moscow"))
         ui.setContent { VrngmuLkoTheme {
             ProgressScreen(2, { month, _ ->
@@ -289,16 +292,17 @@ class NavigationTest {
                     val key = ru.vrngmu.lko.data.parser.JournalKey(month.atDay(1), "хирургия")
                     listOf(JournalDay(key, "Хирургия", listOf("5", "4")))
                 } else emptyList()
-            }, { _, _ -> error("No grade selected") }) { Text("Книжка") }
+            }, { _, _ -> error("No grade selected") }, loadWeek = { emptyList() })
         } }
         ui.onAllNodesWithText("5", useUnmergedTree = true).assertCountEquals(1)
         ui.onNodeWithText("Все годы").performClick()
         ui.onAllNodesWithText("5", useUnmergedTree = true).assertCountEquals(2)
         ui.onNodeWithText("Хирургия").performClick()
         ui.onNodeWithContentDescription("Свернуть").assertExists()
-        tab("Зачётка").performClick()
-        ui.onNodeWithText("Книжка").assertIsDisplayed()
-        tab("Журнал").performClick()
+        ui.onNodeWithText("Зачётка").assertDoesNotExist()
+        tab("За неделю").performClick()
+        ui.onNodeWithContentDescription("Следующая неделя").assertExists()
+        tab("По предметам").performClick()
         ui.onNodeWithContentDescription("Свернуть").assertExists()
         ui.onAllNodesWithText("5", useUnmergedTree = true).assertCountEquals(2)
     }
@@ -331,7 +335,7 @@ class NavigationTest {
                     gate.await()
                     if (++requests == 1) throw java.io.IOException()
                     GradeLesson(ru.vrngmu.lko.data.parser.ScoreDetail(item.values[i], "Тема " + (i + 1), "12:15"), null)
-                }) { Text("Книжка") }
+                })
         } }
         ui.onNodeWithContentDescription("запись 2", substring = true).performClick()
         ui.onNodeWithText("Оценка").assertExists()
@@ -415,7 +419,7 @@ class NavigationTest {
                     listOf(JournalDay(ru.vrngmu.lko.data.parser.JournalKey(month.atDay(4), subject.lowercase()),
                         subject, listOf("5"), listOf("Петров А. В.")))
                 } else emptyList()
-            }, { _, _ -> GradeLesson(ru.vrngmu.lko.data.parser.ScoreDetail("5", "Липиды", "08:30"), null) }) {}
+            }, { _, _ -> GradeLesson(ru.vrngmu.lko.data.parser.ScoreDetail("5", "Липиды", "08:30"), null) })
         } }
         ui.onNodeWithContentDescription("Выбор учебного года").performClick()
         ui.onNodeWithText("$year/${year + 1}").performClick()
@@ -554,7 +558,7 @@ class NavigationTest {
             }, { _, index ->
                 requests++
                 GradeLesson(scores[index], null, scores)
-            }) {}
+            })
         } }
         ui.onNodeWithText("Все годы").performClick()
         ui.onNodeWithText("95,3").assertDoesNotExist()

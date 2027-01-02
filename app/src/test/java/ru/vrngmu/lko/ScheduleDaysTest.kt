@@ -35,8 +35,12 @@ class ScheduleDaysTest {
 
     @Test fun missingTypeKeepsSelectionAndShowsNoLessons() {
         val selected = "Зачет дифференцированный"
-        assertEquals(listOf("Все", selected, "Лекция"), scheduleTypes(listOf("Лекция"), selected))
-        assertEquals(listOf("Все", selected), scheduleTypes(emptyList(), selected))
+        val initial = scheduleTypes(emptyList(), "Все")
+        assertEquals(true, initial.containsAll(listOf("Зачёт", "Зачёт дифференцированный", "Экзамен")))
+        assertEquals(initial, scheduleTypes(listOf("Лекция", "Зачет"), selected))
+        val added = scheduleTypes(listOf("Коллоквиум"), "Все")
+        assertEquals(added, scheduleTypes(added, "Зачёт"))
+        assertEquals(1, scheduleDays(listOf(lesson.copy(type = selected)), "", month, "Зачёт дифференцированный", "").size)
         assertEquals(0, scheduleDays(listOf(lesson), "", month, selected, "").size)
         assertEquals(1, scheduleDays(listOf(lesson.copy(type = selected)), "", month, selected, "").size)
     }

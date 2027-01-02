@@ -86,7 +86,7 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
                         Row(Modifier.fillMaxWidth().padding(start = if (root) 18.dp else 12.dp, end = 12.dp,
                             top = 9.dp, bottom = 5.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (!root) CircleAction(Icons.Outlined.ArrowBack, "В кабинет") { open("dashboard") }
-                            Text(labels[pageIndex], Modifier.weight(1f).padding(end = 4.dp),
+                            Text(if (page == "book") "Зачётка" else labels[pageIndex], Modifier.weight(1f).padding(end = 4.dp),
                                 fontSize = if (root) 26.sp else 20.sp, lineHeight = 30.sp,
                                 letterSpacing = (-.8).sp, fontWeight = FontWeight.Bold)
                             ThemeMenu()

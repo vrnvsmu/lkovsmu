@@ -119,7 +119,8 @@ class MainActivity : ComponentActivity() {
                                 onProfile = { open("profile") },
                                 retry = if (dashboardFailed) viewModel::refreshDashboard else null,
                                 onOpenServices = { open("services") },
-                                onOpenOrders = { open("orders") }
+                                onOpenOrders = { open("orders") },
+                                onOpenBook = { open("book") }
                             )
                         }
 
@@ -129,11 +130,13 @@ class MainActivity : ComponentActivity() {
                                 loadWeekDetails = { viewModel.timetable.weekDetails(it, userProfile?.group.orEmpty()) },
                                 loadLesson = { day, index ->
                                     viewModel.timetable.gradeLesson(day, index, userProfile?.group.orEmpty())
-                                }) {
-                                LaunchedEffect(Unit) { viewModel.loadSection("grades") }
-                                SectionContent(sections["grades"], "Зачётная книжка", { viewModel.loadSection("grades", true) }) {
-                                    GradesScreen(semesterGrades, showAll = true) { viewModel.loadSection("grades", true) }
-                                }
+                                })
+                        }
+
+                        "book" -> {
+                            LaunchedEffect(Unit) { viewModel.loadSection("grades") }
+                            SectionContent(sections["grades"], "Зачётная книжка", { viewModel.loadSection("grades", true) }) {
+                                GradesScreen(semesterGrades, showAll = true) { viewModel.loadSection("grades", true) }
                             }
                         }
 
