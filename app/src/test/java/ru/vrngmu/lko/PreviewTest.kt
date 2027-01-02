@@ -63,6 +63,31 @@ class PreviewTest {
         StudyPlan(ui.activity, "preview").placeControls(true)
         exercise("", scrollTest = true)
     }
+    @Test fun phoneWeek() {
+        ui.setContent { VrngmuLkoTheme {
+            ProgressScreen(3, { _,_ -> emptyList() }, { _,_ -> error("No grade required") },
+                loadWeek = { monday ->
+                    listOf("Патологическая анатомия", "Фармакология", "Общая хирургия",
+                        "Клиническая лабораторная диагностика", "Гигиена").mapIndexed { i, name ->
+                        val d = monday.plusDays(i.toLong())
+                        val marks = listOf(emptyList(), listOf("Н","4"), listOf("8","10","4","5"),
+                            listOf("5"), listOf("4"))[i]
+                        WeekSubject(name, mapOf(d to JournalDay(JournalKey(d,name),name,marks)), listOf("Рейтинг 84"))
+                    }
+                }, loadWeekDetails = {
+                    listOf(WeekLesson(emptyList(),"Тема лекции","Иванова","","Присутствовал","84","",""))
+                }) {}
+        } }
+        ui.onNodeWithText("За неделю").performClick()
+        ui.mainClock.advanceTimeBy(800)
+        ui.onNodeWithText("—").assertIsDisplayed()
+        capture("phoneWeek")
+        ui.onNodeWithText("Сводка").performClick()
+        ui.onAllNodesWithText("Рейтинг 84").onFirst().assertIsDisplayed()
+        ui.onNodeWithContentDescription("без оценки", substring = true).performClick()
+        ui.mainClock.advanceTimeBy(800)
+        ui.onNodeWithText("Тема лекции").assertIsDisplayed()
+    }
     @Test fun signIn() {
         ui.setContent { VrngmuLkoTheme {
             LoginScreen(ru.vrngmu.lko.ui.viewmodel.UiState.Ready(false), {}, {}, {}) { _,_,_,_ -> }

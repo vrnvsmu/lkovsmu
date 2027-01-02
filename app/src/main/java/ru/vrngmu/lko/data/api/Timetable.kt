@@ -202,6 +202,13 @@ class Timetable(private val client: LkoNetworkClient, private val scope: Corouti
     suspend fun details(row: ScheduleEntry): List<ScoreDetail> =
         row.journalKey()?.let { detailsFor(it) }.orEmpty()
 
+    internal suspend fun weekDetails(day: JournalDay, group: String): List<WeekLesson> {
+        val source = requireNotNull(day.weekSource)
+        val details = client.lessonDetails(source, day.key.date)
+        val rows = cache[PageKey(false, group, YearMonth.from(day.key.date))].orEmpty()
+        return weekLessons(source, day.key.date, details, rows)
+    }
+
     internal suspend fun gradeLesson(day: JournalDay, index: Int, group: String): GradeLesson {
         val scores = day.weekSource?.let { source ->
             scoreDetails(source, day.key.date, client.lessonDetails(source, day.key.date))

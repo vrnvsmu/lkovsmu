@@ -148,3 +148,40 @@ internal fun scoreDetails(subject: JsonObject, date: LocalDate, details: JsonArr
         }
     }
 }
+
+
+internal data class WeekLesson(val marks: List<String>, val topic: String, val teacher: String,
+    val start: String, val attendance: String, val rating: String, val homework: String,
+    val location: String)
+
+// A lecture may have an event ID and a topic but no marks. Never join by array position.
+internal fun weekLessons(source: JsonObject, date: LocalDate, details: JsonArray,
+                         schedule: List<ScheduleEntry> = emptyList()): List<WeekLesson> {
+    val events = source.getAsJsonObject("items").getAsJsonArray(date.toString())
+        .filter { it.isJsonObject }.map { it.asJsonObject }
+    val lessons = schedule.filter { it.journalKey() == key(date, source.text("title")) }
+    val hits = details.filter { it.isJsonObject }.map { it.asJsonObject }
+        .filter { it.text("start_date").take(10) == date.toString() }
+    return hits.map { info ->
+        val id = info.text("id")
+        val item = events.firstOrNull { event ->
+            id.isNotBlank() && (event.text("id") == id || event.outcomes().any { it.second.text("id") == id })
+        } ?: events.singleOrNull()?.takeIf { hits.size == 1 && (id.isBlank() || it.text("id").isBlank()) }
+        val grades = item?.outcomes().orEmpty().map { it.first }
+        val missing = "Н" in grades || info.outcomes().any { it.first == "Н" }
+        val attendance = when {
+            missing -> "Отсутствовал"
+            info.text("absent").lowercase() in listOf("0", "false") -> "Присутствовал"
+            else -> ""
+        }
+        val start = info.text("start_date").drop(11).take(5).takeUnless { it == "00:00" }.orEmpty()
+        val entry = if (start.isBlank()) lessons.singleOrNull() else lessons.singleOrNull {
+            it.time.substringBefore(" - ").trim().padStart(5, '0') == start
+        }
+        WeekLesson(if (missing && "Н" !in grades) listOf("Н") + grades else grades,
+            info.text("subject"), info.teacherLabel().ifBlank { entry?.teacher.orEmpty() },
+            entry?.time?.takeIf { start.isNotBlank() } ?: start, attendance,
+            info.text("rating").ifBlank { source.text("rating") }, info.text("homework"),
+            listOfNotNull(entry?.type, entry?.room, entry?.address).filter { it.isNotBlank() }.joinToString(" · "))
+    }
+}

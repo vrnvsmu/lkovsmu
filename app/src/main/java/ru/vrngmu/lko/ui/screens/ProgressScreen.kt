@@ -53,12 +53,12 @@ internal fun journalPeriods(now: YearMonth, startYear: Int, throughYear: Int,
 internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> List<JournalDay>,
                             loadLesson: suspend (JournalDay, Int) -> GradeLesson,
                             loadWeek: (suspend (LocalDate) -> List<ru.vrngmu.lko.data.api.WeekSubject>)? = null,
+                            loadWeekDetails: suspend (JournalDay) -> List<ru.vrngmu.lko.data.parser.WeekLesson> = { emptyList() },
                             book: @Composable () -> Unit) {
     var page by rememberSaveable { mutableStateOf(0) }
     val pages = rememberSaveableStateHolder()
-    val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     var weekly by rememberSaveable { mutableStateOf(false) }
-    val canSwitch = tablet && loadWeek != null
+    val canSwitch = loadWeek != null
     var picked by remember { mutableStateOf<Pair<JournalDay, Int>?>(null) }
     val resolvedTimes = remember { mutableStateMapOf<JournalDay, List<String>>() }
     picked?.let { (day, index) ->
@@ -78,7 +78,7 @@ internal fun ProgressScreen(course: Int, load: suspend (YearMonth, Boolean) -> L
                 if (tab == 0) StudentJournal(course, load, resolvedTimes) { day, index ->
                     picked = day to index
                 } else if (tab == 2 && loadWeek != null) {
-                    WeekJournal(loadWeek) { day, index -> picked = day to index }
+                    WeekJournal(loadWeek, loadWeekDetails)
                 } else book()
             }
         }

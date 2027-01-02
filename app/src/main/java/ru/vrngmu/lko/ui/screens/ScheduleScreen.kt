@@ -314,6 +314,9 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     val filtered = query.isNotBlank() || selectedType != "Все"
     val toggleSearch = { search = !search }
 
+    val absences = remember(marks) {
+        marks.filterValues { "Н" in it.values }.keys.mapNotNull { it.localDate() }.toSet()
+    }
     val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
     val dates: @Composable (Boolean) -> Unit = { monthly ->
         val period = if (monthly) month.atDay(1) else monday
@@ -325,13 +328,13 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                 (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> tween(285) })
             }, contentAlignment = Alignment.TopCenter, label = "datePage") { visible ->
                 val frozen = remember(visible) {
-                    mutableStateOf(CalendarFrame(date, counts, graded, dailyTasks.keys, assessments))
+                    mutableStateOf(CalendarFrame(date, counts, graded, dailyTasks.keys, assessments, absences))
                 }
                 val live = period == visible && monthly == full
-                val frame = if (live) CalendarFrame(date, counts, graded, dailyTasks.keys, assessments) else frozen.value
+                val frame = if (live) CalendarFrame(date, counts, graded, dailyTasks.keys, assessments, absences) else frozen.value
                 if (live) SideEffect { frozen.value = frame }
                 CalendarGrid(frame.date, today, monthly, frame.counts.keys, frame.graded,
-                    frame.counts, frame.tasks, frame.assessments, plan?.redDates.orEmpty()) { picked ->
+                    frame.counts, frame.tasks, frame.assessments, plan?.redDates.orEmpty(), frame.absences) { picked ->
                     if (live) {
                         if (monthly && editingDates && plan != null) plan.toggleRedDate(picked)
                         else {
@@ -575,13 +578,13 @@ internal fun assessmentDates(entries: List<ScheduleEntry>): Set<LocalDate> =
 
 private data class CalendarFrame(val date: LocalDate, val counts: Map<LocalDate?, Int>,
                                  val graded: Set<LocalDate?>, val tasks: Set<LocalDate>,
-                                 val assessments: Set<LocalDate>)
+                                 val assessments: Set<LocalDate>, val absences: Set<LocalDate>)
 
 @Composable
 internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy: Set<LocalDate?>,
                          graded: Set<LocalDate?>, counts: Map<LocalDate?, Int> = emptyMap(),
                          taskDays: Set<LocalDate> = emptySet(), assessments: Set<LocalDate> = emptySet(),
-                         redDates: Set<LocalDate> = emptySet(), choose: (LocalDate) -> Unit) {
+                         redDates: Set<LocalDate> = emptySet(), absences: Set<LocalDate> = emptySet(), choose: (LocalDate) -> Unit) {
     val month = YearMonth.from(date)
     val start = (if (full) month.atDay(1) else date).with(DayOfWeek.MONDAY)
     val offset = if (full) month.atDay(1).dayOfWeek.value - 1 else 0
@@ -607,7 +610,8 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                 SlideTrack(7, index, Modifier.fillMaxWidth(), valid = valid, showRipple = full,
                     select = { choose(first.plusDays(it.toLong())) }) { i, selected ->
                     val d = first.plusDays(i.toLong())
-                    val marked = d in graded
+                    val absent = d in absences
+                    val marked = absent || d in graded
                     val count = counts[d] ?: if (d in busy) 1 else 0
                     val current = d == today
                     val red = d in redDates
@@ -639,7 +643,7 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                         stateDescription = d.label("d MMMM") + ", занятий: $count" +
                             (if (assessment) ", зачёт или экзамен" else "") +
                             (if (red) ", отмечено красным" else "") +
-                            (if (marked) ", есть оценка" else "") + (if (d in taskDays) ", личные дела" else "")
+                            (if (absent) ", пропуск" else if (marked) ", есть оценка" else "") + (if (d in taskDays) ", личные дела" else "")
                     }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(if (full) 37.dp else 40.dp).graphicsLayer {
                             scaleX = .96f + .065f * focus.value
@@ -661,7 +665,13 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                                 fontWeight = if (selected || current) FontWeight.Bold else FontWeight.SemiBold)
                             if (marked || d in taskDays) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
                                 .size(if (marked) 9.dp else 4.dp, if (marked) 2.dp else 4.dp)
-                                .background(if (red || (full && (selected || current))) tint else accent, CircleShape))
+                                .background(when {
+                                    absent && selected && red -> Color(0xFFFFBABA)
+                                    absent && full && selected -> Color(0xFFFFB2B2)
+                                    absent -> calendarRed
+                                    red || (full && (selected || current)) -> tint
+                                    else -> accent
+                                }, CircleShape))
                         }
                         if (count > 0) Text(count.toString(), Modifier.align(Alignment.TopEnd)
                             .clearAndSetSemantics {}.padding(top = 1.dp, end = 1.dp)

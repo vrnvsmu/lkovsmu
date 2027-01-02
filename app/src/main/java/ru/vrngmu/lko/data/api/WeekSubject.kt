@@ -5,7 +5,8 @@ import java.time.LocalDate
 import ru.vrngmu.lko.data.parser.JournalKey
 import ru.vrngmu.lko.data.parser.outcomes
 
-internal data class WeekSubject(val title: String, val cells: Map<LocalDate, JournalDay>)
+internal data class WeekSubject(val title: String, val cells: Map<LocalDate, JournalDay>,
+                                val summary: List<String> = emptyList())
 
 internal fun parseWeek(raw: String, monday: LocalDate): List<WeekSubject> {
     val root = JsonParser.parseString(raw).asJsonObject
@@ -30,6 +31,10 @@ internal fun parseWeek(raw: String, monday: LocalDate): List<WeekSubject> {
             val key = JournalKey(date, title.lowercase().replace(Regex("\\s+"), " "))
             cells[date] = JournalDay(key, title, marks.map { it.first }, weekSource = source)
         }
-        WeekSubject(title, cells)
+        val summary = listOf("rating" to "Рейтинг", "avg_mark" to "Средний балл", "count_absent" to "Пропуски")
+            .mapNotNull { (field, label) ->
+                source.get(field)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }?.let { "$label $it" }
+            }
+        WeekSubject(title, cells, summary)
     }
 }

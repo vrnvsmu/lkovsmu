@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
                         "progress" -> {
                             ProgressScreen(userProfile?.course ?: 0, viewModel.timetable::gradeMonth,
                                 loadWeek = viewModel.timetable::gradeWeek,
+                                loadWeekDetails = { viewModel.timetable.weekDetails(it, userProfile?.group.orEmpty()) },
                                 loadLesson = { day, index ->
                                     viewModel.timetable.gradeLesson(day, index, userProfile?.group.orEmpty())
                                 }) {

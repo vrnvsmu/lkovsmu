@@ -12,6 +12,22 @@ import ru.vrngmu.lko.data.api.*
 import ru.vrngmu.lko.data.parser.*
 
 class TimetableTest {
+    @Test fun topicsWithoutGradeSurviveReordering() {
+        val raw = """{"lessons":[{"title":"Физика","rating":0,"avg_mark":4.5,"count_absent":"0-1","items":{
+          "2026-02-02":[{"id":"a","marks":[]},{"id":"b","marks":[{"mark_value_standard":5}]}]}}]}"""
+        val day = month.atDay(2)
+        val row = parseWeek(raw, day).single()
+        assertEquals(3, row.summary.size)
+        val details = JsonParser.parseString("""[
+          {"id":"b","start_date":"2026-02-02T10:30:00","subject":"Волны","absent":0},
+          {"id":"a","start_date":"2026-02-02T00:00:00","subject":"Лекция","emp_last":"Иванов","absent":0},
+          {"id":"c","start_date":"2026-02-03T08:30:00","subject":"Оптика"}]""").asJsonArray
+        val rows = weekLessons(row.cells.getValue(day).weekSource!!, day, details)
+        assertEquals(2, rows.size)
+        assertEquals(listOf("5"), rows.first().marks)
+        assertEquals(WeekLesson(emptyList(),"Лекция","Иванов","","Присутствовал","0","",""), rows.last())
+    }
+
     @Test fun latinAbsenceInScheduleHistoryAndWeek() {
         val raw = """{"lessons":{"x":{"title":"Анатомия","items":{
           "2026-02-02":[{"absent":"H","marks":[{"mark_value_standard":4}]}],
