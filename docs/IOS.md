@@ -1,6 +1,6 @@
 # iOS и iPadOS · карта изменений
 
-Ветка `ios/lko`, 2.8.6 (7). Прошлый выпуск — [Код 2.8.5 (6)](https://github.com/vrnvsmu/lkovsmu/tree/53a07bea29e863521eff75100ac85762add4ebf1/ios) · [Проверка на iPhone и iPad](https://github.com/vrnvsmu/lkovsmu/actions/runs/53286186590) · [Общие требования и различия платформ](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md).
+Ветка `ios/lko`, 2.8.7 (8). Прошлый выпуск — [Код 2.8.5 (6)](https://github.com/vrnvsmu/lkovsmu/tree/53a07bea29e863521eff75100ac85762add4ebf1/ios) · [Проверка на iPhone и iPad](https://github.com/vrnvsmu/lkovsmu/actions/runs/53286186590) · [Общие требования и различия платформ](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md).
 
 Минимальная система 17.0. Основной сценарий пользователя — iPhone 13 с iOS 26, IPA через Sideloadly. Результаты CI получены в симуляторах. Сверяйте поведение на этом телефоне отдельно.
 
@@ -57,4 +57,4 @@
 
 ### Недельная таблица
 
-`journalPayload` и `weekRows` в portal.js используют неделю с понедельника, включая переход года. `weeklyGrades` в app.js показывает таблицу на обеих платформах. На узком экране название занимает строку над днями. `weekDetail` запрашивает showDayLessons по нажатию. `weekRecords` сопоставляет по дате и ID даже лекции без оценки. Наличие Н приоритетно для линии календаря. Проверки в runPreview охватывают H, совмещение с оценкой, переход года, навигацию и открытие ячейки.
+`journalPayload` и `weekRows` в portal.js используют неделю с понедельника, включая переход года. `weeklyGrades` в app.js показывает таблицу на обеих платформах. На узком экране название занимает строку над днями. `weekDetail` запрашивает showDayLessons по нажатию. `weekRecords` сопоставляет по дате и ID даже лекции без оценки. Нажатие на дату переводит таблицу в список за день. Наличие Н приоритетно для линии календаря. Проверки в runPreview охватывают H, совмещение с оценкой, переход года, навигацию и открытие ячейки.

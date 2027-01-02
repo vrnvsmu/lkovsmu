@@ -412,3 +412,16 @@ footer{gap:9px}
  .weekTable thead th{height:50px;display:grid;align-content:center}
  .weekMarks{font-size:.87rem;gap:2px 4px;align-content:center}
 }
+.weekTable thead button{flex-direction:column;background:transparent;border-radius:10px;width:100%;min-height:46px;padding:2px;gap:2px}
+.weekTable thead button[aria-pressed=true]{background:color-mix(in srgb,var(--card),var(--fg) 12%)}
+.weekTable .weekMiss{border-bottom:3px solid var(--red);min-width:18px}
+.weekList{background:var(--card);padding-bottom:8px}
+.weekList button{width:100%;border-radius:0;padding:14px;min-height:48px}
+.weekList [data-match]{align-items:flex-start;text-align:left;flex-direction:column;gap:5px;border-top:1px solid var(--line)}
+.weekList [hidden]{display:none}
+.weekList .absent{color:var(--red)}
+.weekList p{text-align:center}
+@media(max-width:37rem){
+ .weekTable thead th{display:flex;align-items:center}
+ .weekTable thead th:first-child{display:none}
+}

@@ -310,7 +310,23 @@ function weeklyGrades(){
  const rows=cache[k]||[]
  if(!rows.length)return toolbar+(dataStatus([k])||'<p>На этой неделе занятий нет</p>')
  const now=today()
- const header=days.map(d=>`<th scope="col" class="${d===now?'currentDay':''}"><small>${capital(dateText(d,{weekday:'short'}))}</small>${Number(d.slice(-2))}</th>`).join('')
+ const focus=days.includes(s.weekFocus)?s.weekFocus:null
+ const header=days.map(d=>{
+  const missed=rows.some(r=>r.cells.get(d)?.marks.some(m=>m.value==='Н'))
+  return `<th scope="col"><button data-a="weekDay:${d}" aria-pressed="${focus===d}" aria-label="${esc(label(d,true))}${missed?', пропуск':''}">
+   <small>${capital(dateText(d,{weekday:'short'}))}</small><span class="${missed?'weekMiss':d===now?'currentDay':''}">${Number(d.slice(-2))}</span></button></th>`
+ }).join('')
+ if(focus){
+  const list=rows.flatMap(({title,cells,summary})=>{
+   const r=cells.get(focus)
+   if(!r)return []
+   const marks=r.marks.map(m=>m.value).join('  ')||'Без оценки'
+   return [`<button data-match="${esc(title)}" data-a="weekCell:${s.entries.push(r)-1}"><strong>${esc(title)}</strong>
+    <small class="${marks.includes('Н')?'absent':''}">${esc(marks)}</small>${s.weekStats?'<small>'+esc(summary||'Сводка недоступна')+'</small>':''}</button>`]
+  }).join('')
+  return toolbar+`<div class="weekTable"><table><thead><tr><th>Дисциплина</th>${header}</tr></thead></table>
+   <div class="weekList">${btn('weekDay:'+focus,esc(label(focus,true))+' · Вся неделя')}${list||'<p>На этот день занятий нет</p>'}</div></div>`
+ }
  const body=rows.map(({title,cells,summary})=>{
   const columns=days.map(d=>{
    const r=cells.get(d)
@@ -780,10 +796,17 @@ async function weekDetail(row){
    weekRecords(row,await dayLessons(row))
   if(!active())return
   if(!records.length)throw Error()
-  const schedule=s.target.id===s.me.group&&!s.target.teacher?(cache['s'+month(row.day)]||[]):[]
+  const ym=month(row.day),group=s.me.group
+  let timetable=s.target.id===group&&!s.target.teacher?cache['s'+ym]:null
+  if(!timetable&&group&&!s.test){
+   let expired=false
+   const timeout=new Promise(resolve=>setTimeout(()=>{expired=true;resolve([])},1800))
+   timetable=await Promise.race([schedule({id:group,title:group},ym,()=>active()&&!expired).catch(()=>[]),timeout])
+   if(!active())return
+  }
   const body=records.map(record=>{
    const {marks,topic,teacher,start,attendance,rating,homework}=record
-   const candidates=schedule.filter(e=>e.day===row.day&&key(e.title)===key(row.title)&&(!start||e.start===start))
+   const candidates=(timetable||[]).filter(e=>e.day===row.day&&key(e.title)===key(row.title)&&(!start||e.start===start))
    const match=candidates.length===1?candidates[0]:null
    const info=[start&&match?start+' – '+match.end:start,match?.type||row.type,match?.room,match?.address].filter(Boolean).join(' · ')
    return `<section class="weekRecord"><div class="row">${marks.length?marks.map(grade).join(''):'Без оценки'}${attendance?'<small>'+esc(attendance)+'</small>':''}</div>
@@ -935,11 +958,12 @@ async function act(a,v,scrub=false){
   s.target=target;s.tab=0;s.q='';s.filter='';s.browse=null;s.whole=s.mode===30
   reset();sheet.close();break
  }
+ case 'weekDay':s.weekFocus=s.weekFocus===v?null:v;break
  case 'weekCell':return weekDetail(e)
  case 'retryWeekCell':return weekDetail(s.weekSource)
  case 'weekStats':s.weekStats=!s.weekStats;break
  case 'journalView':s.weekly=!!n;anim='page';break
- case 'weekStep':s.weekDate=n?shift(s.weekDate||today(),7*n):today();break
+ case 'weekStep':s.weekFocus=null;s.weekDate=n?shift(s.weekDate||today(),7*n):today();break
  case 'book':s.book=!!n;anim='page';break
  case 'term':s.term=n;anim='page';break
  case 'years':s.all=!s.all;s.half=0;break
@@ -990,7 +1014,7 @@ async function act(a,v,scrub=false){
 }
 document.addEventListener('change',e=>{
  const k=e.target.id
- if(k==='weekPick'&&e.target.value){s.weekDate=e.target.value;render();return}
+ if(k==='weekPick'&&e.target.value){s.weekFocus=null;s.weekDate=e.target.value;render();return}
  if(k==='year'||k==='half'){if(k==='year')s.half=0;s[k]=+e.target.value||0;s.all=false;render()}
 })
 document.addEventListener('input',e=>{
