@@ -266,6 +266,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     if (!form.querySelector('#remember').checked) throw Error('Remember option')
                     const archiveEntry={request:{url:'http://lko.vrngmu.ru/student/orders'},response:{status:200,content:{text:'<table><tr><td>01.01</td><td>1</td><td>Тест</td></tr></table>'}}}
                     if(readArchive([archiveEntry])[0].rows[0][0]!=='Тест')throw Error('Offline orders')
+                    if(document.querySelector('.archivePick,[data-a=demo]'))throw Error("Login extras")
                     demo()
                     const testWidth = async width => {
                         document.documentElement.style.width=width+'px'
@@ -325,7 +326,10 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     verify(document.querySelector('.absent'))
                     verify(!document.querySelector('[data-a="task"]') && document.querySelectorAll('footer button').length===3)
                     tap('search')
-                    tap('filter:0')
+                    const catalog=s.types.join('|')
+                    tap('filter:3')
+                    verify(!document.querySelector('.card') && s.types.join('|')===catalog)
+                    tap('filter:'+s.types.indexOf('Практика'))
                     const countToday=()=>document.querySelector('[data-a="day:'+today()+'"] sup')?.textContent
                     verify(countToday()==='1' && document.querySelectorAll('.card').length===1)
                     tap('mode:30')
@@ -471,6 +475,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('journalView:0')
                     tap('rating')
                     verify(document.querySelector('.ratingToggle span').offsetWidth>=20)
+                    verify(recentMarks([{marks:[10,8]},{marks:[3,4,5,6,7]}]).join(',')==='10,8,3,4,5,6')
                     tap('subject:0')
                     tap('result:0')
                     verify(document.querySelector('dialog[open]'))
@@ -480,7 +485,10 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     verify(sameSubject===document.querySelector('.subject'))
                     tap('gradeSearch')
                     verify(document.getElementById('subjects'))
+                    verify(!document.querySelector('[data-a="book:1"]'))
+                    tap('tab:2')
                     tap('book:1')
+                    verify(s.tab===2 && document.querySelector('[data-a="book:0"]'))
                     const bar=document.querySelector('.termBar')
                     const strip=bar.querySelector('.chips')
                     const sample=strip.lastElementChild
@@ -502,7 +510,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     tap('close')
                     tap('exam:0')
                     tap('close')
-                    tap('tab:2')
+                    tap('book:0')
                     const payload=document.createElement('div')
                     payload.setAttribute('wire:initial-data',JSON.stringify({data:{groupMates:[{full_name:'А',photo_url:'/student.jpg'},{full_name:'Б',photo_url:'/avatar'}]}}))
                     const feedTest=dashboard(payload.outerHTML)
@@ -522,7 +530,7 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
                     await act('refresh')
                     verify(monthSeeds.size===0)
                     verify(document.body.scrollWidth <= window.innerWidth)
-                    tap('tab:1');tap('book:0');tap('journalView:1')
+                    tap('tab:1');tap('journalView:1')
                     return true
                     """, arguments: [:], in: nil, in: .page) { result in
                     if case .success(let value) = result, value as? Bool == true {

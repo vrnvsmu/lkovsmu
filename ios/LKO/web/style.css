@@ -303,19 +303,19 @@ footer nav::before{
  transform:translate3d(calc(var(--pos) * var(--slot)),0,0)
 }
 footer nav button,footer nav button.active{
- flex:0 0 var(--slot);height:48px;min-height:0;min-width:0;gap:0;padding:0;
+ flex:var(--fraction,0) 0 var(--slot);height:48px;min-height:0;min-width:0;gap:0;padding:0;
  background:transparent;overflow:hidden;touch-action:none;transition:color .14s
 }
-footer nav button.active{flex:1 1 0;gap:6px}
 footer nav button b,footer nav button:not(.active) b{
- display:none;animation:none;white-space:nowrap;overflow:visible;font-size:clamp(12px,3.55vw,14px)
+ display:block;animation:none;white-space:nowrap;overflow:hidden;font-size:clamp(12px,3.55vw,14px);
+ margin-left:calc(6px * var(--fraction,0));max-width:calc(150px * var(--fraction,0));
+ opacity:calc(var(--fraction,0) * var(--fraction,0));pointer-events:none
 }
-footer nav button.active b{display:block}
 @media(max-width:350px){footer nav{--slot:44px}}
 @media(min-width:740px){
  footer nav{width:533px;--slot:175px}
  footer nav button,footer nav button:not(.active),footer nav button.active{flex:1 1 0;gap:6px}
- footer nav button:not(.active) b{display:block}
+ footer nav button b,footer nav button:not(.active) b{opacity:1;max-width:none;margin-left:0}
  .weekRail .date span{max-width:100%}
 }
 .tools header{flex-wrap:nowrap;gap:5px}
@@ -445,3 +445,7 @@ main.grades:has(>.weekActions){
  .weekActions .weekPicker{flex:1 1 240px}
  .grades:has(>.weekActions)>.seg button{min-height:30px;padding:2px}
 }
+
+.services .bookLink{width:100%;padding:16px;justify-content:flex-start;gap:10px;font-size:1rem}
+.bookLink svg:first-child{color:var(--blue)}
+.bookLink svg:last-child{margin-left:auto;color:var(--sub)}

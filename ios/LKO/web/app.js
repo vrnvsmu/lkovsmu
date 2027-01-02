@@ -28,7 +28,7 @@ function login(msg=''){
  <input required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" placeholder="E-mail" aria-label="E-mail" enterkeyhint="next">
  <input required type="password" autocomplete="current-password" placeholder="Пароль" aria-label="Пароль" enterkeyhint="go">
  <label class="remember"><input id="remember" type="checkbox" checked>Запомнить меня</label>
- <button class="primary" type="submit">Войти</button></form>${btn('demo','Посмотреть демоверсию','link')}<label class="archivePick">Открыть архив HAR<input type="file" id="archiveFile" hidden></label><small role="status">${esc(msg)}</small></section>`
+ <button class="primary" type="submit">Войти</button></form><small role="status">${esc(msg)}</small></section>`
  const form=document.querySelector('#signin')
  form.onsubmit=async e=>{
   e.preventDefault()
@@ -103,7 +103,6 @@ document.addEventListener('click',e=>{
  if(a==='login')return login()
  if(a==='archiveTab')return showArchive(0)
  if(a.startsWith('archiveTab:'))return showArchive(Number(a.split(':')[1]))
- if(a==='demo')return demo()
  if(a==='close'){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return sheet.close()
   const header=sheet.firstChild
@@ -232,8 +231,22 @@ const segment=(list,val,action)=>`<div class="seg">${list.map(([id,text,label])=
 const themes=()=>segment([['light',icon('sun'),'Светлая тема'],['dark',icon('moon'),'Тёмная тема']],document.documentElement.dataset.theme,'theme')
 const arrows=()=>`<div class="row">${circle('move:-1','prev','Назад')}${circle('move:1','next','Вперёд')}</div>`
 const controls=()=>`<div class="row">${circle('search','search','Поиск',s.search)}${circle('notices','bell','Уведомления')}</div>`
+const standardTypes=['Практические занятия','Лекции','Зачёт','Зачёт дифференцированный','Экзамен','Групповые консультации','Семинары','Лабораторные работы','Практика']
+const typeAliases=new Map([['лекция','лекции'],['практическое занятие','практические занятия'],['дифференцированный зачет','зачет дифференцированный'],['экзамены','экзамен'],['семинар','семинары'],['лабораторная работа','лабораторные работы'],['групповая консультация','групповые консультации']])
+function typeKey(type){
+ const v=String(type||'').trim().toLowerCase().replaceAll('ё','е').split(/ +/).join(' ')
+ return typeAliases.get(v)||v
+}
+function scheduleTypes(list){
+ const types=s.typeCatalog??=new Map(standardTypes.map(t=>[typeKey(t),t]))
+ for(const row of list){
+  const k=typeKey(row.type)
+  if(k&&!row.personal&&!types.has(k))types.set(k,row.type.trim())
+ }
+ return [...types.values()]
+}
 function matchesLesson(e){
- return (!s.filter||s.filter===e.type)&&(!s.q||key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
+ return (!s.filter||typeKey(s.filter)===typeKey(e.type))&&(!s.q||key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
 }
 function calendar(dates,list,full){
  const missed=new Set()
@@ -270,8 +283,7 @@ function timetable(){
  const visible=new Set(dates)
  const list=months.flatMap(m=>lessons(m,visible)).filter(e=>visible.has(e.day))
  let title=s.mode===7?'Неделя':full?capital(dateText(s.day,{month:'long'}))+' <em>'+ym.slice(0,4)+'</em>':s.day===today()?'Сегодня':dateText(s.day)
- const types=[...new Set(list.map(e=>e.type).filter(Boolean))]
- if(s.filter&&!types.includes(s.filter))types.unshift(s.filter)
+ const types=scheduleTypes(list)
  const search=s.search?`<div class="row find"><input id="query" placeholder="Поиск по расписанию" value="${esc(s.q)}">${circle('target','user','Группа или преподаватель')}${circle('refresh','refresh','Обновить')}</div><div class="chips">${['',...types].map(t=>btn('filter:'+types.indexOf(t),esc(t||'Все'),s.filter===t?'on':'')).join('')}</div>`:''
  s.types=types
  const shown=list.filter(e=>(s.mode===7||s.whole||e.day===s.day)&&matchesLesson(e))
@@ -348,10 +360,20 @@ function weeklyGrades(){
  }).join('')
  return toolbar+`<div class="weekTable"><table aria-label="Успеваемость за неделю"><thead><tr><th scope="col">Дисциплина</th>${header}</tr></thead><tbody>${body}</tbody></table></div>`
 }
+// Rows already follow the same newest-first order as the expanded journal.
+function recentMarks(rows){
+ const marks=[]
+ for(const row of rows){
+  marks.push(...row.marks.slice(0,6-marks.length))
+  if(marks.length===6)break
+ }
+ return marks
+}
 function grades(){
  const years=range(Math.min(10,s.me.course||6)).map(i=>academic()-i)
- let top=head('Успеваемость')+segment([[0,'Журнал'],[1,'Зачётка']],+s.book,'book')
+ let top=head('Успеваемость')
  if(s.book){
+  top=`<header>${circle('book:0','prev','Назад в личный кабинет')}<h2>Зачётка</h2>${themes()}${circle('notices','bell','Уведомления')}</header>`
   if(s.test)cache.b=subjects.map((title,i)=>({title,term:5,type:i?'Экзамен':'Зачёт',value:i?'Отлично':'Зачтено',date:'18.12.'+academic(),teacher:'Иванова Е. А.',hours:144,credits:4}))
   else loadData('b',async()=>bookRows(await request('student/book/list')))
   const all=cache.b||[],terms=[...new Set(all.map(r=>r.term))].sort((a,b)=>b-a)
@@ -383,18 +405,13 @@ function grades(){
  return top+`<div class="filters">${select('year',s.all?[[0,'Год'],...years.map(y=>[y,yearLabel(y)])]:years.map(y=>[y,yearLabel(y)]),s.all?0:s.year)}${select('half',[[0,'Семестр'],[1,firstTerm+' семестр'],[2,(firstTerm+1)+' семестр']],s.half)}${btn('years','Все годы',s.all?'on':'')}</div>
  <div class="row summary"><b>Оценки <span class="count">${rows.reduce((n,r)=>n+r.marks.filter(m=>m.value!=='Н').length,0)}</span></b>${'<button data-a="rating" class="ratingToggle" aria-pressed="'+!!config.rating+'"><span>'+icon('check')+'</span>Рейтинг</button>'}${circle('gradeSearch','search','Поиск по предметам',s.gradeSearch)}${circle('refresh','refresh','Обновить')}</div>${s.gradeSearch?searchBox('subjects','Поиск по предметам'):''}${state}
  ${Array.from(map.values()).map((g,i)=>{
-  const marks=[]
-  let total=0
-  for(let n=g.rows.length-1;n>=0;n--){
-   const list=g.rows[n].marks
-   total+=list.length
-   for(let p=list.length-1;p>=0&&marks.length<6;p--)marks.push(list[p])
-  }
+  const marks=recentMarks(g.rows)
+  const total=g.rows.reduce((sum,row)=>sum+row.marks.length,0)
   const opened=s.openSubject===g.title+g.sub
   const lines=!opened?'':g.rows.map(r=>btn('result:'+(s.entries.push(r)-1),`<span>${esc(r.day.split('-').reverse().join('.')+(r.slot?' · '+r.slot:''))}</span>${r.marks.map(m=>grade(m.value)).join('')}`,'result')).join('')
   ;(s.groups??=[])[i]=g.title+g.sub
   return `<section class="panel subject" data-match="${esc(g.title)}">${btn('subject:'+i,'<strong>'+esc(g.title)+'</strong>'+(config.rating?grade(g.rating??'—'):'')+icon(opened?'up':'down'),'subjectTitle')}<small>${esc(g.sub)}</small>
-   ${opened?lines:'<div class="previewMarks">'+marks.slice(0,6).map(m=>grade(m.value)).join('')+(total>6?'<b>+'+(total-6)+'</b>':'')+'</div>'}</section>`
+   ${opened?lines:'<div class="previewMarks">'+marks.map(m=>grade(m.value)).join('')+(total>6?'<b>+'+(total-6)+'</b>':'')+'</div>'}</section>`
  }).join('')||(!state?'<p>Нет оценок за этот период</p>':'')}`
 }
 const setting=(a,t,enabled)=>btn(a,esc(t)+`<i class="toggle ${enabled?'yes':''}"></i>`,'setting')
@@ -514,13 +531,13 @@ function portrait(name,i){
 function cabinet(){
  const me=s.me
  if(s.profileOpen)return `<header>${circle('me','prev','Назад')}<h2>Профиль</h2>${themes()}</header><section class="panel identity">${avatar(me.name)}<h3>${esc(me.name)}</h3>${field('Факультет',me.faculty)}${field('Группа',me.group)}${field('Курс',me.course)}${field('Личный номер',me.number)}${s.test?'':btn('site:user/profile','Открыть на сайте ВГМУ','link')}</section><section class="preferences">${gradeOptions()}<h3>Расписание</h3><section class="panel"><h3>Управление расписанием</h3>${layoutPicker()}${btn('tour','Как пользоваться приложением','setting')}${setting('breaks','Показывать перерывы',config.breaks)}${btn('target','Группа или преподаватель'+icon('next'),'setting')}</section>
- ${btn('logout',s.test?'Выйти из демоверсии':'Выйти из аккаунта','primary')}<p>ЛКО ВГМУ · iOS 2.8.9</p></section>`
+ ${btn('logout',s.test?'Выйти из демоверсии':'Выйти из аккаунта','primary')}<p>ЛКО ВГМУ · iOS 2.8.10</p></section>`
  if(s.test)cache.feed={news:[],mates:[me.name]}
  else loadData('feed',async()=>dashboard(await request('dashboard')))
  const feed=cache.feed
  const list=!feed?dataStatus(['feed']):s.mates?(feed.mates.length?searchBox('people','Поиск по имени')+feed.mates.map((name,i)=>`<button class="panel story" data-match="${esc(name)}" data-a="mate:${i}">${portrait(name,i)}<span>${esc(name)}<small>${esc(me.group)}</small></span>${icon('next')}</button>`).join(''):'<p>Список группы недоступен</p>'):feed.news.map((item,i)=>btn('news:'+i,(item.image?'<img alt="" data-pic="'+i+'">':'')+'<span>'+esc(item.title)+'<small>'+esc(item.date)+'</small></span>'+icon('next'),'panel story')).join('')||'<p>Новостей пока нет</p>'
  return head('Личный кабинет')+`<button class="panel story" data-a="me">${avatar(me.name)}<span><strong>${esc(me.name)}</strong><small>${esc([me.group,me.course?me.course+' курс':'',s.test?'Демоверсия':''].filter(Boolean).join(' · '))}</small></span>${icon('next')}</button>
- <section class="services"><div class="quick">${btn('services',icon('edit')+'Услуги','panel')}${btn('orders',icon('cal')+'Приказы','panel')}</div>
+ <section class="services"><button class="panel bookLink" data-a="book:1">${icon('star')}Зачётка${icon('next')}</button><div class="quick">${btn('services',icon('edit')+'Услуги','panel')}${btn('orders',icon('cal')+'Приказы','panel')}</div>
  ${segment([[0,'Новости'],[1,'Моя группа']],+!!s.mates,'feed')}${list}
  </section>`
 }
@@ -618,7 +635,7 @@ function mountRail(){
 function schedulePaint(k){
  if(!s)return
  if(/^[jsw]\d/.test(k)&&s.wanted&&!s.wanted.has(k)&&!s.tour)return
- if(k==='feed'?s.tab!==2||s.profileOpen:k==='b'?s.tab!==1||!s.book:k.startsWith('s')?s.tab!==0:k.startsWith('j')&&(s.tab===2||s.book&&s.tab===1))return
+ if(k==='feed'?s.tab!==2||s.profileOpen||s.book:k==='b'?!s.book:k.startsWith('s')?s.tab!==0:k.startsWith('j')&&(s.tab===2||s.book&&s.tab===1))return
  if(paintTimer)return
  const id=session
  function flush(){
@@ -636,12 +653,12 @@ function render(){
  if(!s)return
  clearTimeout(paintTimer);paintTimer=null
  s.entries=[]
- s.wanted=new Set(s.tab===2&&!s.profileOpen?['feed']:s.tab===1&&s.book?['b']:[])
- app.className=['schedule','grades','profile'][s.tab]
+ s.wanted=new Set(s.book?['b']:s.tab===2&&!s.profileOpen?['feed']:[])
+ app.className=s.book?'grades':['schedule','grades','profile'][s.tab]
  for(const img of all(app,'img[data-pic]'))images.unobserve(img)
  const previous=app.querySelector('.termBar .chips')?.scrollLeft||0
  const chipOffset=app.querySelector('.tools .chips')?.scrollLeft||0
- const html=[timetable,grades,cabinet][s.tab]()
+ const html=s.book?grades():[timetable,grades,cabinet][s.tab]()
  // Avoid throwing away every card and its listeners while month responses arrive.
  if(s.tab===1&&app.querySelector('.filters')&&!s.book){
   const next=document.createElement('template')
@@ -681,12 +698,9 @@ let slider,tabFade,navFrame=0,navGoal=0,navPosition=0,handledPointer
 function drawNav(nav,x){
  navPosition=x
  nav.style.setProperty('--pos',x)
- let before=0
  Array.from(nav.children).forEach((el,i)=>{
   const fraction=Math.max(0,1-Math.abs(x-i))
-  el.style.setProperty('--before',before)
   el.style.setProperty('--fraction',fraction)
-  before+=fraction
  })
 }
 function aimNav(nav,index,instant=false){
@@ -923,7 +937,7 @@ async function act(a,v,scrub=false){
  case 'tour':beginTour();break
  case 'fold':s.tour.fold=!s.tour.fold;break
  case 'tip':tourStep(n);break
- case 'tab':updateNav(foot.firstElementChild,n);s.profileOpen=false;anim=n>s.tab?'forward':'backward';if(!n&&!s.tab){s.browse=null;s.day=today();s.mode=1;s.whole=false;s.edit=false}s.tab=n;scrollTo(0,0);break
+ case 'tab':s.book=false;updateNav(foot.firstElementChild,n);s.profileOpen=false;anim=n>s.tab?'forward':'backward';if(!n&&!s.tab){s.browse=null;s.day=today();s.mode=1;s.whole=false;s.edit=false}s.tab=n;scrollTo(0,0);break
  case 'theme':config.theme=config.theme===v?null:v;theme();save();anim='wave';break
  case 'search':s.search=!s.search;s.filter='';s.q='';break
  case 'filter':s.filter=s.types[n]||'';break
@@ -938,7 +952,7 @@ async function act(a,v,scrub=false){
  case 'edit':s.edit=!s.edit;break
  case 'whole':s.whole=true;break
  case 'refresh':
-  if(s.tab===1){
+  if(s.tab===1||s.book){
    for(const k of new Set([...Object.keys(cache),...Object.keys(errors)])){
     if(s.book?k==='b':k.startsWith('j')||k.startsWith('w')){delete cache[k];delete errors[k]}
    }
