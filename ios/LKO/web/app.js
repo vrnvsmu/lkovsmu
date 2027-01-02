@@ -228,10 +228,16 @@ function matchesLesson(e){
  return (!s.filter||s.filter===e.type)&&(!s.q||key([e.title,e.teacher,e.room,e.note].join(' ')).includes(key(s.q)))
 }
 function calendar(dates,list,full){
+ const missed=new Set()
+ if(s.target&&!s.target.teacher&&s.target.id===s.me.group){
+  for(const ym of new Set(dates.map(month))){
+   for(const row of cache['j'+ym]||[])if(row.marks.some(m=>m.value==='Н'))missed.add(row.day)
+  }
+ }
  const offset=full?(new Date(dates[0]).getUTCDay()+6)%7:0
  return `<section class="calendar ${full?'full':''}"><div class="grid">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((t,i)=>'<small class="'+(i===(new Date(s.day).getUTCDay()+6)%7?'bold':'')+'">'+t+'</small>').join('')}${'<i></i>'.repeat(offset)}${dates.map(day=>{
   const events=list.filter(e=>e.day===day),count=events.filter(e=>!e.personal&&matchesLesson(e)).length
-  const absent=events.some(e=>e.row?.marks?.some(m=>m.value==='Н'))
+  const absent=missed.has(day)||events.some(e=>e.row?.marks?.some(m=>m.value==='Н'))
   return btn('day:'+day,`<span style="--angle:${Math.min(count,4)*90}deg">${+day.slice(-2)}${count?`<sup class="${events.some(e=>exam(e.type))?'alert':''}">${count}</sup>`:''}${absent?'<i class="absenceLine"></i>':events.some(e=>e.row)?'<i></i>':''}</span>`,
   ['date',day===s.day&&!s.whole?'selected':'',config.red.includes(day)?'marked':'',count?'busy':''].join(' '),dateText(day)+(absent?', пропуск':''))
  }).join('')}</div></section>`
