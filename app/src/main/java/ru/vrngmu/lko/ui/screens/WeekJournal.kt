@@ -114,11 +114,11 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
             if (!short) toolbar()
             val ready = !failed && visible.isNotEmpty()
             val grid = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel)
-            Column(if (ready && !short) grid else Modifier.fillMaxWidth()) {
+            Column(if (ready && !short) grid.weight(1f) else Modifier.fillMaxWidth()) {
                 if (ready && !short) header()
                 val list = androidx.compose.foundation.lazy.rememberLazyListState()
                 LaunchedEffect(monday, query, summary, focus) { list.scrollToItem(0) }
-                LazyColumn(Modifier.weight(1f, fill = false), state = list) {
+                LazyColumn(Modifier.weight(1f), state = list) {
                     if (short) item { Column { toolbar() } }
                     when {
                         failed -> item { InfoRow("Не удалось загрузить неделю", "Повторить", Icons.Outlined.Refresh) { request++ } }
@@ -135,8 +135,10 @@ internal fun WeekJournal(load: suspend (LocalDate) -> List<WeekSubject>,
                                         .clickable(onClickLabel = "Открыть занятие") { selectedDay = day }
                                         .padding(14.dp)) {
                                         Text(subject.title, color = ink, fontWeight = FontWeight.SemiBold)
-                                        Text(day.values.joinToString("   ").ifBlank { "Без оценки" },
-                                            color = if ("Н" in day.values) Color(0xFFE44850) else muted)
+                                        if (day.values.isEmpty()) Note("Без оценки")
+                                        else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            day.values.forEach { Text(it, color = weekInk(it), fontWeight = FontWeight.Bold) }
+                                        }
                                         if (summary) Note(subject.summary.joinToString(" · "))
                                     }
                                 } else WeekLine(dates, today, subject, compact, summary) { selectedDay = it }
@@ -200,10 +202,10 @@ private fun WeekLine(dates: List<LocalDate>, today: LocalDate, row: WeekSubject?
                         } else if (day != null) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                day.values.ifEmpty { listOf("—") }.forEach { value ->
+                                day.values.forEach { value ->
                                     Text(value, fontWeight = FontWeight.Bold, softWrap = false,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = when (value) { "Н" -> red; "—" -> muted; else -> ink })
+                                        color = weekInk(value))
                                 }
                             }
                         }
@@ -257,4 +259,13 @@ private fun WeekDetails(day: JournalDay, load: suspend (JournalDay) -> List<Week
             }
         }
     }
+}
+
+@Composable
+private fun weekInk(value: String): Color = when (value.trim()) {
+    "5", "10" -> if (night) Color(0xFF76E0B0) else Color(0xFF006241)
+    "4", "8" -> if (night) Color(0xFF8ECDFF) else Color(0xFF0056A6)
+    "3", "6" -> if (night) Color(0xFFFFCB67) else Color(0xFF915600)
+    "Н", "2", "1" -> if (night) Color(0xFFFF999B) else Color(0xFFB41126)
+    else -> ink
 }

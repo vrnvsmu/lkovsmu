@@ -4,7 +4,7 @@ import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import ru.vrngmu.lko.data.model.ScheduleEntry
-import ru.vrngmu.lko.ui.screens.scheduleDays
+import ru.vrngmu.lko.ui.screens.*
 
 class ScheduleDaysTest {
     private val month = YearMonth.of(2026, 2)
@@ -31,5 +31,23 @@ class ScheduleDaysTest {
         for (term in listOf("анат", " ИВАНОВА ", "212", "корп", "каф")) {
             assertEquals(listOf(lesson), scheduleDays(lessons, "А-1", month, "Лекция", term)[lesson.date])
         }
+    }
+
+    @Test fun missingTypeKeepsSelectionAndShowsNoLessons() {
+        val selected = "Зачет дифференцированный"
+        assertEquals(listOf("Все", selected, "Лекция"), scheduleTypes(listOf("Лекция"), selected))
+        assertEquals(listOf("Все", selected), scheduleTypes(emptyList(), selected))
+        assertEquals(0, scheduleDays(listOf(lesson), "", month, selected, "").size)
+        assertEquals(1, scheduleDays(listOf(lesson.copy(type = selected)), "", month, selected, "").size)
+    }
+
+    @Test fun bookColorsFollowOrdinaryScores() {
+        assertEquals(listOf("5","5","5","4","3","2","2","2","8"),
+            listOf("Отлично","Зачтено","Зачёт","Хорошо","Удовлетворительно","Не зачтено",
+                "Неудовлетворительно","Незачёт","8").map(::examScore))
+    }
+
+    @Test fun calendarTagIsStableAcrossDevices() {
+        assertEquals("LKO-RED-a6debeb9ae70d8d83879a12c|", redTag(" demo "))
     }
 }

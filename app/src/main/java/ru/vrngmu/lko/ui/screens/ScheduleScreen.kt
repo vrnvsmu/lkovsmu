@@ -117,8 +117,8 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         catch (_: Exception) { error = "Не удалось получить расписание. Повторить" }
         finally { loading = false; checkingMarks = false }
     }
-    val types = remember(entries) { listOf("Все") + entries.map { it.type }.filter(String::isNotBlank).distinct() }
-    val selectedType = type.takeIf { it in types } ?: "Все"
+    val types = remember(entries, type) { scheduleTypes(entries.map { it.type }, type) }
+    val selectedType = type
     val days = remember(entries, query, selectedType, periods) {
         periods.flatMap { period ->
             scheduleDays(entries, "", period, selectedType, query).values.flatten()
@@ -232,7 +232,8 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
         setMode("Неделя")
     }
     val tasks = plan?.tasks.orEmpty()
-    val dailyTasks = remember(tasks, query) {
+    val dailyTasks = remember(tasks, query, selectedType) {
+        if (selectedType != "Все") return@remember emptyMap<LocalDate, List<StudyTask>>()
         tasks.filter { it.title.contains(query.trim(), true) || it.notes.contains(query.trim(), true) }
             .groupBy { LocalDate.ofEpochDay(it.day) }
     }

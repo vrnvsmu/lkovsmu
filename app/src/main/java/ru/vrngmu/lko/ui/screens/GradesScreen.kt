@@ -46,8 +46,7 @@ fun GradesScreen(semesterGrades: List<SemesterGrades>, showAll: Boolean = false,
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(g.disciplineName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp, letterSpacing = (-.3).sp)
                                 Note(listOf(g.type, g.date).filter(String::isNotBlank).joinToString("   ·   "))
-                                Text(g.gradeValue.ifBlank { "Без оценки" }, Modifier.background(accent.copy(.11f), CircleShape)
-                                    .padding(horizontal = 9.dp, vertical = 4.dp), color = accent, fontWeight = FontWeight.Medium)
+                                ExamResult(g.gradeValue)
                             }
                         }
                     }
@@ -77,8 +76,7 @@ internal fun ExamPanel(grade: Grade, dismiss: () -> Unit) {
     }) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Note("Результат")
-            Text(grade.gradeValue.ifBlank { "Без оценки" }, fontSize = 32.sp, lineHeight = 38.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp, color = accent)
+            ExamResult(grade.gradeValue, true)
         }
         if (grade.teacher.isNotBlank()) {
             Divider(color = rule)
@@ -88,4 +86,22 @@ internal fun ExamPanel(grade: Grade, dismiss: () -> Unit) {
             }
         }
     }
+}
+
+internal fun examScore(value: String): String = when (val v = value.trim().lowercase().replace('ё','е')) {
+    "отлично", "зачет", "зачтено", "зачтена", "зачтен", "зачетно" -> "5"
+    "хорошо" -> "4"
+    "удовлетворительно" -> "3"
+    "неудовлетворительно", "не зачтено", "незачтено", "не зачет", "незачет", "неявка" -> "2"
+    else -> v
+}
+
+@Composable
+private fun ExamResult(value: String, large: Boolean = false) {
+    val fill = gradeTint(examScore(value))
+    Text(value.ifBlank { "Без оценки" },
+        Modifier.background(fill ?: MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        fontSize = if (large) 23.sp else 15.sp, lineHeight = if (large) 29.sp else 20.sp,
+        color = if (fill == null) ink else tagInk, fontWeight = FontWeight.SemiBold)
 }

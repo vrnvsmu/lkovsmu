@@ -22,3 +22,6 @@ internal fun scheduleDays(
         { it.time.substringAfter(':').take(2).toIntOrNull() ?: 0 }
     )).groupBy { it.date }
 }
+
+internal fun scheduleTypes(available: List<String>, selected: String) =
+    (listOf("Все") + (if (selected !in available) listOf(selected) else emptyList()) + available).filter(String::isNotBlank).distinct()

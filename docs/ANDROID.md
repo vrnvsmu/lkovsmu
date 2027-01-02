@@ -1,6 +1,6 @@
 # Android · карта изменений
 
-Ветка `verify/unik-android`. Текущая версия 2.8.8 (30), `.fast288` и `.guide288`. [Предыдущий код 2.8.6, versionCode 28](https://github.com/vrnvsmu/lkovsmu/tree/4705d4cf3a3d69b2b645847c3b83cd928b6d02a1). [Общие требования и различия платформ](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md). Ссылки ниже ведут в эту ветку. Пакет исходников `app/src/main/java/ru/vrngmu/lko/`. Тесты [здесь](../app/src/test/java/ru/vrngmu/lko).
+Ветка `verify/unik-android`. Текущая версия 2.8.9 (31), `.fast289` и `.guide289`. [Предыдущий код 2.8.6, versionCode 28](https://github.com/vrnvsmu/lkovsmu/tree/4705d4cf3a3d69b2b645847c3b83cd928b6d02a1). [Общие требования и различия платформ](https://github.com/vrnvsmu/lkovsmu/blob/main/docs/HANDOFF.md). Ссылки ниже ведут в эту ветку. Пакет исходников `app/src/main/java/ru/vrngmu/lko/`. Тесты [здесь](../app/src/test/java/ru/vrngmu/lko).
 
 ## Куда идти по симптому
 
@@ -46,3 +46,4 @@ bash gradlew --no-daemon --console=plain :app:assemblePerformance
 - [verify-unik.yml](../.github/workflows/verify-unik.yml) срабатывает на push в ветку, включая документацию. [Прогон кода 2.8.4](https://github.com/vrnvsmu/lkovsmu/actions/runs/53188919657) дал 95 тестов в 9 наборах. Снимки `UI-preview` относятся к Debug. Локально смотрите `app/build/preview/` и `app/build/reports/tests/testDebugUnitTest/index.html`.
 - [android-performance.yml](../.github/workflows/android-performance.yml) срабатывает на `app/**` или изменение самого workflow. [Проверенный APK](https://github.com/vrnvsmu/lkovsmu/actions/runs/53188919580) берите из `LKO-2.8.4-performance`. Локальный путь `app/build/outputs/apk/performance/app-performance.apk`. R8 включён, отладка выключена, подпись тестовая. Для диагностики обфускации сохраняйте `mapping.txt` от этой же компиляции.
 - Перед выпуском согласуйте [Gradle](../app/build.gradle), [название приложения](../app/src/performance/AndroidManifest.xml), проверку package ID и имя файла в workflow. `.fast284` устанавливается рядом с `.fast283` и `.guide284`. Локальные данные раздельные. При другой подписи поверх того же пакета обновление может не установиться. Удалять прежнюю установку без проверки её данных не следует.
+Синхронизация по выбору пользователя — RedDates.kt и StudyPlan.kt. Проверьте два устройства, отзыв разрешения и смену профиля. Выбранный тип из scheduleTypes сохраняется в пустом месяце. Цвета результата задают examScore и gradeTint, цвета цифр журнала — weekInk.
