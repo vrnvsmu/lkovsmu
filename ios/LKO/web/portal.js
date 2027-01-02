@@ -141,7 +141,7 @@ function journalRows(data,ym){
     const add=(m,value,at=marks.length)=>marks.splice(at,0,{value,index,ids:[m.id,event.id,m.lesson_id,event.lesson_id].filter(v=>v!=null).map(String),teacher:teacherLabel(m)||teacherLabel(event),start:event.start_date?.slice(11,16)})
     for(const m of values(event.marks)){
      const raw=String(m?.mark_value_standard??'').trim()
-     if(raw)add(m,/^(н|нб|н\/б|отсутствие|отсутствовала?)$/iu.test(raw)?'Н':raw)
+     if(raw)add(m,/^(h|н|нб|н\/б|отсутствие|отсутствовала?)$/iu.test(raw)?'Н':raw)
     }
     const flag=String(event.absent??'').trim()
     if((Number(flag)>0||/^(true|да|h|н|нб|н\/б|absent|отсутствие|отсутствовала?)$/iu.test(flag))&&!marks.some(m=>m.index===index&&m.value==='Н'))add(event,'Н',first)
