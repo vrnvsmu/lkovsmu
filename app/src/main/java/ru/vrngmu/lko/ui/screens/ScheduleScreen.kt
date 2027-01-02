@@ -77,6 +77,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     val periods = if (mode == "Неделя") listOf(YearMonth.from(monday), YearMonth.from(monday.plusDays(6))).distinct() else listOf(month)
     var entries by remember(target, periods) { mutableStateOf<List<ScheduleEntry>>(emptyList()) }
     var marks by remember(target, periods) { mutableStateOf<Map<ScheduleEntry, ResultMark>>(emptyMap()) }
+    var missed by remember(target, periods) { mutableStateOf<Set<LocalDate>>(emptySet()) }
     var loading by remember(target, periods) { mutableStateOf(true) }
     var error by remember(target, periods) { mutableStateOf("") }
     var checkingMarks by remember(target, periods) { mutableStateOf(false) }
@@ -105,6 +106,7 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
                 checkingMarks = true
                 try {
                     val journal = periods.flatMap { store.marks(it, reload).entries }.associate { it.toPair() }
+                    missed = absenceDates(journal)
                     marks = if (rows.size < 25) matchMarks(rows, journal) else withContext(Dispatchers.Default) { matchMarks(rows, journal) }
                 } catch (e: CancellationException) { throw e }
                 catch (e: SessionExpired) { throw e }
@@ -314,9 +316,20 @@ fun ScheduleScreen(store: Timetable, home: String, logout: () -> Unit, clock: Cl
     val filtered = query.isNotBlank() || selectedType != "Все"
     val toggleSearch = { search = !search }
 
-    val absences = remember(marks) {
-        marks.filterValues { "Н" in it.values }.keys.mapNotNull { it.localDate() }.toSet()
+    // A lecture may not have a matching schedule row. Use the journal itself
+    // and include the visible tail of the neighbouring month in day mode.
+    val adjacent = if (crossing && own) listOf(YearMonth.from(monday), YearMonth.from(monday.plusDays(6)))
+        .firstOrNull { it != month } else null
+    var extra by remember(target, adjacent) { mutableStateOf<Set<LocalDate>>(emptySet()) }
+    LaunchedEffect(target, adjacent, refresh) {
+        if (adjacent != null) {
+            try { extra = absenceDates(store.marks(adjacent, false)) }
+            catch (e: CancellationException) { throw e }
+            catch (_: SessionExpired) { logout() }
+            catch (_: Exception) { extra = emptySet() }
+        }
     }
+    val absences = remember(missed, extra) { missed + extra }
     val graded = remember(marks) { marks.keys.map { it.localDate() }.toSet() }
     val dates: @Composable (Boolean) -> Unit = { monthly ->
         val period = if (monthly) month.atDay(1) else monday
@@ -576,6 +589,9 @@ internal suspend fun findTeachingDay(origin: LocalDate, rows: List<ScheduleEntry
 internal fun assessmentDates(entries: List<ScheduleEntry>): Set<LocalDate> =
     entries.asSequence().filter { isAssessment(it.type) }.mapNotNull { it.localDate() }.toSet()
 
+internal fun absenceDates(journal: Map<JournalKey, List<String>>): Set<LocalDate> =
+    journal.filterValues { cells -> cells.any { "Н" in it.split(", ") } }.keys.map { it.date }.toSet()
+
 private data class CalendarFrame(val date: LocalDate, val counts: Map<LocalDate?, Int>,
                                  val graded: Set<LocalDate?>, val tasks: Set<LocalDate>,
                                  val assessments: Set<LocalDate>, val absences: Set<LocalDate>)
@@ -664,10 +680,10 @@ internal fun CalendarGrid(date: LocalDate, today: LocalDate, full: Boolean, busy
                             Text(d.dayOfMonth.toString(), color = tint, fontSize = 15.sp, lineHeight = 18.sp,
                                 fontWeight = if (selected || current) FontWeight.Bold else FontWeight.SemiBold)
                             if (marked || d in taskDays) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                                .then(if (absent && (selected || current))
+                                    Modifier.background(panel, CircleShape).padding(1.dp) else Modifier)
                                 .size(if (marked) 9.dp else 4.dp, if (marked) 2.dp else 4.dp)
                                 .background(when {
-                                    absent && selected && red -> Color(0xFFFFBABA)
-                                    absent && full && selected -> Color(0xFFFFB2B2)
                                     absent -> calendarRed
                                     red || (full && (selected || current)) -> tint
                                     else -> accent

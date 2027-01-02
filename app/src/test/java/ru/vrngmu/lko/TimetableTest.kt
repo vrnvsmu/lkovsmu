@@ -42,6 +42,8 @@ class TimetableTest {
         assertEquals(mixed, matchMarks(listOf(entry), rows)[entry]?.values)
         val days = journalDays(month, rows, sources)
         assertEquals(listOf(mixed, listOf("Н"), listOf("Н"), listOf("Н")), days.map { it.values })
+        assertEquals(setOf(2, 3, 4, 9).map { month.atDay(it) }.toSet(),
+            ru.vrngmu.lko.ui.screens.absenceDates(rows))
         val week = parseWeek(raw, month.atDay(2))
         assertEquals(2, week.size)
         assertEquals(mixed, week.first().cells[month.atDay(2)]?.values)
