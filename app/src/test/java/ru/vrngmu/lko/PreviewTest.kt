@@ -80,7 +80,8 @@ class PreviewTest {
         } }
         ui.onNodeWithText("За неделю").performClick()
         ui.mainClock.advanceTimeBy(800)
-        ui.onNodeWithText("—").assertIsDisplayed()
+        ui.onNodeWithText("—").assertDoesNotExist()
+        ui.onNodeWithContentDescription("без оценки", substring = true).assertIsDisplayed()
         capture("phoneWeek")
         ui.onNodeWithText("Сводка").performClick()
         ui.onAllNodesWithText("Рейтинг 84").onFirst().assertIsDisplayed()
