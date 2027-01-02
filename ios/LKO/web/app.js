@@ -76,6 +76,7 @@ function start(me,test){
  theme();if(!config.taught)beginTour();render();scrollTo(0,0)
  if(!test){
   if(config.alerts)native('scheduleGrades',{enabled:true})
+  syncRed()
   setTimeout(resumeChecks,2500)
   const id=session
   setTimeout(()=>{
@@ -87,6 +88,31 @@ function start(me,test){
   },800)
  }
 }
+// Retain edits until the device calendar accepts them. Never merge across logins.
+let redJob=null
+async function syncRed(){
+ if(!s||s.test||!s.me.number||!config.redCalendar||document.hidden)return
+ const owner=config,calendar=owner.redCalendar.id,year=Number(s.day.slice(0,4))
+ if(redJob?.owner===owner){redJob.again=true;return}
+ const job=redJob={owner},changes={...owner.redChanges}
+ try{
+  const dates=await native('syncDates',{calendar,year,number:s.me.number,changes})
+  if(owner!==config||!s||owner.redCalendar?.id!==calendar)return
+  for(const [d,on] of Object.entries(changes))if(owner.redChanges[d]===on)delete owner.redChanges[d]
+  const next=new Set([...owner.red.filter(d=>!d.startsWith(year+'-')),...dates])
+  for(const [d,on] of Object.entries(owner.redChanges||{}))on?next.add(d):next.delete(d)
+  const changed=next.size!==owner.red.length||owner.red.some(d=>!next.has(d))
+  owner.red=[...next];save()
+  if(changed&&s.tab===0&&!point&&!slider)render()
+ }catch{
+  if(owner===config&&s&&owner.redCalendar)toast('Красные даты сохранены локально. Проверьте календарь в профиле.')
+ }finally{
+  if(redJob===job){redJob=null;if(job.again)syncRed()}
+ }
+}
+document.addEventListener('visibilitychange',syncRed)
+setInterval(()=>{if(s?.tab===0&&s.mode===30)syncRed()},60000)
+
 function save(){localStorage.setItem(s.account,JSON.stringify(config))}
 function theme(){
  const system=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
@@ -125,6 +151,14 @@ const capital=t=>t[0].toUpperCase()+t.slice(1)
 const days=ym=>range(+shift(addMonth(ym,1)+'-01',-1).slice(-2)).map(i=>ym+'-'+pad(i+1))
 const exam=t=>/зач[её]т|экзамен/i.test(t)
 const grade=v=>v==='Н'?'<b class="grade absent" aria-label="Отсутствие">Н</b>':`<b class="grade g${Number(v)}">${esc(v)}</b>`
+function examBadge(value){
+ const v=String(value??'').trim().toLowerCase().replaceAll('ё','е')
+ const score=new Map([['отлично',5],['зачтено',5],['зачет',5],['зачетно',5],['зачтен',5],['зачтена',5],
+  ['хорошо',4],['удовлетворительно',3],['неудовлетворительно',2],['не зачтено',2],['незачтено',2],
+  ['не зачет',2],['незачет',2],['неявка',2]]).get(v)||Number(v)
+ return `<span class="badge examScore g${score}">${esc(value||'Без оценки')}</span>`
+}
+const weekValue=v=>`<span class="weekValue ${v==='Н'?'absent':'score'+Number(v)}">${esc(v)}</span>`
 const badge=t=>`<span class="badge ${exam(t)?'red':/лекци/i.test(t)?'purple':''}">${esc(t)}</span>`
 const currentTime=()=>new Date(Date.now()+10800000).toISOString().slice(11,16)
 const subjects=['Патологическая анатомия','Фармакология','Общая хирургия']
@@ -263,7 +297,7 @@ function timetable(){
  const list=months.flatMap(m=>lessons(m,visible)).filter(e=>visible.has(e.day))
  let title=s.mode===7?'Неделя':full?capital(dateText(s.day,{month:'long'}))+' <em>'+ym.slice(0,4)+'</em>':s.day===today()?'Сегодня':dateText(s.day)
  const types=[...new Set(list.map(e=>e.type).filter(Boolean))]
- if(s.filter&&!types.includes(s.filter))types.push(s.filter)
+ if(s.filter&&!types.includes(s.filter))types.unshift(s.filter)
  const search=s.search?`<div class="row find"><input id="query" placeholder="Поиск по расписанию" value="${esc(s.q)}">${circle('target','user','Группа или преподаватель')}${circle('refresh','refresh','Обновить')}</div><div class="chips">${['',...types].map(t=>btn('filter:'+types.indexOf(t),esc(t||'Все'),s.filter===t?'on':'')).join('')}</div>`:''
  s.types=types
  const shown=list.filter(e=>(s.mode===7||s.whole||e.day===s.day)&&matchesLesson(e))
@@ -320,9 +354,9 @@ function weeklyGrades(){
   const list=rows.flatMap(({title,cells,summary})=>{
    const r=cells.get(focus)
    if(!r)return []
-   const marks=r.marks.map(m=>m.value).join('  ')||'Без оценки'
+   const marks=r.marks.map(m=>weekValue(m.value)).join('  ')||'Без оценки'
    return [`<button data-match="${esc(title)}" data-a="weekCell:${s.entries.push(r)-1}"><strong>${esc(title)}</strong>
-    <small class="${marks.includes('Н')?'absent':''}">${esc(marks)}</small>${s.weekStats?'<small>'+esc(summary||'Сводка недоступна')+'</small>':''}</button>`]
+    <small>${marks}</small>${s.weekStats?'<small>'+esc(summary||'Сводка недоступна')+'</small>':''}</button>`]
   }).join('')
   return toolbar+`<div class="weekTable"><table><thead><tr><th>Дисциплина</th>${header}</tr></thead></table>
    <div class="weekList">${btn('weekDay:'+focus,esc(label(focus,true))+' · Вся неделя')}${list||'<p>На этот день занятий нет</p>'}</div></div>`
@@ -332,7 +366,7 @@ function weeklyGrades(){
    const r=cells.get(d)
    if(!r)return '<td></td>'
    const values=r.marks.map(m=>String(m.value)),missing=values.includes('Н')
-   const text=values.length?values.map(v=>`<span class="${v==='Н'?'absent':''}">${esc(v)}</span>`).join(''):'—'
+   const text=values.map(weekValue).join('')
    const aria=title+', '+label(d,true)+', '+(values.map(v=>v==='Н'?'пропуск':v).join(', ')||'без оценки')
    return `<td class="hasLesson ${missing?'missed':''}">${btn('weekCell:'+(s.entries.push(r)-1),text,'weekMarks'+(values.length?'':' ungraded'),aria)}</td>`
   }).join('')
@@ -349,7 +383,7 @@ function grades(){
   const all=cache.b||[],terms=[...new Set(all.map(r=>r.term))].sort((a,b)=>b-a)
   const term=terms.includes(s.term)?s.term:0
   return top+'<div class="termBar"><div class="chips">'+[0,...terms].map(t=>btn('term:'+t,t?t+' семестр':'Все',term===t?'on':'')).join('')+'</div>'+circle('refresh','refresh','Обновить')+'</div>'+dataStatus(['b'])+
-   (terms.filter(t=>!term||t===term).map(t=>'<h3>'+t+' семестр · '+Math.ceil(t/2)+' курс</h3>'+all.filter(e=>e.term===t).map(e=>btn('exam:'+(s.entries.push(e)-1),`<strong>${esc(e.title)}</strong><p>${esc(e.type)} · ${esc(e.date)}</p>${badge(e.value)}`,'panel exam')).join('')).join('')||(!dataStatus(['b'])?'<p>Записей пока нет</p>':''))
+   (terms.filter(t=>!term||t===term).map(t=>'<h3>'+t+' семестр · '+Math.ceil(t/2)+' курс</h3>'+all.filter(e=>e.term===t).map(e=>btn('exam:'+(s.entries.push(e)-1),`<strong>${esc(e.title)}</strong><p>${esc(e.type)} · ${esc(e.date)}</p>${examBadge(e.value)}`,'panel exam')).join('')).join('')||(!dataStatus(['b'])?'<p>Записей пока нет</p>':''))
  }
  top+=segment([[0,'По предметам'],[1,'За неделю']],Number(!!s.weekly),'journalView')
  if(s.weekly)return top+weeklyGrades()
@@ -505,8 +539,8 @@ function portrait(name,i){
 }
 function cabinet(){
  const me=s.me
- if(s.profileOpen)return `<header>${circle('me','prev','Назад')}<h2>Профиль</h2>${themes()}</header><section class="panel identity">${avatar(me.name)}<h3>${esc(me.name)}</h3>${field('Факультет',me.faculty)}${field('Группа',me.group)}${field('Курс',me.course)}${field('Личный номер',me.number)}${s.test?'':btn('site:user/profile','Открыть на сайте ВГМУ','link')}</section><section class="preferences">${gradeOptions()}<h3>Расписание</h3><section class="panel"><h3>Управление расписанием</h3>${layoutPicker()}${btn('tour','Как пользоваться приложением','setting')}${setting('breaks','Показывать перерывы',config.breaks)}${btn('target','Группа или преподаватель'+icon('next'),'setting')}</section>
- ${btn('logout',s.test?'Выйти из демоверсии':'Выйти из аккаунта','primary')}<p>ЛКО ВГМУ · iOS 2.8.2</p></section>`
+ if(s.profileOpen)return `<header>${circle('me','prev','Назад')}<h2>Профиль</h2>${themes()}</header><section class="panel identity">${avatar(me.name)}<h3>${esc(me.name)}</h3>${field('Факультет',me.faculty)}${field('Группа',me.group)}${field('Курс',me.course)}${field('Личный номер',me.number)}${s.test?'':btn('site:user/profile','Открыть на сайте ВГМУ','link')}</section><section class="preferences">${gradeOptions()}<h3>Расписание</h3><section class="panel"><h3>Управление расписанием</h3>${layoutPicker()}${btn('tour','Как пользоваться приложением','setting')}${!s.test&&me.number?setting('redSync','Синхронизация красных дат',!!config.redCalendar)+'<small>'+esc(config.redCalendar?.name||'На обоих устройствах выберите один личный облачный календарь. Отметки будут видны в нём как события на весь день.')+'</small>':''}${setting('breaks','Показывать перерывы',config.breaks)}${btn('target','Группа или преподаватель'+icon('next'),'setting')}</section>
+ ${btn('logout',s.test?'Выйти из демоверсии':'Выйти из аккаунта','primary')}<p>ЛКО ВГМУ · iOS 2.8.8</p></section>`
  if(s.test)cache.feed={news:[],mates:[me.name]}
  else loadData('feed',async()=>dashboard(await request('dashboard')))
  const feed=cache.feed
@@ -634,6 +668,9 @@ function render(){
  const previous=app.querySelector('.termBar .chips')?.scrollLeft||0
  const chipOffset=app.querySelector('.tools .chips')?.scrollLeft||0
  const html=[timetable,grades,cabinet][s.tab]()
+ const redPeriod=s.tab===0&&s.mode===30?s.day.slice(0,7):null
+ if(redPeriod&&redPeriod!==s.redPeriod)queueMicrotask(syncRed)
+ s.redPeriod=redPeriod
  // Avoid throwing away every card and its listeners while month responses arrive.
  if(s.tab===1&&app.querySelector('.filters')&&!s.book){
   const next=document.createElement('template')
@@ -650,7 +687,12 @@ function render(){
  loadImages(app)
  const strip=app.querySelector('.termBar .chips')
  if(strip)strip.scrollLeft=previous
- if(chipOffset&&app.querySelector('.tools .chips'))app.querySelector('.tools .chips').scrollLeft=chipOffset
+ const filters=app.querySelector('.tools .chips')
+ if(filters){
+  filters.scrollLeft=chipOffset
+  const active=filters.querySelector('.on')
+  if(active&&s.filter)filters.scrollLeft+=active.getBoundingClientRect().left-filters.getBoundingClientRect().left-(filters.clientWidth-active.offsetWidth)/2
+ }
  const input=app.querySelector('.inlineSearch input')
  if(input)filterList(input)
  if(!s.tab){
@@ -906,6 +948,16 @@ async function act(a,v,scrub=false){
  const n=Number(v),e=s.entries[n],id=session
  let anim=['subject','rating','years','search','gradeSearch','edit','breaks','layout'].includes(a)?'page':''
  switch(a){
+ case 'redSync':{
+  if(config.redCalendar){delete config.redCalendar;delete config.redChanges;save();break}
+  const choices=await native('dateCalendars')
+  if(id!==session)return
+  s.redChoices=choices
+  return modal('Красные даты','<p>Выберите личный календарь на обоих устройствах. Существующие отметки добавятся как события на весь день. Люди с доступом к календарю могут видеть даты.</p>'+(choices.map((c,i)=>btn('redChoose:'+i,esc(c.name),'setting')).join('')||'<p>Подключите облачный календарь в настройках устройства.</p>'))
+ }
+ case 'redChoose':
+  config.redCalendar=s.redChoices[n];config.redChanges=Object.fromEntries(config.red.map(d=>[d,true]))
+  save();sheet.close();syncRed();break
  case 'layout':config.bottom=!!n;save();break
  case 'tour':beginTour();break
  case 'fold':s.tour.fold=!s.tour.fold;break
@@ -919,7 +971,7 @@ async function act(a,v,scrub=false){
  case 'move':go(s.mode===30?addMonth(month(s.day),n)+'-01':shift(s.day,n*s.mode));s.whole=s.mode===30;anim=n>0?'left':'right';break
  case 'today':anim=s.day<today()?'left':'right';go(today());break
  case 'day':
-  if(s.edit){config.red=config.red.includes(v)?config.red.filter(x=>x!==v):[...config.red,v];save()}
+  if(s.edit){config.red=config.red.includes(v)?config.red.filter(x=>x!==v):[...config.red,v];if(config.redCalendar)(config.redChanges??={})[v]=config.red.includes(v);save();syncRed()}
   else{anim=v===s.day?'':v>s.day?'left':'right';go(v,!scrub);if(s.mode===7)s.mode=1}
   break
  case 'edit':s.edit=!s.edit;break
@@ -971,7 +1023,7 @@ async function act(a,v,scrub=false){
  case 'rating':case 'breaks':config[a]=!config[a];save();break
  case 'retryTopic':return detail(s.topicSource)
  case 'lesson':case 'result':return detail(e)
- case 'exam':return modal(e.title,badge(e.value)+field('Форма контроля',e.type)+field('Преподаватель',e.teacher)+field('Дата сдачи',e.date)+field('Часы',e.hours)+field('Зачётные единицы',e.credits))
+ case 'exam':return modal(e.title,examBadge(e.value)+field('Форма контроля',e.type)+field('Преподаватель',e.teacher)+field('Дата сдачи',e.date)+field('Часы',e.hours)+field('Зачётные единицы',e.credits))
  case 'alarm':return reminder(e)
  case 'remind':return reminder(s.detail)
  case 'calendar':{
