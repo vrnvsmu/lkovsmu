@@ -24,9 +24,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
 import com.google.gson.Gson
 import java.time.*
-import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.time.format.DateTimeFormatter
 import java.util.*
 import ru.vrngmu.lko.ui.theme.*
@@ -69,51 +66,9 @@ internal class StudyPlan(context: Context, owner: String) {
         .mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet())
         private set
 
-    private val resolver = context.applicationContext.contentResolver
-    private val syncLock = Mutex()
-    var redCalendar by mutableStateOf(prefs.getString("calendar:$account", null)?.let {
-        runCatching { gson.fromJson(it, RedCalendar::class.java) }.getOrNull()
-    })
-        private set
-    var calendarIssue by mutableStateOf(false)
-    var pendingDates by mutableStateOf(prefs.getStringSet("pending:$account", emptySet()).orEmpty()
-        .associate { LocalDate.parse(it.drop(1)) to it.startsWith("+") })
-        private set
-
-    private fun saveDates() {
-        prefs.edit().putStringSet(datesKey, redDates.map { it.toString() }.toSet())
-            .putString("calendar:$account", redCalendar?.let { gson.toJson(it) })
-            .putStringSet("pending:$account", pendingDates.map { (day, on) -> (if (on) "+" else "-") + day }.toSet())
-            .apply()
-    }
-
-    fun connectCalendar(value: RedCalendar?) {
-        redCalendar = value
-        pendingDates = if (value == null) emptyMap() else redDates.associateWith { true }
-        calendarIssue = false
-        saveDates()
-    }
-
     fun toggleRedDate(day: LocalDate) {
         redDates = if (day in redDates) redDates - day else redDates + day
-        if (redCalendar != null) pendingDates = pendingDates + (day to (day in redDates))
-        saveDates()
-    }
-
-    suspend fun syncRedDates(calendar: RedCalendar, number: String) = syncLock.withLock {
-        val changes = pendingDates
-        try {
-            val result = withContext(Dispatchers.IO) { syncCalendar(resolver, calendar, number, changes) }
-            if (redCalendar == calendar && changes == pendingDates) {
-                calendarIssue = false
-                if (redDates != result || changes.isNotEmpty()) {
-                    redDates = result
-                    pendingDates = emptyMap()
-                    saveDates()
-                }
-            }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { calendarIssue = true }
+        prefs.edit().putStringSet(datesKey, redDates.map { it.toString() }.toSet()).apply()
     }
 
     fun displayBreaks(enabled: Boolean) {
@@ -126,7 +81,7 @@ internal class StudyPlan(context: Context, owner: String) {
         prefs.edit().putBoolean("ratings:$account", enabled).apply()
     }
 
-    var date by mutableStateOf(LocalDate.now(campusZone).toEpochDay())
+    var date = LocalDate.now(campusZone).toEpochDay()
     var draft by mutableStateOf<StudyTask?>(null)
     var jump by mutableStateOf<Long?>(null)
 

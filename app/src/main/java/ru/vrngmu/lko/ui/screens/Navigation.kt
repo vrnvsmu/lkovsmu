@@ -59,7 +59,6 @@ fun Cabinet(notifications: List<String>?, refresh: () -> Unit,
     val plan = remember(studentId, studentName) {
         StudyPlan(context, studentId.ifBlank { studentName + "|" + studentGroup })
     }
-    ObserveRedDates(plan, studentId, route)
     var step by rememberSaveable(studentId) {
         mutableStateOf(if (introduce && !plan.guideDone) Hint.Layout else null)
     }

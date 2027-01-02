@@ -58,7 +58,6 @@ fun ProfileScreen(userProfile: UserProfile?, onLogoutClick: () -> Unit,
                 Column(Modifier.padding(16.dp), verticalArrangement = gaps) {
                     Title("Управление расписанием")
                     LayoutPicker(plan)
-                    if (!userProfile?.personalNumber.isNullOrBlank()) RedCalendarSetting(plan)
                     Text("Как пользоваться приложением", Modifier.fillMaxWidth()
                         .clickable { guide.show(Hint.Layout) }.padding(vertical = 10.dp), color = accent)
                 }

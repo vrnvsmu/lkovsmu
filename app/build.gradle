@@ -11,8 +11,8 @@ android {
         applicationId "ru.vrngmu.lko"
         minSdk 26
         targetSdk 34
-        versionCode 31
-        versionName "2.8.9"
+        versionCode 32
+        versionName "2.8.10"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -21,10 +21,10 @@ android {
     }
 
     buildTypes {
-        debug { applicationIdSuffix ".guide289" }
+        debug { applicationIdSuffix ".guide2810" }
         performance {
             initWith release
-            applicationIdSuffix '.fast289'
+            applicationIdSuffix '.fast2810'
             proguardFiles 'performance-rules.pro'
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig signingConfigs.debug

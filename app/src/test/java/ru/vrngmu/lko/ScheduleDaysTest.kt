@@ -47,7 +47,4 @@ class ScheduleDaysTest {
                 "Неудовлетворительно","Незачёт","8").map(::examScore))
     }
 
-    @Test fun calendarTagIsStableAcrossDevices() {
-        assertEquals("LKO-RED-a6debeb9ae70d8d83879a12c|", redTag(" demo "))
-    }
 }
