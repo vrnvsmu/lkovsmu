@@ -20,11 +20,11 @@ jobs:
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/LKO.app Payload/
           test -s Payload/LKO.app/web/index.html
-          ditto -c -k --keepParent Payload LKO-iOS-2.8.4-unsigned.ipa
+          ditto -c -k --keepParent Payload LKO-iOS-2.8.5-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: LKO-iPhone
-          path: ios/LKO-iOS-2.8.4-unsigned.ipa
+          path: ios/LKO-iOS-2.8.5-unsigned.ipa
       - name: Build and launch in iOS Simulator
         run: |
           cd ios

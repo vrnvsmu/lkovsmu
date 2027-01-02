@@ -145,7 +145,7 @@ function trimQueue(){
  // Running calls may finish and populate the cache; skip obsolete queued ones.
  queue=queue.filter(job=>{
   if(job.id!==session)return false
-  if(!/^[js]\d/.test(job.k)||s.wanted.has(job.k)||s.tour&&job.k.startsWith('s'))return true
+  if(!/^[jsw]\d/.test(job.k)||s.wanted.has(job.k)||s.tour&&job.k.startsWith('s'))return true
   delete requests[job.k]
   return false
  })
@@ -172,6 +172,11 @@ function loadData(k,fn){
    }
    if(active()){
     cache[k]=result
+    if(k.startsWith('w')){
+     const weeks=Object.keys(cache).filter(x=>x.startsWith('w'))
+     const old=weeks.find(x=>x!==k&&!s.wanted.has(x))
+     if(weeks.length>8&&old)delete cache[old]
+    }
     if(k.startsWith('s')){
      const pages=Object.keys(cache).filter(x=>/^s\d/.test(x))
      const expired=pages.find(x=>x!==k&&!s.wanted?.has(x))
@@ -277,6 +282,39 @@ function timetable(){
 const yearLabel=y=>y+'/'+String(y+1).slice(-2)
 const select=(id,options,value)=>`<select aria-label="${id==='year'?'Год':'Семестр'}" id="${id}">${options.map(([v,t])=>`<option value="${v}" ${value===v?'selected':''}>${t}</option>`).join('')}</select>`
 const head=t=>`<header><h2>${t}</h2>${themes()}${circle('notices','bell','Уведомления')}</header>`
+const tabletJournal=matchMedia('(min-width:600px) and (min-height:500px)')
+tabletJournal.addEventListener('change',()=>{if(s?.tab===1&&!s.book)render()})
+function weeklyGrades(){
+ const anchor=s.weekDate||today(),start=monday(anchor),days=range(7).map(i=>shift(start,i))
+ const k='w'+start
+ s.wanted=new Set([k])
+ if(s.test){
+  const events=[...new Set(days.map(month))].flatMap(examples).filter(e=>days.includes(e.day)&&e.day<=today())
+  cache[k]=subjects.map(title=>({title,cells:new Map(events.filter(e=>e.title===title).map(e=>[e.day,e]))}))
+ }else loadData(k,()=>journalWeek(start))
+ const label=(d,year)=>dateText(d,{day:'numeric',month:'short',year:year?'numeric':undefined})
+ const toolbar=`<div class="weekActions row">
+  ${circle('weekStep:-1','prev','Предыдущая неделя')}
+  <label class="weekRange">${label(start,start.slice(0,4)!==days[6].slice(0,4))} – ${label(days[6],true)}${icon('down')}
+   <input type="date" id="weekPick" value="${anchor}" aria-label="Выбрать дату"></label>
+  ${circle('weekStep:1','next','Следующая неделя')}
+  ${btn('weekStep:0','Сегодня','link')}${circle('gradeSearch','search','Поиск по предметам',s.gradeSearch)}${circle('refresh','refresh','Обновить неделю')}
+ </div>`+(s.gradeSearch?searchBox('subjects','Поиск по предметам'):'')
+ const rows=cache[k]||[]
+ if(!rows.length)return toolbar+(dataStatus([k])||'<p>На этой неделе занятий нет</p>')
+ const now=today()
+ const header=days.map(d=>`<th scope="col" class="${d===now?'currentDay':''}"><small>${capital(dateText(d,{weekday:'short'}))}</small>${Number(d.slice(-2))}</th>`).join('')
+ const body=rows.map(({title,cells})=>{
+  const columns=days.map(d=>{
+   const r=cells.get(d)
+   const content=r?.marks.length?btn('result:'+(s.entries.push(r)-1),r.marks.map(m=>grade(m.value)).join(''),'weekMarks',
+    title+', '+label(d,true)+', '+r.marks.map(m=>m.value==='Н'?'отсутствие':m.value).join(', ')):''
+   return `<td class="${d===now?'currentDay':r?'':'noClass'}">${content}</td>`
+  }).join('')
+  return `<tr data-match="${esc(title)}"><th scope="row">${esc(title)}</th>${columns}</tr>`
+ }).join('')
+ return toolbar+`<div class="weekTable"><table aria-label="Успеваемость за неделю"><thead><tr><th scope="col">Дисциплина</th>${header}</tr></thead><tbody>${body}</tbody></table></div>`
+}
 function grades(){
  const years=range(Math.min(10,s.me.course||6)).map(i=>academic()-i)
  let top=head('Успеваемость')+segment([[0,'Журнал'],[1,'Зачётка']],+s.book,'book')
@@ -287,6 +325,10 @@ function grades(){
   const term=terms.includes(s.term)?s.term:0
   return top+'<div class="termBar"><div class="chips">'+[0,...terms].map(t=>btn('term:'+t,t?t+' семестр':'Все',term===t?'on':'')).join('')+'</div>'+circle('refresh','refresh','Обновить')+'</div>'+dataStatus(['b'])+
    (terms.filter(t=>!term||t===term).map(t=>'<h3>'+t+' семестр · '+Math.ceil(t/2)+' курс</h3>'+all.filter(e=>e.term===t).map(e=>btn('exam:'+(s.entries.push(e)-1),`<strong>${esc(e.title)}</strong><p>${esc(e.type)} · ${esc(e.date)}</p>${badge(e.value)}`,'panel exam')).join('')).join('')||(!dataStatus(['b'])?'<p>Записей пока нет</p>':''))
+ }
+ if(tabletJournal.matches){
+  top+=segment([[0,'По предметам'],[1,'За неделю']],Number(!!s.weekly),'journalView')
+  if(s.weekly)return top+weeklyGrades()
  }
  const firstTerm=Math.max(1,2*(years.length-1-years.indexOf(s.year))+1)
  const months=(s.all?years:[s.year]).flatMap(y=>range(12).reverse().filter(i=>!s.half||s.half===(i<5?1:2)).map(i=>addMonth(y+'-09',i))).filter(m=>m<=month(today()))
@@ -544,7 +586,7 @@ function mountRail(){
 }
 function schedulePaint(k){
  if(!s)return
- if(/^[js]\d/.test(k)&&s.wanted&&!s.wanted.has(k)&&!s.tour)return
+ if(/^[jsw]\d/.test(k)&&s.wanted&&!s.wanted.has(k)&&!s.tour)return
  if(k==='feed'?s.tab!==2||s.profileOpen:k==='b'?s.tab!==1||!s.book:k.startsWith('s')?s.tab!==0:k.startsWith('j')&&(s.tab===2||s.book&&s.tab===1))return
  if(paintTimer)return
  const id=session
@@ -829,7 +871,7 @@ async function act(a,v,scrub=false){
  case 'refresh':
   if(s.tab===1){
    for(const k of new Set([...Object.keys(cache),...Object.keys(errors)])){
-    if(s.book?k==='b':k.startsWith('j')){delete cache[k];delete errors[k]}
+    if(s.book?k==='b':k.startsWith('j')||k.startsWith('w')){delete cache[k];delete errors[k]}
    }
   }else reset()
   break
@@ -860,6 +902,8 @@ async function act(a,v,scrub=false){
   s.target=target;s.tab=0;s.q='';s.filter='';s.browse=null;s.whole=s.mode===30
   reset();sheet.close();break
  }
+ case 'journalView':s.weekly=!!n;anim='page';break
+ case 'weekStep':s.weekDate=n?shift(s.weekDate||today(),7*n):today();break
  case 'book':s.book=!!n;anim='page';break
  case 'term':s.term=n;anim='page';break
  case 'years':s.all=!s.all;s.half=0;break
@@ -910,6 +954,7 @@ async function act(a,v,scrub=false){
 }
 document.addEventListener('change',e=>{
  const k=e.target.id
+ if(k==='weekPick'&&e.target.value){s.weekDate=e.target.value;render();return}
  if(k==='year'||k==='half'){if(k==='year')s.half=0;s[k]=+e.target.value||0;s.all=false;render()}
 })
 document.addEventListener('input',e=>{

@@ -133,27 +133,56 @@ function journalRows(data,ym){
  const rows=[]
  for(const source of values(data.lessons)){
   for(const [day,items] of Object.entries(source.items||{})){
-   if(month(day)!==ym)continue
+   if(ym&&month(day)!==ym)continue
    const marks=[]
    const events=values(items)
    events.forEach((event,index)=>{
-    const add=(m,value)=>marks.push({value,index,ids:[m.id,event.id,m.lesson_id,event.lesson_id].filter(v=>v!=null).map(String),teacher:teacherLabel(m)||teacherLabel(event),start:event.start_date?.slice(11,16)})
+    const first=marks.length
+    const add=(m,value,at=marks.length)=>marks.splice(at,0,{value,index,ids:[m.id,event.id,m.lesson_id,event.lesson_id].filter(v=>v!=null).map(String),teacher:teacherLabel(m)||teacherLabel(event),start:event.start_date?.slice(11,16)})
     for(const m of values(event.marks)){
      const raw=String(m?.mark_value_standard??'').trim()
      if(raw)add(m,/^(н|нб|н\/б|отсутствие|отсутствовала?)$/iu.test(raw)?'Н':raw)
     }
     const flag=String(event.absent??'').trim()
-    if((Number(flag)>0||/^(true|да|н|нб|н\/б|absent|отсутствие|отсутствовала?)$/iu.test(flag))&&!marks.some(m=>m.index===index&&m.value==='Н'))add(event,'Н')
+    if((Number(flag)>0||/^(true|да|h|н|нб|н\/б|absent|отсутствие|отсутствовала?)$/iu.test(flag))&&!marks.some(m=>m.index===index&&m.value==='Н'))add(event,'Н',first)
    })
    if(marks.length)rows.push({source,day,marks,eventCount:events.length,title:source.title,rating:source.rating})
   }
  }
  return rows.sort((a,b)=>b.day.localeCompare(a.day))
 }
-async function journal(ym){
+function journalPayload(interval,date){
  const start=monday(today()),period=d=>d.split('-').map(Number).reduce((a,b)=>a-b)
- const payload={startPeriod:period(start),endPeriod:period(shift(start,6)),numPeriod:delta(month(today()),ym),
-  interval:'month',col:7,search:'',lectures:false,seminars:false,practices:false,laboratories:false}
+ const numPeriod=interval==='week'?(Date.parse(monday(date))-Date.parse(start))/604800000:delta(month(today()),date)
+ return {startPeriod:period(start),endPeriod:period(shift(start,6)),numPeriod,
+  interval,col:7,search:'',lectures:false,seminars:false,practices:false,laboratories:false}
+}
+function weekRows(data,start){
+ if(data.days?.length&&data.days[0].full!==start)throw Error('Журнал вернул другую неделю')
+ const end=shift(start,6),bySource=new Map()
+ for(const row of journalRows(data)){
+  if(!bySource.has(row.source))bySource.set(row.source,new Map())
+  bySource.get(row.source).set(row.day,row)
+ }
+ return values(data.lessons).map(source=>{
+  const cells=new Map()
+  for(const [day,events] of Object.entries(source.items||{})){
+   if(day>=start&&day<=end&&values(events).length)cells.set(day,bySource.get(source)?.get(day)||{marks:[]})
+  }
+  return {title:source.title,cells}
+ })
+}
+async function journalWeek(start){
+ const payload=journalPayload('week',start)
+ let data=await request('journal/get',payload)
+ if(!values(data.lessons).length){
+  await new Promise(resolve=>setTimeout(resolve,300))
+  data=await request('journal/get',payload)
+ }
+ return weekRows(data,start)
+}
+async function journal(ym){
+ const payload=journalPayload('month',ym)
  const first=await request('journal/get',payload)
  if(!values(first.lessons).length&&ym<=month(today())){
   await new Promise(resolve=>setTimeout(resolve,700))
