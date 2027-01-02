@@ -1,4 +1,3 @@
-import CryptoKit
 import UIKit
 import Security
 import BackgroundTasks
@@ -766,23 +765,6 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         case "tick":
             selectionFeedback.selectionChanged()
             selectionFeedback.prepare()
-        case "dateCalendars":
-            Task { @MainActor in
-                do {
-                    guard try await store.requestFullAccessToEvents() else {
-                        replyHandler(nil,"Разрешите доступ к календарям в настройках iOS"); return
-                    }
-                    let choices = store.calendars(for:.event).filter {
-                        $0.allowsContentModifications && $0.type != .local
-                    }.map { ["id":$0.calendarIdentifier,"name":$0.title + " · " + $0.source.title] }
-                    replyHandler(choices,nil)
-                } catch { replyHandler(nil,"Не удалось открыть календари") }
-            }
-            return
-        case "syncDates":
-            do { replyHandler(try syncDates(data),nil) }
-            catch { replyHandler(nil,"Проверьте доступ к выбранному календарю") }
-            return
         case "calendar":
             guard let start = data["start"] as? Double, let finish = data["end"] as? Double, finish > start else {
                 replyHandler(nil,"Не указано время"); return
@@ -803,55 +785,6 @@ final class Cabinet: UIViewController, WKNavigationDelegate, WKScriptMessageHand
         default: replyHandler(nil,"Неизвестная команда"); return
         }
         replyHandler(true,nil)
-    }
-
-    // Work only with all-day markers created for this profile in the chosen calendar.
-    private func syncDates(_ data: [String:Any]) throws -> [String] {
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess,
-              let id = data["calendar"] as? String, let cal = store.calendar(withIdentifier:id),
-              cal.allowsContentModifications, cal.type != .local,
-              let number = data["number"] as? String, !number.isEmpty,
-              let year = data["year"] as? Int, (1900...2200).contains(year),
-              let changes = data["changes"] as? [String:Bool] else { throw URLError(.noPermissionsToReadFile) }
-        let digest = SHA256.hash(data: Data(("lko-red-v1|" + number.trimmingCharacters(in:.whitespacesAndNewlines)).utf8))
-        let tag = "LKO-RED-" + digest.prefix(12).map { String(format:"%02x",$0) }.joined() + "|"
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier:"en_US_POSIX")
-        fmt.calendar = Calendar(identifier:.gregorian)
-        fmt.timeZone = .current
-        fmt.dateFormat = "yyyy-MM-dd"
-        var result = Set<String>()
-        let years = Set(changes.keys.compactMap { Int($0.prefix(4)) } + [year])
-        for y in years where (1900...2200).contains(y) {
-            guard let start = fmt.date(from:"\(y)-01-01"),let end = fmt.date(from:"\(y+1)-01-01") else { continue }
-            let query = store.predicateForEvents(withStart:start,end:end,calendars:[cal])
-            var events = [String:[EKEvent]]()
-            for e in store.events(matching:query) where e.isAllDay && !e.hasRecurrenceRules && e.title == "ЛКО · Важная дата" {
-                let key = fmt.string(from:e.startDate)
-                guard e.notes?.trimmingCharacters(in:.whitespacesAndNewlines) == tag + key else { continue }
-                events[key,default:[]].append(e)
-            }
-            for (day,on) in changes where day.hasPrefix("\(y)-") {
-                guard let date = fmt.date(from:day),fmt.string(from:date) == day else { throw URLError(.badURL) }
-                if on && events[day] == nil {
-                    let event = EKEvent(eventStore:store)
-                    event.calendar = cal
-                    event.title = "ЛКО · Важная дата"
-                    event.notes = tag + day
-                    event.isAllDay = true
-                    event.startDate = date
-                    event.endDate = Calendar.current.date(byAdding:.day,value:1,to:date)
-                    event.availability = .free
-                    try store.save(event,span:.thisEvent)
-                    events[day] = [event]
-                } else if !on {
-                    for event in events[day] ?? [] { try store.remove(event,span:.thisEvent) }
-                    events.removeValue(forKey:day)
-                }
-            }
-            if y == year { result.formUnion(events.keys) }
-        }
-        return Array(result)
     }
 
     func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {

@@ -1,16 +1,12 @@
-# ЛКО ВГМУ · iOS и iPadOS 2.8.8 (9)
+# ЛКО ВГМУ · iOS и iPadOS 2.8.9 (10)
 
 В недельном журнале цвет имеют сами цифры. Пустая затенённая ячейка открывает пару без оценки, включая лекцию. Дата открывает список за день. Прокручиваются строки таблицы над нижним меню. В зачётке «Отлично» и «Зачтено» выделены зелёным, «Хорошо» голубым, «Удовлетворительно» жёлтым, отрицательные результаты красным. При смене месяца выбранный тип занятия сохраняется даже в пустом месяце.
 
 
 [Карта кода для агента](../docs/IOS.md) · [Сборка 2.8.3 (4) и проверки](https://github.com/vrnvsmu/lkovsmu/actions/runs/53286186590) · [Код 2.8.3](https://github.com/vrnvsmu/lkovsmu/tree/53a07bea29e863521eff75100ac85762add4ebf1/ios)
 
-Тестовая версия 2.8.8 для iOS и iPadOS. Требуется iPhone или iPad с iOS 17 или новее. Это неофициальный клиент. Сборка не размещена в App Store или TestFlight.
-### Красные даты на нескольких устройствах
-
-В профиле откройте «Синхронизация красных дат». Предоставьте доступ к календарям и выберите один и тот же личный облачный календарь на устройствах с одним личным номером студента. Для Android и iOS подойдёт, например, один календарь Google, подключённый на обоих устройствах. Удобно завести отдельный календарь для ЛКО. Не выбирайте публичный календарь. Люди с доступом к нему могут увидеть отмеченные даты.
-
-При подключении приложение добавляет имеющиеся отметки как события «ЛКО · Важная дата» на весь день. При снятии отметки удаляется соответствующее событие ЛКО. В заметке события хранятся дата и метка профиля на основе хеша личного номера. Пароли, оценки и расписание в эти события не попадают. Обновление зависит от синхронизации календаря в системе. Откройте нужный месяц повторно, чтобы перечитать отметки. Отключение в профиле сохраняет созданные события и локальные отметки. Без разрешения или личного номера отметки остаются на устройстве. Сервер вуза в этом обмене не участвует.
+Тестовая версия 2.8.9 для iOS и iPadOS. Требуется iPhone или iPad с iOS 17 или новее. Это неофициальный клиент. Сборка не размещена в App Store или TestFlight.
+Красные даты остаются на устройстве. Вход в ту же учётную запись на другом устройстве их не переносит.
 
 
 [Сборка и симулятор](#apple-build) · [Устройство приложения](#apple-runtime) · [Производительность и фоновые задачи](#apple-perf) · [Контракт портала](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#contract) · [История всех версий](https://github.com/vrnvsmu/lkovsmu/blob/main/README.md#versions)
@@ -89,7 +85,7 @@ UIKit загружает локальный интерфейс из LKO/web. URL
 <a id="apple-build"></a>
 ## Сборка для разработчика
 
-Проект [LKO.xcodeproj](LKO.xcodeproj/project.pbxproj) содержит одну цель приложения `LKO`. Проект задаёт `MARKETING_VERSION = 2.8.8` и `CURRENT_PROJECT_VERSION = 9` для Debug и Release, `SWIFT_VERSION = 5.0`, `IPHONEOS_DEPLOYMENT_TARGET = 17.0`, `TARGETED_DEVICE_FAMILY = 1,2`. Исходный Bundle Identifier — `ru.vrngmu.lko.student`. Ориентации, фоновый режим и исключение ATS находятся в [Info.plist](LKO/Info.plist).
+Проект [LKO.xcodeproj](LKO.xcodeproj/project.pbxproj) содержит одну цель приложения `LKO`. Проект задаёт `MARKETING_VERSION = 2.8.9` и `CURRENT_PROJECT_VERSION = 10` для Debug и Release, `SWIFT_VERSION = 5.0`, `IPHONEOS_DEPLOYMENT_TARGET = 17.0`, `TARGETED_DEVICE_FAMILY = 1,2`. Исходный Bundle Identifier — `ru.vrngmu.lko.student`. Ориентации, фоновый режим и исключение ATS находятся в [Info.plist](LKO/Info.plist).
 
 ### Debug в симуляторе
 
@@ -130,9 +126,9 @@ for asset in index.html app.js portal.js style.css
 do
   test -s "$stage/Payload/LKO.app/web/$asset"
 done
-ditto -c -k --keepParent "$stage/Payload" LKO-iOS-2.8.8-unsigned.ipa
-unzip -t LKO-iOS-2.8.8-unsigned.ipa
-shasum -a 256 LKO-iOS-2.8.8-unsigned.ipa
+ditto -c -k --keepParent "$stage/Payload" LKO-iOS-2.8.9-unsigned.ipa
+unzip -t LKO-iOS-2.8.9-unsigned.ipa
+shasum -a 256 LKO-iOS-2.8.9-unsigned.ipa
 ```
 
 [iphone.yml](../.github/workflows/iphone.yml) запускается при push в `ios/lko`, если изменились `ios/**` или сам workflow. Сборка на `macos-15` сначала загружает `LKO-iPhone` с неподписанным IPA. Затем отдельно собирает Debug для симулятора, запускает по одному iPad и iPhone и ждёт маркер результата до 60 итераций по секунде на устройство. Снимки сохраняются в `iPhone-preview`. Наличие архива с IPA само по себе не подтверждает успех второго этапа.
